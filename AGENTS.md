@@ -272,6 +272,15 @@ Important:
   an explicit per-kind pixel width (the usual saved-width override). **Settings → Data & tables → Table borders**
   (`settings.tableBorders`) hides row separators and column dividers for a
   borderless table.
+- The Pod table's **Security** column summarises the container `securityContext`
+  in one word — `Privileged`, `Root`, `Escalation`, `Custom`, `Non-root`,
+  `Read-only` — and leaves unconfigured pods a quiet `–`. It is `defaultHidden`
+  (enable it in the column picker), so it never widens a first-open table. Sort
+  order is a risk ramp (first click brings privileged pods up); the column
+  filter uses the same labels; the tooltip lists pod-level and per-container
+  settings. The logic and the shared posture cache live in
+  `lib/pod-security.tsx`; the Pod overview ends its container block with a
+  collapsed **Security context** section built from the same facts.
 - Table rows are a memoized `TableRow` (`ResourceTable.tsx`): layout values
   (`gridTemplate`, `stickyOffsets`, `effectiveWidths`) are memoized and
   row-level callbacks go through stable `latest`-ref wrappers — fresh inline
@@ -413,11 +422,25 @@ Important:
   their icons** (Favorites opens the pinned list); the Catalog page rail has a
   kubeconfig-sources dropdown. The state is global
   (`settings.sidebarCollapsed`) and shared by the Catalog page.
-- Hotbar: 10 slots **per page** on a 75px rail with 40px tiles and 12px spacing
-  (Freelens), favourite clusters only, three-letter short names, seeded solid
-  colours, status LED, drag/context-menu repositioning; never gradient avatars.
-  The tile tooltip repeats the status as a dot plus Connected / Connecting… /
-  Connection error / Not connected.
+- Hotbar: 10 slots **per page** on a rail that is 75px wide by default with
+  40px tiles and 12px spacing (Freelens), favourite clusters only, three-letter
+  short names, seeded solid colours, status LED, drag/context-menu
+  repositioning; never gradient avatars. The rail **width** is draggable on its
+  right edge (pointermove writes `--shell-hotbar-width` straight to the DOM;
+  one `hotbarWidth` commit on pointerup, double-click resets to 75) and the tile
+  size is `settings.hotbarIconSize` (24–64px) — both are exposed in
+  **Settings → Layout**, and both live in CSS vars (`--shell-hotbar-width`,
+  `--shell-hotbar-icon`, derived `--shell-hotbar-tile` = min(icon, rail−12)) so
+  the cluster-tab strip's home/arrow block above the rail moves with it. The
+  rail goes down to 30px; below 60px the `‹ index ›` page picker collapses into
+  one button with a tooltip and the page menu, and the tile initials shrink
+  progressively (3 → 2 → 1 letter, thresholds 34/24/14px; 0 below that) so a
+  narrow rail still identifies the cluster. `settings.hotbarSlotsPerPage`
+  (4–20, default 10) sets the page capacity — `slotCount` is derived in the
+  component, and pages are trimmed/padded to it when favourites are re-slotted,
+  so shrinking the page must not silently drop a favourite. The tile tooltip
+  repeats the status as a dot plus Connected / Connecting… / Connection error /
+  Not connected.
   Tiles are painted by `resolveClusterColor`: a manual colour from the hotbar
   context menu (`settings.clusterColors`) wins, then the first matching regex
   rule (`settings.clusterColorRules`, tested against name + context), then the
@@ -429,6 +452,13 @@ Important:
   list scrolls with a hover-only scrollbar. A favourite added from the catalog
   lands on the **active page**: Hotbar persists it into that page's first free
   slot instead of deriving it into page one.
+- Settings is GNOME 44-style: `SettingsDialog` renders a left category list
+  (`SETTINGS_PAGES` / `SettingsPage`) and **one page at a time** on the right,
+  inside `Modal` with `bodyClassName` turning the body into a flex row. Rows
+  live in a `Card` (rounded surface, `divide-y`); `Field` is one row — label and
+  hint on the left, control on the right. A new group means a new entry in
+  `SETTINGS_PAGES` plus a `{page === "…" ? <Card>…</Card> : null}` block; do not
+  bring back the old single-scroll list of `Section`s.
 - Terminal surface follows `settings.terminalTheme`: **Match app theme** uses
   the light ANSI palette on light shells (Radar light, White, GitHub Light) and
   the theme's dark palette otherwise; **Dark** / **Light** force a palette.

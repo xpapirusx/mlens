@@ -178,6 +178,11 @@ export function AppShell() {
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
       // CSS var consumed by the font-size calc()s; spacing stays rem-anchored and unscaled.
       document.documentElement.style.setProperty("--font-scale", String(settings.fontScale ?? 1));
+      // Shell metrics the user can resize: the hotbar rail width (also dragged
+      // on its edge) and the cluster tile size. Both drive the rail and the
+      // cluster-tab strip, so the two rows always line up.
+      document.documentElement.style.setProperty("--shell-hotbar-width", `${settings.hotbarWidth ?? 75}px`);
+      document.documentElement.style.setProperty("--shell-hotbar-icon", `${settings.hotbarIconSize ?? 40}px`);
       // UI family: Ubuntu/DM Sans/System UI. Tailwind's --font-sans var is
       // defined on :root, so an inline property on <html> wins.
       document.documentElement.style.setProperty("--font-sans", uiFontStack(settings.uiFontFamily));

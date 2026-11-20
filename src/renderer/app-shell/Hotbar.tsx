@@ -24,14 +24,25 @@ import { clusterShortName } from "../lib/short-name";
 import { CLUSTER_COLOR_PALETTE, resolveClusterColor } from "../lib/cluster-color";
 import type { ClusterSummary } from "@shared/types";
 
-const SLOT_COUNT = 10;
-/** Freelens caps a hotbar at twelve cells; mLens keeps ten per page. */
+/** Upper bound on hotbar pages; slots per page are configurable. */
 const MAX_PAGES = 12;
+const DEFAULT_SLOTS_PER_PAGE = 10;
 
-function padPage(page: Array<ClusterSummary | null>): Array<ClusterSummary | null> {
-  const padded = [...page.slice(0, SLOT_COUNT)];
-  while (padded.length < SLOT_COUNT) padded.push(null);
+function padPage(
+  page: Array<ClusterSummary | null>,
+  slotCount: number,
+): Array<ClusterSummary | null> {
+  const padded = [...page.slice(0, slotCount)];
+  while (padded.length < slotCount) padded.push(null);
   return padded;
+}
+
+/** How many initials of the short name still fit on a tile. */
+function lettersForTile(tile: number): number {
+  if (tile >= 34) return 3;
+  if (tile >= 24) return 2;
+  if (tile >= 14) return 1;
+  return 0;
 }
 
 /**
@@ -116,12 +127,80 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   const suppressClick = useRef(false);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
 
+  // ── Rail resize ─────────────────────────────────────────────────
+  // Same model as the sidebar drag: write the CSS var straight to the DOM on
+  // every pointermove and persist once on pointerup, so the workspace does not
+  // re-render at pointer frequency. The cluster-tab strip reads the same var,
+  // so the "Catalog (home)" block moves with the rail.
+  const navRef = useRef<HTMLElement | null>(null);
+  const railDrag = useRef<{ startX: number; startWidth: number } | null>(null);
+  const railWidth = useRef(settings?.hotbarWidth ?? 75);
+  const [railResizing, setRailResizing] = useState(false);
+  // Below 60px the ‹ index › picker stops fitting: the pages move behind one
+  // compact button with a tooltip and the same menu (the collapsed-catalog
+  // pattern). Only the threshold crossing re-renders during a drag.
+  const [narrowRail, setNarrowRail] = useState((settings?.hotbarWidth ?? 75) < 60);
+  const narrowRef = useRef(narrowRail);
+  const slotCount = Math.min(20, Math.max(4, settings?.hotbarSlotsPerPage ?? DEFAULT_SLOTS_PER_PAGE));
+  const iconSize = settings?.hotbarIconSize ?? 40;
+  const [letterCount, setLetterCount] = useState(
+    lettersForTile(Math.min(iconSize, (settings?.hotbarWidth ?? 75) - 12)),
+  );
+  const lettersRef = useRef(letterCount);
+
+  useEffect(() => {
+    railWidth.current = settings?.hotbarWidth ?? 75;
+    const narrow = (settings?.hotbarWidth ?? 75) < 60;
+    narrowRef.current = narrow;
+    setNarrowRail(narrow);
+    const letters = lettersForTile(Math.min(settings?.hotbarIconSize ?? 40, (settings?.hotbarWidth ?? 75) - 12));
+    lettersRef.current = letters;
+    setLetterCount(letters);
+  }, [settings?.hotbarWidth, settings?.hotbarIconSize]);
+
+  useEffect(() => {
+    if (!railResizing) return;
+    const onMove = (event: PointerEvent) => {
+      const drag = railDrag.current;
+      if (!drag) return;
+      const next = Math.min(160, Math.max(30, Math.round(drag.startWidth + event.clientX - drag.startX)));
+      railWidth.current = next;
+      document.documentElement.style.setProperty("--shell-hotbar-width", `${next}px`);
+      if ((next < 60) !== narrowRef.current) {
+        narrowRef.current = next < 60;
+        setNarrowRail(next < 60);
+      }
+      const letters = lettersForTile(Math.min(settings?.hotbarIconSize ?? 40, next - 12));
+      if (letters !== lettersRef.current) {
+        lettersRef.current = letters;
+        setLetterCount(letters);
+      }
+    };
+    const onUp = () => {
+      setRailResizing(false);
+      railDrag.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      void updateSettings({ hotbarWidth: railWidth.current });
+    };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, [railResizing, updateSettings]);
+
   // ── Pages ──────────────────────────────────────────────────────
   const storedPages = useMemo(() => {
     const raw = settings?.hotbarPages;
     const source = Array.isArray(raw) && raw.length > 0 ? raw : [settings?.hotbarSlots ?? []];
-    return source.slice(0, MAX_PAGES).map((page) => (Array.isArray(page) ? page.slice(0, SLOT_COUNT) : []));
-  }, [settings?.hotbarPages, settings?.hotbarSlots]);
+    return source.slice(0, MAX_PAGES).map((page) => (Array.isArray(page) ? page.slice(0, slotCount) : []));
+  }, [settings?.hotbarPages, settings?.hotbarSlots, slotCount]);
 
   const pageCount = storedPages.length;
   const pageIndex = Math.min(Math.max(0, settings?.hotbarPageIndex ?? 0), pageCount - 1);
@@ -140,6 +219,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           placed.add(id);
           return cluster;
         }),
+        slotCount,
       ),
     );
 
@@ -164,13 +244,19 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     }
 
     return result;
-  }, [storedPages, clusters, settings?.favorites, pageIndex]);
+  }, [storedPages, clusters, settings?.favorites, pageIndex, slotCount]);
 
   // A favourite added while another page is active belongs on that page:
   // persist the placement instead of deriving it, so it does not jump pages.
   useEffect(() => {
     if (!settings) return;
-    const pages = settings.hotbarPages.map((page) => [...page]);
+    // Trim to the current page capacity first, then pad, so favourites that
+    // no longer fit stay "unplaced" and are re-slotted instead of vanishing.
+    const pages = settings.hotbarPages.map((page) => {
+      const ids: Array<string | null> = page.slice(0, slotCount);
+      while (ids.length < slotCount) ids.push(null);
+      return ids;
+    });
     if (pages.length === 0) return;
     const visible = new Set(clusters.map((cluster) => cluster.id));
     const placed = new Set<string>();
@@ -198,16 +284,16 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       hotbarSlots: [...pages[active]],
       hotbarOrder: pages[active].filter((id): id is string => Boolean(id)),
     });
-  }, [settings, clusters, updateSettings]);
+  }, [settings, clusters, updateSettings, slotCount]);
 
-  const slots = resolvedPages[pageIndex] ?? padPage([]);
+  const slots = resolvedPages[pageIndex] ?? padPage([], slotCount);
 
   const writePages = (next: Array<Array<string | null>>, activeIndex = pageIndex) => {
     const index = Math.min(Math.max(0, activeIndex), next.length - 1);
-    const page = (next[index] ?? []).slice(0, SLOT_COUNT);
+    const page = (next[index] ?? []).slice(0, slotCount);
     const ids = page.map((entry) => entry ?? null);
     void updateSettings({
-      hotbarPages: next.map((entry) => entry.slice(0, SLOT_COUNT).map((id) => id ?? null)),
+      hotbarPages: next.map((entry) => entry.slice(0, slotCount).map((id) => id ?? null)),
       hotbarPageIndex: index,
       hotbarSlots: ids,
       hotbarOrder: ids.filter((id): id is string => Boolean(id)),
@@ -222,7 +308,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
 
   const addPage = () => {
     if (resolvedPages.length >= MAX_PAGES) return;
-    const next = [...resolvedPages.map((page) => page.map((entry) => entry?.id ?? null)), Array(SLOT_COUNT).fill(null)];
+    const next = [...resolvedPages.map((page) => page.map((entry) => entry?.id ?? null)), Array(slotCount).fill(null)];
     writePages(next, next.length - 1);
   };
 
@@ -296,22 +382,80 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     window.addEventListener("pointerup", onUp);
   };
 
+  const pageMenuItems = (close: () => void) => (
+    <>
+      <MenuLabel>Hotbar pages</MenuLabel>
+      {resolvedPages.map((_, index) => (
+        <MenuItem
+          key={index}
+          icon={index === pageIndex ? <Check className="h-3 w-3 text-accent-text" /> : undefined}
+          onClick={() => {
+            switchPage(index);
+            close();
+          }}
+        >
+          Page {index + 1}
+        </MenuItem>
+      ))}
+      <MenuSeparator />
+      <MenuItem
+        icon={<Plus className="h-3 w-3" />}
+        disabled={resolvedPages.length >= MAX_PAGES}
+        onClick={() => {
+          addPage();
+          close();
+        }}
+      >
+        New page
+      </MenuItem>
+      <MenuItem
+        danger
+        disabled={resolvedPages.length <= 1}
+        onClick={() => {
+          removePage(pageIndex);
+          close();
+        }}
+      >
+        Remove this page
+      </MenuItem>
+    </>
+  );
+
   return (
     <nav
-      className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-theme-border bg-theme-sidebar py-2"
+      ref={navRef}
+      className="relative flex w-16 shrink-0 flex-col items-center gap-2 border-r border-theme-border bg-theme-sidebar py-2"
       aria-label="Clusters"
       style={{ width: "var(--shell-hotbar-width)" }}
     >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the hotbar"
+        title="Drag to resize the hotbar · double-click to reset"
+        className={cn(
+          "app-no-drag absolute inset-y-0 -right-[3px] z-20 w-[6px] cursor-col-resize transition-colors hover:bg-skyhook-500/30",
+          railResizing && "bg-skyhook-500/40",
+        )}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          const width = navRef.current?.getBoundingClientRect().width;
+          if (!width) return;
+          railDrag.current = { startX: event.clientX, startWidth: width };
+          setRailResizing(true);
+        }}
+        onDoubleClick={() => void updateSettings({ hotbarWidth: 75 })}
+      />
       <Tooltip content="Cluster catalog" side="top">
         <button
           type="button"
           className={cn(
-            "flex h-[35px] w-[40px] items-center justify-center rounded-[6px] border border-theme-border bg-theme-surface text-theme-text-secondary transition-shadow hover:shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--border-default)] hover:text-theme-text-primary",
+            "flex h-[calc(var(--shell-hotbar-tile)*0.875)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-theme-border bg-theme-surface text-theme-text-secondary transition-shadow hover:shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--border-default)] hover:text-theme-text-primary",
             activeClusterId === null && "shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--accent)]",
           )}
           onClick={() => setActiveCluster(null)}
         >
-          <Blocks className="h-4 w-4" />
+          <Blocks className="h-[calc(var(--shell-hotbar-tile)*0.4)] w-[calc(var(--shell-hotbar-tile)*0.4)]" />
         </button>
       </Tooltip>
       <div className="my-1 h-px w-90 bg-theme-border" />
@@ -405,7 +549,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       setMenu({ id: cluster.id, x: event.clientX, y: event.clientY });
                     }}
                     className={cn(
-                      "relative flex h-[40px] w-[40px] items-center justify-center rounded-[6px] text-[calc(12px*var(--font-scale))] font-semibold uppercase tracking-wide text-white transition-shadow duration-100",
+                      "relative flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] font-semibold uppercase tracking-wide text-white transition-shadow duration-100",
                       active
                         ? "shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--accent)]"
                         : "hover:shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--border-default)]",
@@ -420,13 +564,16 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                         settings?.clusterColorRules,
                         cluster.context,
                       ),
+                      // One or two initials get a slightly larger glyph so the
+                      // narrow rail stays readable.
+                      fontSize: `calc(var(--shell-hotbar-tile) * ${letterCount > 2 ? 0.3 : 0.38} * var(--font-scale))`,
                     }}
                     aria-label={cluster.name}
                   >
-                    {clusterShortName(cluster.name)}
+                    {clusterShortName(cluster.name).slice(0, letterCount)}
                     <span
                       className={cn(
-                        "absolute left-[3px] top-[3px] h-2 w-2 rounded-full border border-theme-sidebar",
+                        "absolute left-[3px] top-[3px] h-[calc(var(--shell-hotbar-tile)*0.2)] w-[calc(var(--shell-hotbar-tile)*0.2)] rounded-full border border-theme-sidebar",
                         dot,
                       )}
                     />
@@ -444,11 +591,11 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       setActiveCluster(null);
                     }}
                     className={cn(
-                      "flex h-[40px] w-[40px] items-center justify-center rounded-[6px] border border-dashed border-theme-border/70 text-theme-text-disabled transition-colors hover:border-theme-border hover:text-theme-text-secondary",
+                      "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-dashed border-theme-border/70 text-theme-text-disabled transition-colors hover:border-theme-border hover:text-theme-text-secondary",
                       pressed === `empty-${pageIndex}-${slotIndex}` && "hotbar-shake",
                     )}
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-[calc(var(--shell-hotbar-tile)*0.4)] w-[calc(var(--shell-hotbar-tile)*0.4)]" />
                   </button>
                 </HotbarTooltip>
               )}
@@ -457,96 +604,85 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         })}
       </div>
 
-      {/* Freelens-style page selector: ‹ index › — the index opens the page list. */}
-      <div className="mt-1 flex items-center justify-center gap-0.5 border-t border-theme-border pt-2">
-        <Tooltip content="Previous hotbar page" side="top">
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
-            disabled={pageIndex <= 0}
-            onClick={() => switchPage(pageIndex - 1)}
-            aria-label="Previous hotbar page"
+      {/* Freelens-style page selector: ‹ index ›. Below 60px the three controls
+          no longer fit; the pages move behind one button with a tooltip and the
+          same menu, like the collapsed catalog's icon rail. */}
+      {narrowRail ? (
+        <div className="mt-1 flex items-center justify-center border-t border-theme-border pt-2">
+          <Menu
+            align="start"
+            side="top"
+            width={200}
+            trigger={({ toggle }) => (
+              <Tooltip content={`Hotbar pages · ${pageIndex + 1} of ${pageCount}`} side="top">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-label="Hotbar pages"
+                  className="flex h-6 w-6 items-center justify-center rounded border border-theme-border bg-theme-surface font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+                >
+                  {pageIndex + 1}
+                </button>
+              </Tooltip>
+            )}
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
-        </Tooltip>
-
-        <Menu
-          align="start"
-          side="top"
-          width={200}
-          trigger={({ toggle }) => (
+            {({ close }) => pageMenuItems(close)}
+          </Menu>
+        </div>
+      ) : (
+        <div className="mt-1 flex items-center justify-center gap-0.5 border-t border-theme-border pt-2">
+          <Tooltip content="Previous hotbar page" side="top">
             <button
               type="button"
-              onClick={toggle}
-              title={`Hotbar page ${pageIndex + 1} of ${pageCount} — click to switch or add a page`}
-              className="min-w-[3ch] rounded border border-theme-border bg-theme-surface px-1.5 py-0.5 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+              className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
+              disabled={pageIndex <= 0}
+              onClick={() => switchPage(pageIndex - 1)}
+              aria-label="Previous hotbar page"
             >
-              {pageIndex + 1}
+              <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-          )}
-        >
-          {({ close }) => (
-            <>
-              <MenuLabel>Hotbar pages</MenuLabel>
-              {resolvedPages.map((_, index) => (
-                <MenuItem
-                  key={index}
-                  icon={index === pageIndex ? <Check className="h-3 w-3 text-accent-text" /> : undefined}
-                  onClick={() => {
-                    switchPage(index);
-                    close();
-                  }}
-                >
-                  Page {index + 1}
-                </MenuItem>
-              ))}
-              <MenuSeparator />
-              <MenuItem
-                icon={<Plus className="h-3 w-3" />}
-                disabled={resolvedPages.length >= MAX_PAGES}
-                onClick={() => {
-                  addPage();
-                  close();
-                }}
-              >
-                New page
-              </MenuItem>
-              <MenuItem
-                danger
-                disabled={resolvedPages.length <= 1}
-                onClick={() => {
-                  removePage(pageIndex);
-                  close();
-                }}
-              >
-                Remove this page
-              </MenuItem>
-            </>
-          )}
-        </Menu>
+          </Tooltip>
 
-        <Tooltip content="Next hotbar page" side="top">
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
-            disabled={pageIndex >= pageCount - 1}
-            onClick={() => switchPage(pageIndex + 1)}
-            aria-label="Next hotbar page"
+          <Menu
+            align="start"
+            side="top"
+            width={200}
+            trigger={({ toggle }) => (
+              <button
+                type="button"
+                onClick={toggle}
+                title={`Hotbar page ${pageIndex + 1} of ${pageCount} — click to switch or add a page`}
+                className="min-w-[3ch] rounded border border-theme-border bg-theme-surface px-1.5 py-0.5 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+              >
+                {pageIndex + 1}
+              </button>
+            )}
           >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </Tooltip>
-      </div>
+            {({ close }) => pageMenuItems(close)}
+          </Menu>
+
+          <Tooltip content="Next hotbar page" side="top">
+            <button
+              type="button"
+              className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => switchPage(pageIndex + 1)}
+              aria-label="Next hotbar page"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+        </div>
+      )}
 
       <div className="mt-1 flex flex-col items-center gap-1.5 pt-1">
         <Tooltip content="Import kubeconfig" side="right">
-          <button type="button" className="shell-icon-button h-9 w-9" onClick={() => void importViaDialog()}>
+          <button type="button" className="shell-icon-button h-[calc(var(--shell-hotbar-tile)*0.9)] w-[calc(var(--shell-hotbar-tile)*0.9)]" onClick={() => void importViaDialog()}>
             <Plus className="h-4 w-4" />
           </button>
         </Tooltip>
         <Tooltip content="Settings" side="right">
-          <button type="button" className="shell-icon-button h-9 w-9" onClick={() => openSettings(true)}>
+          <button type="button" className="shell-icon-button h-[calc(var(--shell-hotbar-tile)*0.9)] w-[calc(var(--shell-hotbar-tile)*0.9)]" onClick={() => openSettings(true)}>
             <Settings className="h-4 w-4" />
           </button>
         </Tooltip>
@@ -579,7 +715,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
               </MenuItem>
               <MenuItem
                 icon={<ChevronDown className="h-3.5 w-3.5" />}
-                disabled={from < 0 || from >= SLOT_COUNT - 1}
+                disabled={from < 0 || from >= slotCount - 1}
                 onClick={() => {
                   moveToSlot(menu.id, from + 1);
                   setMenu(null);

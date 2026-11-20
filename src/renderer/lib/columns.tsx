@@ -7,6 +7,7 @@ import { cn } from "./cn";
 import { ResourceBar } from "../design-system/components/ResourceBar";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { daysUntil, parseCertificate } from "./certificate";
+import { podSecurity, SecurityFactChips, type PodSecurityPosture } from "./pod-security";
 import { effectivePolicyTypeNames, formatLabelSelector } from "./network-policy";
 import { readJsonPath } from "./jsonpath";
 import type { NodeUsage, PodUsage } from "../features/resource-browser/useResourceMetrics";
@@ -393,6 +394,61 @@ function ContainersCell({ object }: { object: AnyObject }) {
         );
       })}
     </div>
+  );
+}
+
+function PodSecurityTooltip({ posture }: { posture: PodSecurityPosture }) {
+  const containers = posture.containers.filter((container) => container.facts.length > 0);
+  return (
+    <div className="max-w-[320px] space-y-2">
+      <div className="font-medium text-theme-text-primary">Security context</div>
+      {posture.podFacts.length > 0 ? (
+        <div className="space-y-1">
+          <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">Pod</div>
+          <SecurityFactChips facts={posture.podFacts} />
+        </div>
+      ) : null}
+      {containers.length > 0 ? (
+        <div className="space-y-1.5">
+          {containers.map((container) => (
+            <div key={`${container.init ? "init-" : ""}${container.name}`}>
+              <div className="break-all text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+                {container.init ? <span className="text-theme-text-tertiary">init · </span> : null}
+                {container.name}
+              </div>
+              <SecurityFactChips facts={container.facts} className="mt-0.5" />
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {!posture.configured ? (
+        <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          No securityContext on the pod or its containers; the runtime and image defaults apply.
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * `Security` column: the pod's most exposed container in one word. Pods with
+ * nothing declared stay a quiet dash — a table full of warnings about unset
+ * defaults would be noise, and the tooltip carries the per-container detail.
+ */
+function PodSecurityCell({ object }: { object: AnyObject }) {
+  const posture = podSecurity(object);
+  if (!posture.text) return <span className="text-sm text-theme-text-tertiary">–</span>;
+  return (
+    <Tooltip content={<PodSecurityTooltip posture={posture} />} side="bottom" delay={140} wrapperClassName="min-w-0">
+      <span
+        className={cn(
+          "block truncate text-[calc(12px*var(--font-scale))] font-medium",
+          toneTextClass(posture.tone),
+        )}
+      >
+        {posture.text}
+      </span>
+    </Tooltip>
   );
 }
 
@@ -959,6 +1015,17 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
           width: 102,
           cell: (object) => <ContainersCell object={object} />,
           value: (object) => podContainers(object).filter((container) => container.ready).length,
+        },
+        {
+          key: "security",
+          label: "Security",
+          width: 132,
+          defaultHidden: true,
+          tooltip: "Container security context — privileged, root, privilege escalation, read-only root filesystem",
+          sortable: true,
+          value: (object) => podSecurity(object).exposure,
+          cell: (object) => <PodSecurityCell object={object} />,
+          filterValue: (object) => podSecurity(object).text,
         },
         statusColumn("Pod"),
         {

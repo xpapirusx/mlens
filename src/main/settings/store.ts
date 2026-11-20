@@ -69,6 +69,9 @@ export function defaultSettings(): AppSettings {
     hotbarSlots: [],
     hotbarPages: [[]],
     hotbarPageIndex: 0,
+    hotbarWidth: 75,
+    hotbarIconSize: 40,
+    hotbarSlotsPerPage: 10,
     annotationPresets: {
       iReallyWantDeleteThis: "true",
       "cluster.x-k8s.io/delete-machine": "true",
@@ -208,6 +211,15 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
     out.tableRowHeight = [24, 28, 30, 32, 36, 40, 44, 48, 52].includes(Math.round(out.tableRowHeight))
       ? Math.round(out.tableRowHeight)
       : 44;
+  }
+  if (typeof out.hotbarWidth === "number") {
+    out.hotbarWidth = clamp(Math.round(out.hotbarWidth), 30, 160);
+  }
+  if (typeof out.hotbarIconSize === "number") {
+    out.hotbarIconSize = clamp(Math.round(out.hotbarIconSize), 24, 64);
+  }
+  if (typeof out.hotbarSlotsPerPage === "number") {
+    out.hotbarSlotsPerPage = clamp(Math.round(out.hotbarSlotsPerPage), 4, 20);
   }
   if (typeof out.fontScale === "number") {
     out.fontScale = clamp(Math.round(out.fontScale * 100) / 100, 0.5, 2);

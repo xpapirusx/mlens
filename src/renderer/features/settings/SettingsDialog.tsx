@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Blocks,
   FileCode,
+  FolderTree,
   Moon,
   Palette,
   PanelBottom,
@@ -31,6 +32,32 @@ import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { toast } from "../../design-system/components/Toast";
 
+/** GNOME-style settings pages: one sidebar entry per group. */
+type SettingsPage =
+  | "appearance"
+  | "layout"
+  | "catalog"
+  | "tables"
+  | "editor"
+  | "terminal"
+  | "clusters"
+  | "kubeconfig"
+  | "colors"
+  | "about";
+
+const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [
+  { id: "appearance", label: "Appearance", icon: <Sun /> },
+  { id: "layout", label: "Layout", icon: <PanelLeft /> },
+  { id: "catalog", label: "Catalog & sidebar", icon: <FolderTree /> },
+  { id: "tables", label: "Data & tables", icon: <RefreshCw /> },
+  { id: "editor", label: "Editor", icon: <FileCode /> },
+  { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
+  { id: "clusters", label: "Clusters", icon: <Blocks /> },
+  { id: "kubeconfig", label: "Kubeconfig sources", icon: <Plug /> },
+  { id: "colors", label: "Cluster colors", icon: <Palette /> },
+  { id: "about", label: "About", icon: <Star /> },
+];
+
 export function SettingsDialog() {
   const open = useCatalogStore((state) => state.settingsOpen);
   const openSettings = useCatalogStore((state) => state.openSettings);
@@ -51,6 +78,7 @@ export function SettingsDialog() {
   );
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [page, setPage] = useState<SettingsPage>("appearance");
 
   useEffect(() => {
     if (settings) setColorRules(settings.clusterColorRules);
@@ -74,9 +102,10 @@ export function SettingsDialog() {
     <Modal
       open={open}
       onClose={() => openSettings(false)}
-      width={720}
+      width={900}
       title="Settings"
       subtitle="Preferences are stored locally in the mLens data directory."
+      bodyClassName="flex min-h-[520px] flex-1 overflow-hidden p-0"
       footer={
         <>
           <Button
@@ -94,10 +123,38 @@ export function SettingsDialog() {
         </>
       }
     >
-      <div className="space-y-6">
-        <Section title="Appearance" icon={<Sun />}>
-          <Field label="Color theme" hint="The default theme follows the mode below; GitHub Light and White are always light; all other themes are dark.">
-            <div className="grid w-full max-w-xl grid-cols-4 gap-2">
+      <nav className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-theme-border bg-theme-base/40 p-2">
+        {SETTINGS_PAGES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            onClick={() => setPage(entry.id)}
+            className={cn(
+              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors",
+              page === entry.id
+                ? "bg-skyhook-500/15 font-medium text-accent-text"
+                : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
+            )}
+          >
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
+              {entry.icon}
+            </span>
+            <span className="truncate">{entry.label}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="min-w-0 flex-1 overflow-y-auto p-5">
+        <div className="mx-auto max-w-2xl space-y-4">
+        {page === "appearance" ? (
+          <Card>
+          <div className="space-y-3 px-4 py-3">
+            <div>
+              <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Color theme</div>
+              <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                The default theme follows the mode below; GitHub Light and White are always light; all other themes are dark.
+              </div>
+            </div>
+            <div className="grid w-full grid-cols-4 gap-2">
               {(
                 [
                   { value: "radar", label: "Default" },
@@ -152,8 +209,8 @@ export function SettingsDialog() {
                 </button>
               ))}
             </div>
-          </Field>
-          <div className="flex items-center gap-2">
+          </div>
+          <div className="flex items-center gap-2 px-4 py-3">
             {(
               [
                 { value: "light", label: "Light", icon: Sun },
@@ -225,12 +282,70 @@ export function SettingsDialog() {
               <option value="utc">UTC</option>
             </select>
           </Field>
-          <div className="mt-3 flex gap-2">
+        </Card>
+        ) : null}
+
+        {page === "layout" ? (
+          <Card>
+          <Field label="Hotbar icon size" hint="Cluster tile size on the left rail; the lettering and status dot scale with it.">
+            <select
+              value={settings.hotbarIconSize ?? 40}
+              onChange={(event) => void updateSettings({ hotbarIconSize: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              {[24, 28, 32, 36, 40, 44, 48, 56, 64].map((size) => (
+                <option key={size} value={size}>
+                  {size}px
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Hotbar width"
+            hint="Width of the left rail (30–160px). Drag its right edge to resize live; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1). The catalog tabs above move with the rail."
+          >
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={30}
+                max={160}
+                step={1}
+                value={settings.hotbarWidth ?? 75}
+                onChange={(event) =>
+                  void updateSettings({
+                    hotbarWidth: Math.min(160, Math.max(30, Math.round(Number(event.target.value) || 75))),
+                  })
+                }
+                className="h-8 w-20 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+              />
+              <button
+                type="button"
+                className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[calc(11px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover"
+                onClick={() => void updateSettings({ hotbarWidth: 75 })}
+              >
+                Reset
+              </button>
+            </div>
+          </Field>
+          <Field label="Clusters per page" hint="How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.">
+            <select
+              value={settings.hotbarSlotsPerPage ?? 10}
+              onChange={(event) => void updateSettings({ hotbarSlotsPerPage: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              {[4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20].map((count) => (
+                <option key={count} value={count}>
+                  {count}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="flex gap-2 px-4 py-3">
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
-                void updateSettings({ sidebarWidth: 236, showSystemNamespaces: false });
+                void updateSettings({ sidebarWidth: 236 });
                 const store = useSessionStore.getState();
                 for (const id of Object.keys(store.sessions)) store.setSidebarWidth(id, 236);
               }}
@@ -251,9 +366,111 @@ export function SettingsDialog() {
               Reset dock height
             </Button>
           </div>
-        </Section>
+        </Card>
+        ) : null}
 
-        <Section title="Editor" icon={<FileCode />}>
+        {page === "catalog" ? (
+          <Card>
+          <Field
+            label="Collapse catalog groups by default"
+            hint="Start with groups folded, and remember what you expand."
+          >
+            <Switch
+              checked={settings.collapseCatalogGroups}
+              onChange={(checked) => void updateSettings({ collapseCatalogGroups: checked })}
+            />
+          </Field>
+          <Field label="Show system namespaces" hint="Include kube-* namespaces in the namespace picker.">
+            <Switch
+              checked={settings.showSystemNamespaces}
+              onChange={(checked) => void updateSettings({ showSystemNamespaces: checked })}
+            />
+          </Field>
+          <div className="space-y-1 p-4">
+            <div className="text-xs font-medium text-theme-text-primary">Sidebar favorites</div>
+            <div className="mb-2 mt-0.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              Pinned kinds stay at the top of every cluster sidebar.
+            </div>
+            {settings.favoriteKinds.length === 0 ? (
+              <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {settings.favoriteKinds.map((key) => {
+                  const [apiVersion, kind] = key.split("|");
+                  return (
+                    <div
+                      key={key}
+                      className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5 text-xs"
+                    >
+                      <Star className="h-3.5 w-3.5 text-amber-500" />
+                      <span className="min-w-0 flex-1 truncate font-mono">
+                        {kind} <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{apiVersion}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
+                        title="Remove favorite"
+                        onClick={() =>
+                          void updateSettings({
+                            favoriteKinds: settings.favoriteKinds.filter((entry) => entry !== key),
+                          })
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </Card>
+        ) : null}
+
+        {page === "tables" ? (
+          <Card>
+          <Field label="Auto-refresh interval" hint="Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.">
+            <select
+              value={settings.refreshIntervalSeconds}
+              onChange={(event) => void updateSettings({ refreshIntervalSeconds: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+            >
+              <option value={0}>Manual only</option>
+              <option value={10}>Every 10 seconds</option>
+              <option value={30}>Every 30 seconds</option>
+              <option value={60}>Every minute</option>
+              <option value={120}>Every 2 minutes</option>
+            </select>
+          </Field>
+          <Field label="Table borders" hint="Show row separators and column dividers; turn off for a borderless table.">
+            <Switch
+              checked={settings.tableBorders ?? true}
+              onChange={(checked) => void updateSettings({ tableBorders: checked })}
+            />
+          </Field>
+          <Field label="Table row height" hint="Compact fits more rows; comfortable matches the default density.">
+            <select
+              value={settings.tableRowHeight}
+              onChange={(event) => void updateSettings({ tableRowHeight: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              <option value={24}>Ultra compact · 24px</option>
+              <option value={28}>Dense · 28px</option>
+              <option value={32}>Compact · 32px</option>
+              <option value={36}>Normal · 36px</option>
+              <option value={40}>Relaxed · 40px</option>
+              <option value={44}>Comfortable · 44px</option>
+              <option value={48}>Roomy · 48px</option>
+              <option value={52}>Large · 52px</option>
+            </select>
+          </Field>
+        </Card>
+        ) : null}
+
+        {page === "editor" ? (
+          <Card>
           <Field label="Font family">
             <select
               value={settings.editorFontFamily ?? "DM Mono"}
@@ -306,9 +523,11 @@ export function SettingsDialog() {
               onChange={(checked) => void updateSettings({ editorMinimap: checked })}
             />
           </Field>
-        </Section>
+        </Card>
+        ) : null}
 
-        <Section title="Terminal" icon={<SquareTerminal />}>
+        {page === "terminal" ? (
+          <Card>
           <Field label="Font size">
             <input
               type="number"
@@ -370,104 +589,16 @@ export function SettingsDialog() {
             Terminals open in the bottom dock. Local shells use node-pty; pod shells use the Kubernetes exec
             WebSocket (no kubectl required).
           </p>
-        </Section>
+        </Card>
+        ) : null}
 
-
-
-        <Section title="Data & tables" icon={<RefreshCw />}>
-          <Field label="Auto-refresh interval" hint="Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.">
-            <select
-              value={settings.refreshIntervalSeconds}
-              onChange={(event) => void updateSettings({ refreshIntervalSeconds: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
-            >
-              <option value={0}>Manual only</option>
-              <option value={10}>Every 10 seconds</option>
-              <option value={30}>Every 30 seconds</option>
-              <option value={60}>Every minute</option>
-              <option value={120}>Every 2 minutes</option>
-            </select>
-          </Field>
-          <Field label="Show system namespaces" hint="Include kube-* namespaces in the namespace picker.">
-            <Switch
-              checked={settings.showSystemNamespaces}
-              onChange={(checked) => void updateSettings({ showSystemNamespaces: checked })}
-            />
-          </Field>
-          <Field label="Table borders" hint="Show row separators and column dividers; turn off for a borderless table.">
-            <Switch
-              checked={settings.tableBorders ?? true}
-              onChange={(checked) => void updateSettings({ tableBorders: checked })}
-            />
-          </Field>
-          <Field label="Table row height" hint="Compact fits more rows; comfortable matches the default density.">
-            <select
-              value={settings.tableRowHeight}
-              onChange={(event) => void updateSettings({ tableRowHeight: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
-            >
-              <option value={24}>Ultra compact · 24px</option>
-              <option value={28}>Dense · 28px</option>
-              <option value={32}>Compact · 32px</option>
-              <option value={36}>Normal · 36px</option>
-              <option value={40}>Relaxed · 40px</option>
-              <option value={44}>Comfortable · 44px</option>
-              <option value={48}>Roomy · 48px</option>
-              <option value={52}>Large · 52px</option>
-            </select>
-          </Field>
-          <Field
-            label="Collapse catalog groups by default"
-            hint="Start with groups folded, and remember what you expand."
-          >
-            <Switch
-              checked={settings.collapseCatalogGroups}
-              onChange={(checked) => void updateSettings({ collapseCatalogGroups: checked })}
-            />
-          </Field>
-        </Section>
-        <Section title="Sidebar favorites" icon={<Star />}>
-          {settings.favoriteKinds.length === 0 ? (
-            <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-              Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {settings.favoriteKinds.map((key) => {
-                const [apiVersion, kind] = key.split("|");
-                return (
-                  <div
-                    key={key}
-                    className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5 text-xs"
-                  >
-                    <Star className="h-3.5 w-3.5 text-amber-500" />
-                    <span className="min-w-0 flex-1 truncate font-mono">
-                      {kind} <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{apiVersion}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
-                      title="Remove favorite"
-                      onClick={() =>
-                        void updateSettings({
-                          favoriteKinds: settings.favoriteKinds.filter((entry) => entry !== key),
-                        })
-                      }
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Section>
-        <Section title="Clusters" icon={<Blocks />}>
-          <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+        {page === "clusters" ? (
+          <Card>
+          <div className="max-h-72 divide-y divide-theme-border overflow-y-auto">
             {clusters.map((cluster) => {
               const connected = sessions[cluster.id]?.status === "connected";
               return (
-                <div key={cluster.id} className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5">
+                <div key={cluster.id} className="flex items-center gap-2 px-4 py-2.5 hover:bg-theme-hover">
                   <span className="min-w-0 flex-1 truncate text-xs text-theme-text-primary">{cluster.name}</span>
                   <span className={cn("badge-sm", connected ? "status-healthy" : "status-unknown")}>
                     {connected ? "connected" : "idle"}
@@ -486,21 +617,23 @@ export function SettingsDialog() {
               );
             })}
             {clusters.length === 0 ? (
-              <div className="text-xs text-theme-text-tertiary">No contexts discovered yet.</div>
+              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No contexts discovered yet.</div>
             ) : null}
           </div>
-          <div className="mt-2">
+          <div className="flex items-center gap-2 px-4 py-3">
             <Button size="sm" variant="secondary" onClick={() => void importViaDialog()}>
               <Plus className="h-3.5 w-3.5" />
               Add cluster
             </Button>
           </div>
-        </Section>
+        </Card>
+        ) : null}
 
-        <Section title="Kubeconfig sources" icon={<Plug />}>
-          <div className="space-y-1">
+        {page === "kubeconfig" ? (
+          <Card>
+          <div className="divide-y divide-theme-border">
             {sources.map((source) => (
-              <div key={source.path} className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5">
+              <div key={source.path} className="flex items-center gap-2 px-4 py-2.5 hover:bg-theme-hover">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-theme-text-primary">{basename(source.path)}</span>
                   <span className="block truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary" title={source.path}>
@@ -521,10 +654,10 @@ export function SettingsDialog() {
               </div>
             ))}
             {sources.length === 0 ? (
-              <div className="text-xs text-theme-text-tertiary">No kubeconfig sources configured.</div>
+              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No kubeconfig sources configured.</div>
             ) : null}
           </div>
-          <div className="mt-2 flex gap-2">
+          <div className="flex gap-2 px-4 py-3">
             <Button size="sm" variant="secondary" onClick={() => void importViaDialog()}>
               <Upload className="h-3.5 w-3.5" />
               Import kubeconfig
@@ -534,16 +667,18 @@ export function SettingsDialog() {
               Rescan
             </Button>
           </div>
-        </Section>
+        </Card>
+        ) : null}
 
-        <Section title="Cluster colors" icon={<Palette />}>
-          <p className="text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+        {page === "colors" ? (
+          <Card>
+          <p className="p-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
             Rules are checked top to bottom against the cluster name and context.
             Patterns are regular expressions; a bare <span className="font-mono">*prod*</span>{" "}
             also works as a wildcard. A colour picked in the hotbar context menu
             overrides every rule; without a match the seeded colour is kept.
           </p>
-          <div className="mt-2 space-y-1.5">
+          <div className="space-y-1.5 px-4 py-3">
             {colorRules.map((rule, index) => (
               <div key={index} className="flex items-center gap-2">
                 <input
@@ -595,7 +730,7 @@ export function SettingsDialog() {
               </div>
             ) : null}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
             <Button
               size="sm"
               variant="secondary"
@@ -620,10 +755,12 @@ export function SettingsDialog() {
               </Button>
             ) : null}
           </div>
-        </Section>
+        </Card>
+        ) : null}
 
-        <Section title="About" icon={<Star />}>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+        {page === "about" ? (
+          <Card>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-1 p-4 text-xs">
             <span className="text-theme-text-tertiary">mLens</span>
             <span className="font-mono text-theme-text-primary">{info?.version ?? "0.1.0"}</span>
             <span className="text-theme-text-tertiary">Electron / Chromium</span>
@@ -637,11 +774,13 @@ export function SettingsDialog() {
               {info?.platform ?? "—"} {info?.arch ?? ""}
             </span>
           </div>
-          <p className="mt-2 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+          <p className="px-4 pb-4 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
             Standalone Electron app with a Kubernetes resource browser, dense tables and resource details.
             mLens contains no Go backend and runs entirely on your machine.
           </p>
-        </Section>
+        </Card>
+        ) : null}
+        </div>
       </div>
 
       <ConfirmActionDialog
@@ -674,28 +813,22 @@ export function SettingsDialog() {
   );
 }
 
-function Section({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+function Card({ children }: { children: React.ReactNode }) {
   return (
-    <section>
-      <div className="mb-2 flex items-center gap-2 border-b border-theme-border pb-1.5">
-        <span className="flex h-4 w-4 items-center justify-center text-theme-text-tertiary [&>svg]:h-3.5 [&>svg]:w-3.5">
-          {icon}
-        </span>
-        <h3 className="text-[calc(12px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-secondary">{title}</h3>
-      </div>
+    <div className="divide-y divide-theme-border overflow-hidden rounded-xl border border-theme-border bg-theme-surface">
       {children}
-    </section>
+    </div>
   );
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="mb-2 flex items-start justify-between gap-4">
+    <div className="flex items-start justify-between gap-6 px-4 py-3">
       <div className="min-w-0">
-        <div className="text-xs font-medium text-theme-text-primary">{label}</div>
-        {hint ? <div className="mt-0.5 max-w-sm text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">{hint}</div> : null}
+        <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{label}</div>
+        {hint ? <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">{hint}</div> : null}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="flex shrink-0 items-center">{children}</div>
     </div>
   );
 }

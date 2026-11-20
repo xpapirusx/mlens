@@ -145,6 +145,11 @@ TableRow (memoized; stable callbacks; layout values memoized)
 `ipc`/preload, если нужен отдельный вызов. `reset()` сохраняет только
 `kubeconfigPaths`; остальное возвращает к defaults.
 
+Settings-диалог — двухпанельный, в стиле GNOME 44: слева список групп
+(`SETTINGS_PAGES`), справа одна страница, строки в `Card`/`Field`. Новую
+группу добавляют в `SETTINGS_PAGES` и отдельным `{page === "id" ? … : null}`
+блоком, а не новой секцией в общем скролле.
+
 ## 9. Проверка и запуск (macOS в приоритете)
 
 Автоматических unit/e2e-тестов в репозитории нет. Обязательный минимум после
@@ -277,6 +282,8 @@ idle 30 с → scroll → сортировки Name/Status/Age → Select All �
 | Задача | Файлы |
 |---|---|
 | Новая колонка/статус | `lib/columns.tsx`, `lib/status.ts` |
+| Pod security context | `lib/pod-security.tsx`, `features/resource-details/PodSecuritySection.tsx` |
+| Hotbar rail/tiles | `app-shell/Hotbar.tsx`, `app-shell/ClusterTabs.tsx`, `settings.hotbarWidth/hotbarIconSize` |
 | Список/watch/paging | `useResourceList.ts`, `main/kubernetes/resource-watcher.ts` |
 | HTTP/auth/list | `main/kubernetes/http.ts`, `cluster-manager.ts` |
 | Discovery | `main/kubernetes/discovery.ts`, `session.ts` |

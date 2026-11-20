@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
 import { ConditionsList, DetailSection, KeyValueList, NestedObject, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { ContainerLaunchParams } from "./ContainerLaunchParams";
+import { PodSecuritySection } from "./PodSecuritySection";
 import { formatAge, formatCpu, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
 import { resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip } from "../../lib/columns";
@@ -413,6 +414,8 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         </div>
       </DetailSection>
 
+
+
       {(() => {
         const containers = [
           ...((object.spec?.initContainers ?? []) as Array<Record<string, any>>),
@@ -552,7 +555,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       >
         <ConditionsList conditions={object.status?.conditions ?? []} />
       </DetailSection>
-
+      <PodSecuritySection pod={object} />
       <DetailSection title="Volumes" icon={<Database />} defaultOpen={false}>
         <div className="space-y-1.5">
           {(object.spec?.volumes ?? []).length === 0 ? (

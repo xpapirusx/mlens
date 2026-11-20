@@ -13,9 +13,11 @@ interface ModalProps {
   footer?: ReactNode;
   width?: number;
   className?: string;
+  /** Override the scroll body wrapper (e.g. a two-pane settings layout). */
+  bodyClassName?: string;
 }
 
-export function Modal({ open, onClose, title, subtitle, children, footer, width = 560, className }: ModalProps) {
+export function Modal({ open, onClose, title, subtitle, children, footer, width = 560, className, bodyClassName }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
             <X className="h-4 w-4" />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", bodyClassName)}>{children}</div>
         {footer ? (
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-theme-border bg-theme-base/60 px-5 py-3">
             {footer}

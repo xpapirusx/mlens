@@ -115,6 +115,9 @@
   /* Shell metrics (Freelens-inspired desktop chrome, Radar scale) */
   --shell-topbar-height: 44px;
   --shell-hotbar-width: 75px;
+  --shell-hotbar-icon: 40px;
+  /* Tiles never outgrow the rail: at a 30px rail the strip is an icon strip. */
+  --shell-hotbar-tile: min(var(--shell-hotbar-icon), calc(var(--shell-hotbar-width) - 12px));
   --shell-sidebar-width: 236px;
   --shell-tabstrip-height: 36px;
   --shell-statusbar-height: 24px;

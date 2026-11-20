@@ -452,6 +452,12 @@ export interface AppSettings {
   hotbarPages: Array<Array<ClusterId | null>>;
   /** Index of the hotbar page currently shown on the rail. */
   hotbarPageIndex: number;
+  /** Width of the hotbar rail in px; also adjustable by dragging its edge. */
+  hotbarWidth: number;
+  /** Cluster tile size on the hotbar rail in px. */
+  hotbarIconSize: number;
+  /** How many cluster slots one hotbar page holds (default 10). */
+  hotbarSlotsPerPage: number;
   /**
    * Saved annotations offered by the bulk "Annotate" action in the resource
    * browser. One `key=value` entry each; the list is editable in the UI.

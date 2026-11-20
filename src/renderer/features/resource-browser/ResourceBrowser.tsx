@@ -1078,7 +1078,13 @@ export function ResourceBrowser({
             />
           </div>
 
-          {[...filterableKeys].slice(0, 3).map((key) => {
+          {[...filterableKeys]
+            // A hidden column should not advertise itself in the toolbar. Only
+            // keep it when a filter is active, otherwise there would be no way
+            // to see or clear it.
+            .filter((key) => !hidden.has(key) || (kindState.filters[key]?.length ?? 0) > 0)
+            .slice(0, 3)
+            .map((key) => {
             const column = columns.find((entry) => entry.key === key);
             if (!column) return null;
             const count = kindState.filters[key]?.length ?? 0;
@@ -1101,7 +1107,21 @@ export function ResourceBrowser({
               </button>
             );
           })}
-
+          <button
+            type="button"
+            onClick={() => setProblemsOnly((value) => !value)}
+            className={cn(
+              "flex h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors",
+              problemsOnly
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
+            )}
+            title="Show only resources with warning/error status"
+          >
+            <TriangleExclamationPoint className="h-3 w-3" />
+            <span className="hidden xl:inline">Problems</span>
+            {problemCount > 0 ? <span className="font-mono">{problemCount}</span> : null}
+          </button>
           <ColumnPicker
             columns={columns}
             hidden={hidden}
@@ -1130,21 +1150,7 @@ export function ResourceBrowser({
             }}
           />
 
-          <button
-            type="button"
-            onClick={() => setProblemsOnly((value) => !value)}
-            className={cn(
-              "flex h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors",
-              problemsOnly
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
-            )}
-            title="Show only resources with warning/error status"
-          >
-            <TriangleExclamationPoint className="h-3 w-3" />
-            <span className="hidden xl:inline">Problems</span>
-            {problemCount > 0 ? <span className="font-mono">{problemCount}</span> : null}
-          </button>
+
 
           <button
             type="button"
