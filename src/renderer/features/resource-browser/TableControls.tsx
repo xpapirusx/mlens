@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Columns3, FolderOpen, Pin, Search } from "lucide-react";
 import { Menu, MenuLabel } from "../../design-system/components/Menu";
+import { Tooltip } from "../../design-system/components/Tooltip";
 import { cn } from "../../lib/cn";
 import type { ColumnDef } from "../../lib/columns";
 
@@ -179,14 +180,24 @@ export function ColumnPicker({
       width={240}
       align="end"
       trigger={({ open, toggle }) => (
-        <button
-          type="button"
-          onClick={toggle}
-          className={cn("shell-icon-button", open && "bg-theme-hover text-theme-text-primary")}
-          title="Choose columns"
+        <Tooltip
+          side="bottom"
+          content={
+            <>
+              <span className="block font-medium text-theme-text-primary">Choose columns</span>
+              <span className="mt-0.5 block">Show, hide, pin or reorder table columns.</span>
+            </>
+          }
         >
-          <Columns3 className="h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            onClick={toggle}
+            className={cn("shell-icon-button", open && "bg-theme-hover text-theme-text-primary")}
+            aria-label="Choose columns"
+          >
+            <Columns3 className="h-4 w-4" />
+          </button>
+        </Tooltip>
       )}
     >
       {({ close }) => (

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   Blocks,
+  Columns3,
   FileCode,
   FolderTree,
   Moon,
   Palette,
   PanelBottom,
   PanelLeft,
+  PanelLeftClose,
   Plug,
   Plus,
   RefreshCw,
@@ -15,10 +17,11 @@ import {
   SquareTerminal,
   Star,
   Sun,
+  Tags,
   Trash2,
   Upload,
 } from "lucide-react";
-import type { ClusterColorRule, TerminalThemeMode } from "@shared/types";
+import type { ClusterColorRule, LogThemeMode, TerminalThemeMode } from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { useCatalogStore } from "../../stores/catalog-store";
@@ -30,14 +33,18 @@ import { CLUSTER_COLOR_PALETTE } from "../../lib/cluster-color";
 import { cn } from "../../lib/cn";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
+import { PresetDialog } from "../resource-browser/PresetDialog";
 import { toast } from "../../design-system/components/Toast";
 
 /** GNOME-style settings pages: one sidebar entry per group. */
 type SettingsPage =
   | "appearance"
-  | "layout"
+  | "hotbar"
   | "catalog"
+  | "sidebar"
+  | "data"
   | "tables"
+  | "metadata"
   | "editor"
   | "terminal"
   | "clusters"
@@ -47,9 +54,12 @@ type SettingsPage =
 
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [
   { id: "appearance", label: "Appearance", icon: <Sun /> },
-  { id: "layout", label: "Layout", icon: <PanelLeft /> },
-  { id: "catalog", label: "Catalog & sidebar", icon: <FolderTree /> },
-  { id: "tables", label: "Data & tables", icon: <RefreshCw /> },
+  { id: "hotbar", label: "Hotbar", icon: <PanelLeft /> },
+  { id: "catalog", label: "Catalog", icon: <FolderTree /> },
+  { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose /> },
+  { id: "data", label: "Data", icon: <RefreshCw /> },
+  { id: "tables", label: "Tables", icon: <Columns3 /> },
+  { id: "metadata", label: "Labels & annotations", icon: <Tags /> },
   { id: "editor", label: "Editor", icon: <FileCode /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
   { id: "clusters", label: "Clusters", icon: <Blocks /> },
@@ -78,6 +88,11 @@ export function SettingsDialog() {
   );
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
+
+  useEffect(() => {
+    if (!open) setPresetEditor(null);
+  }, [open]);
   const [page, setPage] = useState<SettingsPage>("appearance");
 
   useEffect(() => {
@@ -264,6 +279,15 @@ export function SettingsDialog() {
             </select>
           </Field>
           <Field
+            label="Smooth mouse wheel"
+            hint="Animate scrolling from a mouse wheel. Trackpads keep their native scrolling; off by default."
+          >
+            <Switch
+              checked={settings.smoothMouseWheel ?? false}
+              onChange={(checked) => void updateSettings({ smoothMouseWheel: checked })}
+            />
+          </Field>
+          <Field
             label="Show CPU and RAM"
             hint="Display total app CPU and memory in the status bar. Sampled every 5 seconds only while enabled; off by default."
           >
@@ -285,7 +309,7 @@ export function SettingsDialog() {
         </Card>
         ) : null}
 
-        {page === "layout" ? (
+        {page === "hotbar" ? (
           <Card>
           <Field label="Hotbar icon size" hint="Cluster tile size on the left rail; the lettering and status dot scale with it.">
             <select
@@ -340,96 +364,89 @@ export function SettingsDialog() {
               ))}
             </select>
           </Field>
-          <div className="flex gap-2 px-4 py-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void updateSettings({ sidebarWidth: 236 });
-                const store = useSessionStore.getState();
-                for (const id of Object.keys(store.sessions)) store.setSidebarWidth(id, 236);
-              }}
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-              Reset sidebar width
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void updateSettings({ dockHeight: 340 });
-                const store = useSessionStore.getState();
-                for (const id of Object.keys(store.sessions)) store.setDock(id, { height: 340, open: false });
-              }}
-            >
-              <PanelBottom className="h-3.5 w-3.5" />
-              Reset dock height
-            </Button>
-          </div>
         </Card>
+        ) : null}
+
+        {page === "sidebar" ? (
+          <Card>
+            <Field label="Show system namespaces" hint="Include kube-* namespaces in the namespace picker.">
+              <Switch
+                checked={settings.showSystemNamespaces}
+                onChange={(checked) => void updateSettings({ showSystemNamespaces: checked })}
+              />
+            </Field>
+            <div className="space-y-1 p-4">
+              <div className="text-xs font-medium text-theme-text-primary">Sidebar favorites</div>
+              <div className="mb-2 mt-0.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                Pinned kinds stay at the top of every cluster sidebar.
+              </div>
+              {settings.favoriteKinds.length === 0 ? (
+                <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                  Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {settings.favoriteKinds.map((key) => {
+                    const [apiVersion, kind] = key.split("|");
+                    return (
+                      <div
+                        key={key}
+                        className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5 text-xs"
+                      >
+                        <Star className="h-3.5 w-3.5 text-amber-500" />
+                        <span className="min-w-0 flex-1 truncate font-mono">
+                          {kind} <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{apiVersion}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
+                          title="Remove favorite"
+                          onClick={() =>
+                            void updateSettings({
+                              favoriteKinds: settings.favoriteKinds.filter((entry) => entry !== key),
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2 px-4 py-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void updateSettings({ sidebarWidth: 236 });
+                  const store = useSessionStore.getState();
+                  for (const id of Object.keys(store.sessions)) store.setSidebarWidth(id, 236);
+                }}
+              >
+                <PanelLeft className="h-3.5 w-3.5" />
+                Reset sidebar width
+              </Button>
+            </div>
+          </Card>
         ) : null}
 
         {page === "catalog" ? (
           <Card>
-          <Field
-            label="Collapse catalog groups by default"
-            hint="Start with groups folded, and remember what you expand."
-          >
-            <Switch
-              checked={settings.collapseCatalogGroups}
-              onChange={(checked) => void updateSettings({ collapseCatalogGroups: checked })}
-            />
-          </Field>
-          <Field label="Show system namespaces" hint="Include kube-* namespaces in the namespace picker.">
-            <Switch
-              checked={settings.showSystemNamespaces}
-              onChange={(checked) => void updateSettings({ showSystemNamespaces: checked })}
-            />
-          </Field>
-          <div className="space-y-1 p-4">
-            <div className="text-xs font-medium text-theme-text-primary">Sidebar favorites</div>
-            <div className="mb-2 mt-0.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-              Pinned kinds stay at the top of every cluster sidebar.
-            </div>
-            {settings.favoriteKinds.length === 0 ? (
-              <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-                Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
-              </p>
-            ) : (
-              <div className="space-y-1">
-                {settings.favoriteKinds.map((key) => {
-                  const [apiVersion, kind] = key.split("|");
-                  return (
-                    <div
-                      key={key}
-                      className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5 text-xs"
-                    >
-                      <Star className="h-3.5 w-3.5 text-amber-500" />
-                      <span className="min-w-0 flex-1 truncate font-mono">
-                        {kind} <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{apiVersion}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
-                        title="Remove favorite"
-                        onClick={() =>
-                          void updateSettings({
-                            favoriteKinds: settings.favoriteKinds.filter((entry) => entry !== key),
-                          })
-                        }
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </Card>
+            <Field
+              label="Collapse catalog groups by default"
+              hint="Start with groups folded, and remember what you expand."
+            >
+              <Switch
+                checked={settings.collapseCatalogGroups}
+                onChange={(checked) => void updateSettings({ collapseCatalogGroups: checked })}
+              />
+            </Field>
+          </Card>
         ) : null}
 
-        {page === "tables" ? (
+        {page === "data" ? (
           <Card>
           <Field label="Auto-refresh interval" hint="Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.">
             <select
@@ -444,6 +461,11 @@ export function SettingsDialog() {
               <option value={120}>Every 2 minutes</option>
             </select>
           </Field>
+        </Card>
+        ) : null}
+
+        {page === "tables" ? (
+          <Card>
           <Field label="Table borders" hint="Show row separators and column dividers; turn off for a borderless table.">
             <Switch
               checked={settings.tableBorders ?? true}
@@ -466,7 +488,71 @@ export function SettingsDialog() {
               <option value={52}>Large · 52px</option>
             </select>
           </Field>
+          <Field
+            label="Table toolbar font size"
+            hint="Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. The global Font size multiplier still applies."
+          >
+            <select
+              value={settings.tableToolbarFontSize ?? 14}
+              onChange={(event) => void updateSettings({ tableToolbarFontSize: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
+                <option key={size} value={size}>
+                  {size}px
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Table text size"
+            hint="Row and column header text inside resource tables only. The global Font size multiplier still applies."
+          >
+            <select
+              value={settings.tableTextSize ?? 14}
+              onChange={(event) => void updateSettings({ tableTextSize: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
+                <option key={size} value={size}>
+                  {size}px
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Toolbar filter buttons"
+            hint="Show the Filter by … shortcut buttons next to the table search. Off by default; the filter icon in each column header keeps working either way."
+          >
+            <Switch
+              checked={settings.tableFilterButtons ?? false}
+              onChange={(checked) => void updateSettings({ tableFilterButtons: checked })}
+            />
+          </Field>
         </Card>
+        ) : null}
+
+        {page === "metadata" ? (
+          <Card>
+            <Field
+              label="Saved annotations"
+              hint="Reused by the Annotate action in the resource selection bar. Paste key=value lines or a YAML annotations: block; merge patches leave every other annotation alone."
+            >
+              <Button variant="secondary" size="sm" onClick={() => setPresetEditor("annotations")}>
+                <Tags className="h-3.5 w-3.5" />
+                Edit {Object.keys(settings.annotationPresets ?? {}).length}
+              </Button>
+            </Field>
+            <Field
+              label="Saved labels"
+              hint="Reused by the Labels action in the resource selection bar. Pastes key=value lines or a YAML labels: block."
+            >
+              <Button variant="secondary" size="sm" onClick={() => setPresetEditor("labels")}>
+                <Tags className="h-3.5 w-3.5" />
+                Edit {Object.keys(settings.labelPresets ?? {}).length}
+              </Button>
+            </Field>
+          </Card>
         ) : null}
 
         {page === "editor" ? (
@@ -569,6 +655,68 @@ export function SettingsDialog() {
               <option value="light">Light</option>
             </select>
           </Field>
+          <Field
+            label="Log viewer theme"
+            hint="Match app theme makes Pod logs light on light themes; Dark or Light forces the console palette. Also available from the theme menu in the log toolbar."
+          >
+            <select
+              value={settings.logTheme ?? "match"}
+              onChange={(event) => void updateSettings({ logTheme: event.target.value as LogThemeMode })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              <option value="match">Match app theme</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </Field>
+          <Field
+            label="Dock menu font size"
+            hint="Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size."
+          >
+            <select
+              value={settings.dockFontSize ?? 13}
+              onChange={(event) => void updateSettings({ dockFontSize: Number(event.target.value) })}
+              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
+            >
+              {[11, 12, 13, 14, 15, 16].map((size) => (
+                <option key={size} value={size}>
+                  {size}px
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Edit YAML in the bottom dock"
+            hint="Open the resource YAML editor beside the terminals instead of the right panel, so the table stays visible. On by default."
+          >
+            <Switch
+              checked={settings.yamlInDock ?? true}
+              onChange={(checked) => void updateSettings({ yamlInDock: checked })}
+            />
+          </Field>
+          <Field
+            label="Open logs in the bottom dock"
+            hint="The Pod Logs action opens next to the terminals, so the table and resource details stay visible. On by default."
+          >
+            <Switch
+              checked={settings.logsInDock ?? true}
+              onChange={(checked) => void updateSettings({ logsInDock: checked })}
+            />
+          </Field>
+          <div className="flex gap-2 px-4 py-3">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                void updateSettings({ dockHeight: 340 });
+                const store = useSessionStore.getState();
+                for (const id of Object.keys(store.sessions)) store.setDock(id, { height: 340, open: false });
+              }}
+            >
+              <PanelBottom className="h-3.5 w-3.5" />
+              Reset dock height
+            </Button>
+          </div>
           <Field label="Shell path" hint="Local terminal binary. Empty uses $SHELL (zsh/bash/sh on macOS and Linux).">
             <input
               type="text"
@@ -808,6 +956,12 @@ export function SettingsDialog() {
             <p>Imported kubeconfig sources are kept; everything else is reset.</p>
           </div>
         }
+      />
+
+      <PresetDialog
+        open={presetEditor !== null}
+        field={presetEditor ?? "annotations"}
+        onClose={() => setPresetEditor(null)}
       />
     </Modal>
   );

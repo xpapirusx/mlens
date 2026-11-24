@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
+import { formatPresetText, parsePresetText } from "../../lib/preset-parse";
 
 /**
  * Editor for one saved preset list behind the selection bar's Labels/Annotate
- * actions: `key=value` per line, persisted in settings.
+ * actions. Accepts the compact `key=value` form and pasted YAML blocks, then
+ * persists the parsed entries in settings.
  */
 export function PresetDialog({
   open,
@@ -24,30 +26,20 @@ export function PresetDialog({
 
   const settingKey = field === "labels" ? "labelPresets" : "annotationPresets";
   const noun = field === "labels" ? "label" : "annotation";
+  const parsed = useMemo(() => parsePresetText(text, field), [text, field]);
+  const canSave = parsed.entries.length > 0 || text.trim().length === 0;
 
   useEffect(() => {
     if (!open) return;
     const presets = (settings?.[settingKey] ?? {}) as Record<string, string>;
-    setText(
-      Object.entries(presets)
-        .map(([key, value]) => `${key}=${value}`)
-        .sort((left, right) => left.localeCompare(right))
-        .join("\n"),
-    );
+    setText(formatPresetText(presets));
     // Deliberately keyed on `open`: the list is a snapshot, so typing is not
     // clobbered by a settings refresh arriving while the dialog is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const save = async () => {
-    const presets: Record<string, string> = {};
-    for (const raw of text.split("\n")) {
-      const line = raw.trim();
-      if (!line || line.startsWith("#")) continue;
-      const separator = line.indexOf("=");
-      if (separator <= 0) continue;
-      presets[line.slice(0, separator).trim()] = line.slice(separator + 1);
-    }
+    const presets = Object.fromEntries(parsed.entries);
     setBusy(true);
     try {
       await updateSettings({ [settingKey]: presets } as never);
@@ -65,16 +57,21 @@ export function PresetDialog({
     <Modal
       open={open}
       onClose={onClose}
-      width={600}
+      width={760}
       title={`Saved ${field === "labels" ? "labels" : "annotations"}`}
-      subtitle={`Offered by the ${field === "labels" ? "Labels" : "Annotate"} action in the selection bar. One entry per line as key=value; # lines are ignored.`}
+      subtitle={`Offered by the ${field === "labels" ? "Labels" : "Annotate"} action. Paste key=value lines or a YAML block with ${field}: — both are accepted.`}
       footer={
         <>
+          <span className="mr-auto text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+            {parsed.entries.length} {noun}
+            {parsed.entries.length === 1 ? "" : "s"} parsed
+            {parsed.ignored > 0 ? ` · ${parsed.ignored} line${parsed.ignored === 1 ? "" : "s"} ignored` : ""}
+          </span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void save()} disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+          <Button variant="primary" onClick={() => void save()} disabled={busy || !canSave}>
+            {busy ? "Saving…" : parsed.entries.length === 0 ? "Save (clear list)" : `Save ${parsed.entries.length}`}
           </Button>
         </>
       }
@@ -83,12 +80,38 @@ export function PresetDialog({
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        placeholder={field === "labels" ? "team=platform\nenv=staging" : "iReallyWantDeleteThis=true"}
-        className="h-64 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
+        placeholder={
+          field === "labels"
+            ? "team=platform\nenv=staging\n\n# or paste YAML:\nlabels:\n  team: platform\n  env: staging"
+            : "iReallyWantDeleteThis=true\n\n# or paste YAML:\nannotations:\n  iReallyWantDeleteThis: 'true'\n  cluster.x-k8s.io/delete-machine: 'true'"
+        }
+        className="h-72 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
       />
       <p className="mt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
         Saved in mLens settings, not on the cluster. Applying writes a merge patch to each selected resource.
       </p>
+      {!canSave ? (
+        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-amber-600 dark:text-amber-400">
+          No valid {noun}s found. Use <span className="font-mono">key=value</span> or a YAML{" "}
+          <span className="font-mono">{field}:</span> block.
+        </p>
+      ) : parsed.entries.length > 0 ? (
+        <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border border-theme-border bg-theme-base">
+          {parsed.entries.map(([key, value]) => (
+            <div
+              key={key}
+              className="flex items-baseline gap-2 border-b border-theme-border px-2.5 py-1.5 last:border-b-0"
+            >
+              <span className="min-w-0 flex-1 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-primary">
+                {key}
+              </span>
+              <span className="max-w-[45%] shrink-0 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                {value || '""'}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </Modal>
   );
 }

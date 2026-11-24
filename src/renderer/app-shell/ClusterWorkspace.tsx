@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
-import { Check, LoaderCircle, Server, ServerCrash } from "lucide-react";
+import { Check, Copy, LoaderCircle, Server, ServerCrash } from "lucide-react";
 import { useCatalogStore } from "../stores/catalog-store";
 import {
   hasEditorTab,
@@ -13,7 +13,6 @@ import { EditorArea } from "../features/editor/EditorArea";
 import { ResourceBrowser } from "../features/resource-browser/ResourceBrowser";
 import { TerminalDock } from "../features/terminal/TerminalDock";
 import { Button } from "../design-system/components/Button";
-import { EmptyState } from "../design-system/components/EmptyState";
 import { cn } from "../lib/cn";
 
 const CONNECT_STEPS = [
@@ -39,14 +38,19 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   );
   const hasTabs = useSessionStore((state) => hasEditorTab(state.sessions[clusterId]));
   const initialize = useSessionStore((state) => state.initialize);
-  const dispose = useSessionStore((state) => state.dispose);
+  const retryConnect = useSessionStore((state) => state.retryConnect);
+  const cancelConnect = useSessionStore((state) => state.cancelConnect);
   const setSidebarWidth = useSessionStore((state) => state.setSidebarWidth);
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const clusters = useCatalogStore((state) => state.clusters);
+  const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const splitClusterId = useCatalogStore((state) => state.splitClusterId);
+  const setSplitCluster = useCatalogStore((state) => state.setSplitCluster);
   const [resizing, setResizing] = useState(false);
   const [editorExpanded, setEditorExpanded] = useState(false);
+  const [errorCopied, setErrorCopied] = useState(false);
   const toggleEditorExpanded = useCallback(() => setEditorExpanded((value) => !value), []);
   /** A15: the width being dragged — written to the DOM directly (no store
    *  write per pointermove), committed to the store once on pointerup. */
@@ -56,6 +60,30 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   useEffect(() => {
     void initialize(clusterId);
   }, [clusterId, initialize]);
+
+  /** Cancel is immediate: drop the session and abort main's pending request. */
+  const cancelConnection = useCallback(() => {
+    cancelConnect(clusterId);
+    if (splitClusterId === clusterId) {
+      setSplitCluster(null);
+      return;
+    }
+    if (activeClusterId === clusterId) {
+      if (splitClusterId) {
+        setActiveCluster(splitClusterId);
+        setSplitCluster(null);
+      } else {
+        setActiveCluster(null);
+      }
+    }
+  }, [
+    clusterId,
+    cancelConnect,
+    splitClusterId,
+    activeClusterId,
+    setActiveCluster,
+    setSplitCluster,
+  ]);
 
   useEffect(() => {
     if (!resizing) return;
@@ -156,7 +184,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           </div>
           <div className="flex w-full items-center justify-between">
             <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{percent}%</span>
-            <Button variant="ghost" size="sm" onClick={() => setActiveCluster(null)}>
+            <Button variant="ghost" size="sm" onClick={cancelConnection}>
               Cancel
             </Button>
           </div>
@@ -166,29 +194,59 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   }
 
   if (status === "error") {
+    const message = connectError ?? "The connection failed before the API server answered.";
+    const copyError = async () => {
+      try {
+        await navigator.clipboard.writeText(message);
+        setErrorCopied(true);
+        window.setTimeout(() => setErrorCopied(false), 1500);
+      } catch {
+        // Clipboard access can be denied; the text stays selectable by hand.
+      }
+    };
     return (
-      <div className="flex flex-1 items-center justify-center bg-theme-base">
-        <EmptyState
-          icon={<ServerCrash />}
-          title={`Cannot connect to ${cluster?.name ?? "cluster"}`}
-          description={connectError}
-          action={
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setActiveCluster(null)}>
+      <div className="flex flex-1 items-center justify-center bg-theme-base p-6">
+        <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-theme-border bg-theme-surface shadow-theme-md">
+          <div className="flex items-start gap-3 border-b border-theme-border px-5 py-4">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-500">
+              <ServerCrash className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
+                Cannot connect to {cluster?.name ?? "cluster"}
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                {cluster?.context}
+                {cluster?.server ? ` · ${cluster.server}` : ""}
+              </div>
+            </div>
+          </div>
+          <div className="px-5 py-4">
+            <pre className="max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg border border-theme-border bg-theme-elevated p-3 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary">
+              {message}
+            </pre>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-theme-border bg-theme-base/60 px-5 py-3">
+            <Button variant="ghost" size="sm" onClick={() => void copyError()}>
+              {errorCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+              {errorCopied ? "Copied" : "Copy error"}
+            </Button>
+            <div className="ml-auto flex gap-2">
+              <Button variant="ghost" onClick={cancelConnection}>
                 Back to catalog
               </Button>
               <Button
                 variant="primary"
                 onClick={() => {
-                  dispose(clusterId);
-                  void initialize(clusterId);
+                  setErrorCopied(false);
+                  void retryConnect(clusterId);
                 }}
               >
                 Retry connection
               </Button>
             </div>
-          }
-        />
+          </div>
+        </div>
       </div>
     );
   }

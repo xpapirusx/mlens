@@ -18,11 +18,13 @@ import { MlensLogo } from "../design-system/components/MlensLogo";
 import { cn } from "../lib/cn";
 import { uiFontStack } from "../lib/fonts";
 import { setTimeZonePreference } from "../lib/format";
+import { useSmoothWheelScroll } from "../lib/smooth-wheel";
 
 const EMPTY_RESOURCES: never[] = [];
 
 export function AppShell() {
   const settings = useCatalogStore((state) => state.settings);
+  useSmoothWheelScroll(settings?.smoothMouseWheel ?? false);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const loadSettings = useCatalogStore((state) => state.loadSettings);
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
@@ -120,7 +122,7 @@ export function AppShell() {
       // a resource row (which opens a resource instead), dialogs and menus.
       if (
         !target ||
-        target.closest("[data-editor-area], [data-editor-tray], [data-resource-row], [role='dialog'], .menu-surface")
+        target.closest("[data-editor-area], [data-editor-tray], [data-terminal-dock], [data-resource-row], [role='dialog'], .menu-surface")
       ) {
         return;
       }

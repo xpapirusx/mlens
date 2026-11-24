@@ -5,9 +5,11 @@ import { api, errorText } from "../../../lib/api";
 import { toast } from "../../../design-system/components/Toast";
 import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
+import { useCatalogStore } from "../../../stores/catalog-store";
+import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
 import { LogGroupItem } from "./LogLine";
 import { LogsSearchBar, LogsToolbar, type StructuredMode } from "./LogsToolbar";
-import { LOG_PALETTE } from "./log-palette";
+import { LogPaletteContext, resolveLogPalette } from "./log-palette";
 import { parseLogLine, stripAnsi } from "./log-format";
 import { associateContinuations, groupContinuations } from "./log-level";
 import type { LogLevel } from "./log-types";
@@ -69,6 +71,12 @@ export function LogsViewer({
   containers: string[];
   initContainers?: string[];
 }) {
+  const settings = useCatalogStore((state) => state.settings);
+  const updateSettings = useCatalogStore((state) => state.updateSettings);
+  const appDark = useDocumentDarkMode();
+  const logTheme = settings?.logTheme ?? "match";
+  const palette = resolveLogPalette(logTheme, appDark);
+
   const containerOptions = useMemo(() => {
     const seen = new Set<string>();
     const list: string[] = [];
@@ -496,7 +504,11 @@ export function LogsViewer({
   const showError = connection === "error" && buffer.entries.length === 0;
 
   return (
-    <div className={cn("flex h-full min-h-0 flex-col", LOG_PALETTE.containerBg)}>
+    <LogPaletteContext.Provider value={palette}>
+      <div
+        className={cn("flex h-full min-h-0 flex-col", palette.containerBg)}
+        style={{ colorScheme: palette.colorScheme }}
+      >
       <LogsToolbar
         containers={containers}
         initContainers={initContainers}
@@ -541,6 +553,8 @@ export function LogsViewer({
           buffer.clear();
           setExpandedStacks(new Set());
         }}
+        logTheme={logTheme}
+        onPickLogTheme={(theme) => void updateSettings({ logTheme: theme })}
       />
 
       {search.isOpen ? (
@@ -565,16 +579,16 @@ export function LogsViewer({
       ) : null}
 
       {isLoading ? (
-        <div className={cn("flex flex-1 items-center justify-center", LOG_PALETTE.textTertiary)}>
+        <div className={cn("flex flex-1 items-center justify-center", palette.textTertiary)}>
           <Spinner label="Connecting to log stream…" />
         </div>
       ) : showError ? (
-        <div className={cn("flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center", LOG_PALETTE.textError)}>
+        <div className={cn("flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center", palette.textError)}>
           <Terminal className="h-8 w-8" />
           <span className="text-xs">{streamError ?? "Log stream failed"}</span>
         </div>
       ) : groupedEntries.length === 0 ? (
-        <div className={cn("relative flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center", LOG_PALETTE.textTertiary)}>
+        <div className={cn("relative flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center", palette.textTertiary)}>
           <Terminal className="h-8 w-8" />
           <div className="text-xs">
             {buffer.entries.length > 0
@@ -593,7 +607,7 @@ export function LogsViewer({
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollRef}
-            className={cn("h-full selectable overflow-auto py-1 font-mono text-[calc(11px*var(--font-scale))]", LOG_PALETTE.textPrimary)}
+            className={cn("h-full selectable overflow-auto py-1 font-mono text-[calc(11px*var(--font-scale))]", palette.textPrimary)}
             onScroll={(event) => {
               const element = event.currentTarget;
               const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
@@ -649,9 +663,9 @@ export function LogsViewer({
       <div
         className={cn(
           "flex h-6 shrink-0 items-center gap-3 border-t px-3 text-[calc(10px*var(--font-scale))]",
-          LOG_PALETTE.border,
-          LOG_PALETTE.toolbarBg,
-          LOG_PALETTE.textTertiary,
+          palette.border,
+          palette.toolbarBg,
+          palette.textTertiary,
         )}
       >
         <span
@@ -669,7 +683,7 @@ export function LogsViewer({
         <span className="shrink-0">
           {connection === "streaming" ? "Streaming" : connection === "error" ? "Stream error" : connection === "ended" ? "Stream ended" : "Connecting"}
         </span>
-        {streamError && buffer.entries.length > 0 ? <span className="truncate text-red-400">{streamError}</span> : null}
+        {streamError && buffer.entries.length > 0 ? <span className={cn("truncate", palette.textError)}>{streamError}</span> : null}
         <span className="shrink-0">{displayEntries.length.toLocaleString()} shown</span>
         {buffer.retainedLineCount > displayEntries.length ? (
           <span className="shrink-0">{buffer.retainedLineCount.toLocaleString()} buffered</span>
@@ -683,7 +697,8 @@ export function LogsViewer({
               : "Scroll paused — jump to end to follow"}
         </span>
       </div>
-    </div>
+      </div>
+    </LogPaletteContext.Provider>
   );
 }
 

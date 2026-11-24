@@ -27,11 +27,11 @@ export function Tabs<T extends string>({
             disabled={tab.disabled}
             onClick={() => onChange(tab.id)}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 font-medium transition-colors",
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors",
               compact ? "px-2 py-1.5 text-[calc(11px*var(--font-scale))]" : "px-2.5 py-2 text-[calc(13px*var(--font-scale))]",
               active
-                ? "border-skyhook-500 text-theme-text-primary"
-                : "border-transparent text-theme-text-secondary hover:text-theme-text-primary",
+                ? "bg-theme-active text-theme-text-primary shadow-theme-sm ring-1 ring-theme-border"
+                : "text-theme-text-secondary hover:bg-theme-hover/60 hover:text-theme-text-primary",
               tab.disabled && "cursor-default opacity-40",
             )}
           >

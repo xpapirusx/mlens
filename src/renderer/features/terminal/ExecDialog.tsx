@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
 import type { PodContainerInfo } from "@shared/types";
-import { SquareTerminal } from "lucide-react";
+import { Check, Copy, SquareTerminal } from "lucide-react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { Spinner } from "../../design-system/components/Spinner";
 import { api, call, errorText } from "../../lib/api";
 import { DEFAULT_POD_COMMAND } from "../../lib/command-line";
+import { useCatalogStore } from "../../stores/catalog-store";
 import { useSessionStore } from "../../stores/session-store";
 import { toast } from "../../design-system/components/Toast";
 
 const SHELLS = ["/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/fish", "sh", "bash", "powershell", "cmd"];
+
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 /**
  * Exec is a dialog rather than an immediate terminal: the first container is a
@@ -32,9 +37,11 @@ export function ExecDialog({
   pod: string;
 }) {
   const openTerminal = useSessionStore((state) => state.openTerminal);
+  const cluster = useCatalogStore((state) => state.clusters.find((entry) => entry.id === clusterId));
   const [containers, setContainers] = useState<PodContainerInfo[]>([]);
   const [container, setContainer] = useState("");
   const [shell, setShell] = useState(DEFAULT_POD_COMMAND);
+  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +53,7 @@ export function ExecDialog({
     setContainers([]);
     setContainer("");
     setShell(DEFAULT_POD_COMMAND);
+    setCopied(false);
     call(api.pods.containers(clusterId, namespace, pod))
       .then((list) => {
         if (disposed) return;
@@ -81,17 +89,48 @@ export function ExecDialog({
     onClose();
   };
 
+  // Kubectl equivalent for people who want to run one command locally and
+  // capture its output. The context is pinned; the default shell probe is
+  // omitted so the template ends at `--` and can be extended by hand.
+  const context = cluster?.context ?? cluster?.name ?? clusterId;
+  const customCommand = shell.trim() !== DEFAULT_POD_COMMAND ? shell.trim() : "";
+  const kubectlCommand = [
+    "kubectl",
+    `--context=${shellArg(context)}`,
+    "-n",
+    shellArg(namespace),
+    "exec",
+    shellArg(pod),
+    ...(container ? ["-c", shellArg(container)] : []),
+    "--",
+    ...(customCommand ? [customCommand] : []),
+  ].join(" ");
+
+  const copyKubectl = async () => {
+    try {
+      await navigator.clipboard.writeText(kubectlCommand);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Cannot access the clipboard");
+    }
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      width={480}
+      width={720}
       title="Exec into pod"
       subtitle={`${namespace}/${pod}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
+          </Button>
+          <Button variant="secondary" disabled={loading || Boolean(error)} onClick={() => void copyKubectl()}>
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy kubectl"}
           </Button>
           <Button variant="primary" disabled={loading || Boolean(error) || !container} onClick={start}>
             <SquareTerminal className="h-3.5 w-3.5" />
@@ -149,6 +188,18 @@ export function ExecDialog({
             The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl,
             no local binary.
           </p>
+          <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-elevated">
+            <div className="border-b border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-tertiary">
+              kubectl equivalent
+            </div>
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+              {kubectlCommand}
+            </pre>
+            <div className="border-t border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              Copies a command with <span className="font-mono">--context</span> pinned to this cluster.
+              Paste it into an external terminal and append your command after <span className="font-mono">--</span>.
+            </div>
+          </div>
         </div>
       )}
     </Modal>

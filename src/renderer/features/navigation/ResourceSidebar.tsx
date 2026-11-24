@@ -65,6 +65,7 @@ export function ResourceSidebar({
   const status = useSessionStore((state) => state.sessions[clusterId]?.status);
   const info = useSessionStore((state) => state.sessions[clusterId]?.info) ?? null;
   const discoveryError = useSessionStore((state) => state.sessions[clusterId]?.discoveryError);
+  const discovering = useSessionStore((state) => state.sessions[clusterId]?.discovering ?? false);
   const selectKind = useSessionStore((state) => state.selectKind);
   const toggleGroup = useSessionStore((state) => state.toggleGroup);
   const refreshNamespaces = useSessionStore((state) => state.refreshNamespaces);
@@ -723,7 +724,7 @@ export function ResourceSidebar({
           </button>
         ) : null}
 
-        {groups.length === 0 && status === "connecting" ? (
+        {discovering ? (
           <div className="flex items-center gap-2 px-2 py-3">
             <Spinner label="Discovering API resources…" />
           </div>

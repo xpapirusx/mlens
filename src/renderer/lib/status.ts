@@ -348,51 +348,89 @@ export function eventStatus(event: AnyObject): ResourceStatus {
   return event.type === "Warning" ? { text: "Warning", tone: "warning" } : { text: "Normal", tone: "info" };
 }
 
+/** Four-colour status language for generic resources and CRD conditions. */
+const ERROR_STATUS_TEXT =
+  /(error|failed|failure|fatal|panic|invalid|unhealthy|unavailable|notready|not-ready|not\s+ready|not\s+available|crashloop|imagepull|errimagepull|oomkilled|evicted|forbidden|denied|timeout|timed\s+out|rejected|lost|degraded|warning|warn)/i;
+const PROGRESS_STATUS_TEXT =
+  /(pending|creating|provisioning|preparing|initializing|initialising|starting|terminating|deleting|reconciling|updating|upgrading|progressing|inprogress|in-progress|waiting|scheduling|restarting|rolling|scaling|syncing|processing|queued|suspended|paused|draining)/i;
+const SUCCESS_STATUS_TEXT =
+  /(ready|running|active|available|healthy|bound|succeeded|successful|success|complete|completed|established|normal|enabled|synced|registered)/i;
+
+/**
+ * Classify an arbitrary status word/reason/message into the four UI colours.
+ * Explicit failure words win over "ready"-like substrings (`NotReady`,
+ * `Unavailable`), progress words come next, and anything unknown is grey.
+ */
+export function classifyStatusText(text?: string): Tone | null {
+  if (!text) return null;
+  if (ERROR_STATUS_TEXT.test(text)) return "error";
+  if (PROGRESS_STATUS_TEXT.test(text)) return "warning";
+  if (SUCCESS_STATUS_TEXT.test(text)) return "success";
+  return null;
+}
+
 /** Generic fallback used for CRDs and kinds without a dedicated mapping. */
 export function genericStatus(object: AnyObject): ResourceStatus {
   if (object.metadata?.deletionTimestamp) return { text: "Terminating", tone: "warning" };
 
   const all = conditions(object);
-  // Negative conditions only carry meaning while they are True.
-  const negative = all.find(
-    (entry) => entry.status === "True" && ["Degraded", "Warning", "ScalingLimited"].includes(entry.type),
-  );
-  if (negative) return { text: negative.type, tone: "warning", detail: negative.reason };
 
-  const ready = all.find(
-    (entry) => entry.type === "Ready" || entry.type === "Available" || entry.type === "Healthy",
+  // A condition that is True and explicitly negative is real trouble.
+  const failing = all.find(
+    (entry) =>
+      entry.status === "True" &&
+      classifyStatusText(`${entry.type ?? ""} ${entry.reason ?? ""} ${entry.message ?? ""}`) === "error",
+  );
+  if (failing) {
+    return {
+      text: failing.reason ?? failing.type ?? "Error",
+      tone: "error",
+      detail: failing.message,
+    };
+  }
+
+  // Ready/Available/Healthy style conditions carry the primary signal.
+  const ready = all.find((entry) =>
+    ["Ready", "Available", "Healthy", "Established", "Synced"].includes(String(entry.type ?? "")),
   );
   if (ready) {
-    if (ready.status === "True") return { text: ready.type, tone: "success" };
-    if (ready.status === "False") return { text: ready.reason ?? `Not ${ready.type}`, tone: "error" };
-    if (ready.status === "Unknown") return { text: ready.reason ?? ready.type, tone: "neutral" };
+    if (ready.status === "True") {
+      return { text: ready.type, tone: "success", detail: ready.message };
+    }
+    if (ready.status === "False") {
+      // "Available: False" is not automatically an error: controllers use it
+      // while a host is preparing/creating. Only explicit failure words are red.
+      const tone = classifyStatusText(`${ready.reason ?? ""} ${ready.message ?? ""}`);
+      return {
+        text: ready.reason ?? `Not ${ready.type}`,
+        tone: tone === "error" || tone === "warning" ? tone : "neutral",
+        detail: ready.message,
+      };
+    }
+    return { text: ready.reason ?? ready.type, tone: "neutral", detail: ready.message };
+  }
+
+  // Other conditions: report the first explicit failure/progress signal, but
+  // never turn a negative condition that is False (`Warning: False`) into red.
+  for (const entry of all) {
+    const state = String(entry.status ?? "");
+    const negativeType = /pressure|unavailable|failure|degraded|unhealthy|error|warning/i.test(
+      String(entry.type ?? ""),
+    );
+    const tone =
+      state === "True"
+        ? classifyStatusText(`${entry.type ?? ""} ${entry.reason ?? ""} ${entry.message ?? ""}`)
+        : state === "False" && !negativeType
+          ? classifyStatusText(`${entry.reason ?? ""} ${entry.message ?? ""}`)
+          : null;
+    if (tone === "error" || tone === "warning") {
+      return { text: entry.reason ?? entry.type ?? "-", tone, detail: entry.message };
+    }
   }
 
   const phase = object.status?.phase;
   if (typeof phase === "string" && phase) {
-    const lower = phase.toLowerCase();
-    if (
-      ["running", "active", "ready", "available", "bound", "succeeded", "healthy", "complete", "completed"].includes(
-        lower,
-      )
-    ) {
-      return { text: phase, tone: "success" };
-    }
-    if (
-      ["failed", "error", "unhealthy", "lost", "rejected", "crashloopbackoff", "imagepullbackoff", "errimagepull"].includes(
-        lower,
-      )
-    ) {
-      return { text: phase, tone: "error" };
-    }
-    if (
-      ["pending", "warning", "terminating", "suspended", "waiting", "provisioning", "reconciling", "progressing", "unknown"].includes(
-        lower,
-      )
-    ) {
-      return { text: phase, tone: "warning" };
-    }
-    return { text: phase, tone: "info" };
+    return { text: phase, tone: classifyStatusText(phase) ?? "neutral" };
   }
 
   const replicas = object.status;
@@ -400,8 +438,9 @@ export function genericStatus(object: AnyObject): ResourceStatus {
     const readyCount = replicas.readyReplicas;
     const desired = replicas.replicas;
     const text = `${readyCount}/${desired} Ready`;
-    if (desired > 0 && readyCount === desired) return { text, tone: "success" };
-    if (readyCount === 0) return { text, tone: "error" };
+    if (desired === 0) return { text, tone: "neutral" };
+    if (readyCount === desired) return { text, tone: "success" };
+    // No explicit failure: 0/N usually means creating/rolling out, not broken.
     return { text, tone: "warning" };
   }
 
@@ -412,7 +451,9 @@ export function genericStatus(object: AnyObject): ResourceStatus {
   }
 
   const state = object.status?.state ?? object.status?.status;
-  if (typeof state === "string" && state) return { text: state, tone: "neutral" };
+  if (typeof state === "string" && state) {
+    return { text: state, tone: classifyStatusText(state) ?? "neutral" };
+  }
 
   return { text: "—", tone: "neutral" };
 }
@@ -473,10 +514,28 @@ export function resourceStatus(object: AnyObject, kind?: string): ResourceStatus
   }
 }
 
-export function conditionTone(status?: string): Tone {
-  if (status === "True") return "success";
-  if (status === "False") return "error";
-  return "warning";
+/** Four-colour tone for one condition card, aware of reason/message. */
+export function conditionToneFor(condition: Record<string, any>): Tone {
+  const state = String(condition.status ?? "Unknown");
+  const type = String(condition.type ?? "");
+  const negativeType = /pressure|unavailable|failure|degraded|unhealthy|error|warning/i.test(type);
+  if (negativeType) {
+    if (state === "True") return "error";
+    if (state === "False") return "success";
+    return "neutral";
+  }
+  if (state === "True") {
+    return classifyStatusText(`${type} ${condition.reason ?? ""} ${condition.message ?? ""}`) === "error"
+      ? "error"
+      : "success";
+  }
+  if (state === "False") {
+    const tone = classifyStatusText(`${condition.reason ?? ""} ${condition.message ?? ""}`);
+    if (tone === "error") return "error";
+    if (tone === "warning") return "warning";
+    return "neutral";
+  }
+  return "neutral";
 }
 
 /**

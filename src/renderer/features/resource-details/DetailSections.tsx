@@ -4,7 +4,7 @@ import { useState } from "react";
 import { cn } from "../../lib/cn";
 import { CollapseSection } from "../../design-system/components/Collapse";
 import { Tooltip } from "../../design-system/components/Tooltip";
-import { conditionTone, toneClass, toneTextClass } from "../../lib/status";
+import { conditionToneFor, toneClass, toneTextClass } from "../../lib/status";
 import { formatRelativeTime, formatTimestamp, formatAge } from "../../lib/format";
 
 export function PropertyList({ children, className }: { children: ReactNode; className?: string }) {
@@ -132,10 +132,7 @@ export function ConditionsList({ conditions }: { conditions: Array<Record<string
     <div className="relative space-y-2.5">
       <div className="absolute bottom-1 left-[52px] top-1 w-px bg-theme-border" aria-hidden />
       {sorted.map((condition, index) => {
-        const positive = condition.status === "True";
-        const negativeType = /failure|degraded|unhealthy|error|warning/i.test(condition.type ?? "");
-        const healthy = negativeType ? !positive : positive;
-        const tone = condition.status === "True" ? (negativeType ? "error" : "success") : positive ? "warning" : "neutral";
+        const tone = conditionToneFor(condition);
         return (
           <div key={`${condition.type}-${index}`} className="flex items-start gap-2">
             <span className="w-12 shrink-0 pt-0.5 text-right text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
@@ -158,13 +155,19 @@ export function ConditionsList({ conditions }: { conditions: Array<Record<string
             <span
               className={cn(
                 "relative z-10 mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-theme-surface",
-                healthy ? "bg-emerald-500" : tone === "error" ? "bg-red-500" : "bg-amber-500",
+                tone === "success"
+                  ? "bg-emerald-500"
+                  : tone === "error"
+                    ? "bg-red-500"
+                    : tone === "warning"
+                      ? "bg-amber-500"
+                      : "bg-theme-text-disabled",
               )}
             />
             <div className="min-w-0 flex-1 pb-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{condition.type}</span>
-                <span className={cn("badge-sm", toneClass(conditionTone(condition.status)))}>
+                <span className={cn("badge-sm", toneClass(tone))}>
                   {condition.status ?? "Unknown"}
                 </span>
                 {condition.reason ? (

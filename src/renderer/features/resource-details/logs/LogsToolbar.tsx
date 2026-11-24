@@ -16,14 +16,16 @@ import {
   RefreshCw,
   Regex,
   Search,
+  SunMoon,
   Trash2,
   WrapText,
   X,
 } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { Menu } from "../../../design-system/components/Menu";
-import { LOG_PALETTE } from "./log-palette";
+import { useLogPalette, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
+import type { LogThemeMode } from "@shared/types";
 import { TIMESTAMP_FORMAT_LABELS, type TimestampFormat } from "./log-format";
 import type { LogSearchMode } from "./use-log-search";
 
@@ -60,11 +62,21 @@ const LEVEL_OPTIONS: Array<{ level: LogLevel; label: string; noun: string }> = [
   { level: "unknown", label: "OTHER", noun: "lines with no level" },
 ];
 
-const PALETTE = LOG_PALETTE;
+const LOG_THEME_OPTIONS: Array<{ mode: LogThemeMode; label: string }> = [
+  { mode: "match", label: "Match app theme" },
+  { mode: "dark", label: "Dark" },
+  { mode: "light", label: "Light" },
+];
 
-const BUTTON_INACTIVE = `rounded p-1.5 transition-colors ${PALETTE.textSecondary} ${PALETTE.hoverText} ${PALETTE.hoverBg}`;
-const BUTTON_INACTIVE_TERTIARY = `rounded p-1.5 transition-colors ${PALETTE.textTertiary} ${PALETTE.hoverText} ${PALETTE.hoverBg}`;
-const SELECT_CLASS = `h-6 rounded border ${PALETTE.borderLight} ${PALETTE.elevatedBg} px-1 text-[calc(10px*var(--font-scale))] ${PALETTE.textSecondary} focus:outline-none disabled:opacity-40`;
+function buttonInactive(palette: LogPalette): string {
+  return `rounded p-1.5 transition-colors ${palette.textSecondary} ${palette.hoverText} ${palette.hoverBg}`;
+}
+function buttonInactiveTertiary(palette: LogPalette): string {
+  return `rounded p-1.5 transition-colors ${palette.textTertiary} ${palette.hoverText} ${palette.hoverBg}`;
+}
+function selectClass(palette: LogPalette): string {
+  return `h-6 rounded border ${palette.borderLight} ${palette.elevatedBg} px-1 text-[calc(10px*var(--font-scale))] ${palette.textSecondary} focus:outline-none disabled:opacity-40`;
+}
 
 export interface LogsToolbarProps {
   containers: string[];
@@ -102,6 +114,8 @@ export interface LogsToolbarProps {
   onCopy: () => void;
   onDownload: () => void;
   onClear: () => void;
+  logTheme: LogThemeMode;
+  onPickLogTheme: (mode: LogThemeMode) => void;
 }
 
 export function LogsToolbar(props: LogsToolbarProps) {
@@ -119,23 +133,25 @@ export function LogsToolbar(props: LogsToolbarProps) {
     wordWrap, onToggleWrap,
     searchOpen, onToggleSearch,
     lineCount, bufferedLineCount, onReconnect, onCopy, onDownload, onClear,
+    logTheme, onPickLogTheme,
   } = props;
+  const palette = useLogPalette();
 
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5 ${PALETTE.border} ${PALETTE.toolbarBg}`}>
+    <div className={`flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBg}`}>
       <select
         value={container}
         onChange={(event) => onContainerChange(event.target.value)}
-        className={`h-6 max-w-[13rem] rounded border ${PALETTE.borderLight} ${PALETTE.elevatedBg} px-1.5 text-[calc(11px*var(--font-scale))] ${PALETTE.textSecondary} focus:outline-none`}
+        className={`h-6 max-w-[13rem] rounded border ${palette.borderLight} ${palette.elevatedBg} px-1.5 text-[calc(11px*var(--font-scale))] ${palette.textSecondary} focus:outline-none`}
         title="Container"
       >
         {containers.map((name) => (
-          <option key={name} value={name} className="bg-slate-900">
+          <option key={name} value={name} className={palette.optionBg}>
             {name}
           </option>
         ))}
         {initContainers.map((name) => (
-          <option key={`init:${name}`} value={name} className="bg-slate-900">
+          <option key={`init:${name}`} value={name} className={palette.optionBg}>
             {name} (init)
           </option>
         ))}
@@ -144,11 +160,11 @@ export function LogsToolbar(props: LogsToolbarProps) {
       <select
         value={tailLines}
         onChange={(event) => onTailLinesChange(Number(event.target.value))}
-        className={SELECT_CLASS}
+        className={selectClass(palette)}
         title="How many trailing lines to load"
       >
         {[200, 500, 1000, 5000].map((value) => (
-          <option key={value} value={value} className="bg-slate-900">
+          <option key={value} value={value} className={palette.optionBg}>
             {value} lines
           </option>
         ))}
@@ -162,7 +178,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors",
           follow
             ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-            : `${PALETTE.borderLight} ${PALETTE.elevatedBg} ${PALETTE.textSecondary} ${PALETTE.hoverText}`,
+            : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
         )}
       >
         {follow ? <Pause className="h-2.5 w-2.5" /> : <Play className="h-2.5 w-2.5" />}
@@ -176,8 +192,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
         className={cn(
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors disabled:opacity-40",
           previous
-            ? `${PALETTE.borderLight} bg-slate-700 text-slate-200`
-            : `${PALETTE.borderLight} ${PALETTE.elevatedBg} ${PALETTE.textSecondary} ${PALETTE.hoverText}`,
+            ? `${palette.borderLight} ${palette.toolbarActive}`
+            : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
         )}
       >
         Previous
@@ -195,7 +211,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
               title={`${active ? "Hide" : "Show"} ${noun}`}
               className={cn(
                 "whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-                active ? levelActiveColor(level) : "border-transparent text-slate-600 hover:text-slate-500",
+                active ? levelActiveColor(level, palette) : `border-transparent ${palette.textDisabled} ${palette.hoverText}`,
               )}
             >
               {label}
@@ -213,14 +229,14 @@ export function LogsToolbar(props: LogsToolbarProps) {
               onClick={onCycleStructuredMode}
               title={`Structured logs: ${STRUCTURED_MODE_LABELS[structuredMode]} — ${STRUCTURED_MODE_DESCRIPTIONS[structuredMode]} (click to cycle)`}
               aria-label={`Structured log display mode: ${STRUCTURED_MODE_LABELS[structuredMode]}`}
-              className={cn("rounded-l p-1.5 transition-colors", structuredMode === "compact" ? BUTTON_INACTIVE : PALETTE.toolbarActive)}
+              className={cn("rounded-l p-1.5 transition-colors", structuredMode === "compact" ? buttonInactive(palette) : palette.toolbarActive)}
             >
               <Braces className="h-4 w-4" />
             </button>
             <Menu
               align="end"
               width={230}
-              className="border-slate-700! bg-slate-900!"
+              className={palette.menuClass}
               trigger={({ toggle }) => (
                 <button
                   type="button"
@@ -228,7 +244,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
                   title="Pick structured log display mode"
                   className={cn(
                     "rounded-r px-1.5 py-1.5 text-[10px] font-medium transition-colors",
-                    structuredMode === "compact" ? BUTTON_INACTIVE_TERTIARY : PALETTE.toolbarActive,
+                    structuredMode === "compact" ? buttonInactiveTertiary(palette) : palette.toolbarActive,
                   )}
                 >
                   {STRUCTURED_MODE_LABELS[structuredMode]}
@@ -237,8 +253,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
               )}
             >
               {({ close }) => (
-                <div className="text-slate-200">
-                  <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-slate-500">Structured display</div>
+                <div className={palette.menuText}>
+                  <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Structured display</div>
                   {(["compact", "expanded", "raw"] as StructuredMode[]).map((mode) => (
                     <button
                       key={mode}
@@ -247,13 +263,13 @@ export function LogsToolbar(props: LogsToolbarProps) {
                         onPickStructuredMode(mode);
                         close();
                       }}
-                      className="flex w-full items-start justify-between gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-slate-800"
+                      className={`flex w-full items-start justify-between gap-2 rounded px-2 py-1.5 text-left text-xs ${palette.menuHover}`}
                     >
                       <span className="flex flex-col">
                         <span>{STRUCTURED_MODE_LABELS[mode]}</span>
-                        <span className="text-[10px] text-slate-500">{STRUCTURED_MODE_DESCRIPTIONS[mode]}</span>
+                        <span className={`text-[10px] ${palette.menuMuted}`}>{STRUCTURED_MODE_DESCRIPTIONS[mode]}</span>
                       </span>
-                      {structuredMode === mode ? <span className="mt-0.5 text-[10px] text-blue-400">✓</span> : null}
+                      {structuredMode === mode ? <span className={`mt-0.5 text-[10px] ${palette.menuAccent}`}>✓</span> : null}
                     </button>
                   ))}
                 </div>
@@ -267,14 +283,14 @@ export function LogsToolbar(props: LogsToolbarProps) {
             type="button"
             onClick={onToggleTimestamps}
             title={showTimestamps ? "Hide timestamps" : "Show timestamps"}
-            className={cn("rounded-l p-1.5 transition-colors", showTimestamps ? PALETTE.toolbarActive : BUTTON_INACTIVE)}
+            className={cn("rounded-l p-1.5 transition-colors", showTimestamps ? palette.toolbarActive : buttonInactive(palette))}
           >
             <Clock className="h-4 w-4" />
           </button>
           <Menu
             align="end"
             width={190}
-            className="border-slate-700! bg-slate-900!"
+            className={palette.menuClass}
             trigger={({ toggle }) => (
               <button
                 type="button"
@@ -283,7 +299,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
                 aria-label="Pick timestamp format"
                 className={cn(
                   "rounded-r px-1.5 py-1.5 text-[10px] font-medium transition-colors",
-                  showTimestamps ? PALETTE.toolbarActive : BUTTON_INACTIVE_TERTIARY,
+                  showTimestamps ? palette.toolbarActive : buttonInactiveTertiary(palette),
                 )}
               >
                 {TIMESTAMP_SHORT_LABELS[tsFormat]}
@@ -292,8 +308,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
             )}
           >
             {({ close }) => (
-              <div className="text-slate-200">
-                <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-slate-500">Timestamp format</div>
+              <div className={palette.menuText}>
+                <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Timestamp format</div>
                 {TIMESTAMP_FORMATS.map((format) => (
                   <button
                     key={format}
@@ -302,10 +318,10 @@ export function LogsToolbar(props: LogsToolbarProps) {
                       onPickTimestampFormat(format);
                       close();
                     }}
-                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-slate-800"
+                    className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs ${palette.menuHover}`}
                   >
                     <span>{TIMESTAMP_FORMAT_LABELS[format]}</span>
-                    {tsFormat === format ? <span className="text-[10px] text-blue-400">✓</span> : null}
+                    {tsFormat === format ? <span className={`text-[10px] ${palette.menuAccent}`}>✓</span> : null}
                   </button>
                 ))}
               </div>
@@ -320,6 +336,43 @@ export function LogsToolbar(props: LogsToolbarProps) {
         >
           <ListCollapse className="h-4 w-4" />
         </ToolbarButton>
+
+        <Menu
+          align="end"
+          width={200}
+          className={palette.menuClass}
+          trigger={({ toggle }) => (
+            <button
+              type="button"
+              onClick={toggle}
+              title="Log viewer theme"
+              aria-label="Log viewer theme"
+              className={cn("rounded p-1.5 transition-colors", buttonInactive(palette))}
+            >
+              <SunMoon className="h-4 w-4" />
+            </button>
+          )}
+        >
+          {({ close }) => (
+            <div className={palette.menuText}>
+              <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Log theme</div>
+              {LOG_THEME_OPTIONS.map((option) => (
+                <button
+                  key={option.mode}
+                  type="button"
+                  onClick={() => {
+                    onPickLogTheme(option.mode);
+                    close();
+                  }}
+                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs ${palette.menuHover}`}
+                >
+                  <span>{option.label}</span>
+                  {logTheme === option.mode ? <span className={`text-[10px] ${palette.menuAccent}`}>✓</span> : null}
+                </button>
+              ))}
+            </div>
+          )}
+        </Menu>
 
         <ToolbarButton active={ansiEnabled} onClick={onToggleAnsi} title={ansiEnabled ? "Hide ANSI colours" : "Render ANSI colours"}>
           <Palette className="h-4 w-4" />
@@ -353,18 +406,18 @@ export function LogsToolbar(props: LogsToolbarProps) {
   );
 }
 
-function levelActiveColor(level: LogLevel): string {
+function levelActiveColor(level: LogLevel, palette: LogPalette): string {
   switch (level) {
     case "error":
-      return PALETTE.levelActiveError;
+      return palette.levelActiveError;
     case "warn":
-      return PALETTE.levelActiveWarn;
+      return palette.levelActiveWarn;
     case "info":
-      return PALETTE.levelActiveInfo;
+      return palette.levelActiveInfo;
     case "debug":
-      return PALETTE.levelActiveDebug;
+      return palette.levelActiveDebug;
     default:
-      return PALETTE.levelActiveOther;
+      return palette.levelActiveOther;
   }
 }
 
@@ -383,6 +436,7 @@ function ToolbarButton({
   ariaLabel?: string;
   children: React.ReactNode;
 }) {
+  const palette = useLogPalette();
   return (
     <button
       type="button"
@@ -392,7 +446,7 @@ function ToolbarButton({
       disabled={disabled}
       className={cn(
         "rounded p-1.5 transition-colors disabled:opacity-40",
-        active ? PALETTE.toolbarActive : `${BUTTON_INACTIVE}`,
+        active ? palette.toolbarActive : `${buttonInactive(palette)}`,
       )}
     >
       {children}
@@ -431,10 +485,11 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
     mode, onModeChange, regexError, matchCount, currentMatch, hiddenCount, modeIsHide,
     onNext, onPrev, onClose,
   } = props;
+  const palette = useLogPalette();
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 border-b px-2 py-1.5 ${PALETTE.border} ${PALETTE.toolbarBgMuted}`}>
-      <Search className={`h-3.5 w-3.5 shrink-0 ${PALETTE.textSecondary}`} />
+    <div className={`flex flex-wrap items-center gap-2 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBgMuted}`}>
+      <Search className={`h-3.5 w-3.5 shrink-0 ${palette.textSecondary}`} />
       <input
         autoFocus
         value={query}
@@ -447,14 +502,14 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
           }
         }}
         placeholder="Search logs…"
-        className={`min-w-0 flex-1 basis-[calc(100%-2rem)] bg-transparent text-[calc(12px*var(--font-scale))] ${PALETTE.textPrimary} placeholder:text-slate-600 focus:outline-none`}
+        className={`min-w-0 flex-1 basis-[calc(100%-2rem)] bg-transparent text-[calc(12px*var(--font-scale))] ${palette.textPrimary} ${palette.placeholder} focus:outline-none`}
       />
 
       <button
         type="button"
         onClick={onToggleRegex}
         title="Regex"
-        className={cn("rounded p-1 transition-colors", isRegex ? PALETTE.toolbarActive : `${PALETTE.textTertiary} ${PALETTE.hoverText}`)}
+        className={cn("rounded p-1 transition-colors", isRegex ? palette.toolbarActive : `${palette.textTertiary} ${palette.hoverText}`)}
       >
         <Regex className="h-3.5 w-3.5" />
       </button>
@@ -464,13 +519,13 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
         title="Match case"
         className={cn(
           "rounded p-1 transition-colors",
-          isCaseSensitive ? PALETTE.toolbarActive : `${PALETTE.textTertiary} ${PALETTE.hoverText}`,
+          isCaseSensitive ? palette.toolbarActive : `${palette.textTertiary} ${palette.hoverText}`,
         )}
       >
         <CaseSensitive className="h-3.5 w-3.5" />
       </button>
 
-      <div className={`flex shrink-0 items-center rounded border ${PALETTE.border}`} role="radiogroup" aria-label="Search mode">
+      <div className={`flex shrink-0 items-center rounded border ${palette.border}`} role="radiogroup" aria-label="Search mode">
         {SEARCH_MODES.map(({ mode: option, label, tip, Icon }) => (
           <button
             key={option}
@@ -482,7 +537,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
             onClick={() => onModeChange(option)}
             className={cn(
               "flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] transition-colors",
-              mode === option ? PALETTE.toolbarActive : `${PALETTE.textTertiary} ${PALETTE.hoverText}`,
+              mode === option ? palette.toolbarActive : `${palette.textTertiary} ${palette.hoverText}`,
             )}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -493,7 +548,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
 
       {query ? (
         <>
-          <span className={cn("whitespace-nowrap text-xs", regexError ? PALETTE.textError : PALETTE.textTertiary)}>
+          <span className={cn("whitespace-nowrap text-xs", regexError ? palette.textError : palette.textTertiary)}>
             {regexError
               ? "Invalid regex"
               : modeIsHide
@@ -509,7 +564,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                 onClick={onPrev}
                 disabled={matchCount === 0}
                 title="Previous (Shift+Enter)"
-                className={`rounded p-1 ${PALETTE.textSecondary} ${PALETTE.hoverText} disabled:opacity-30`}
+                className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
               >
                 <ChevronUp className="h-3.5 w-3.5" />
               </button>
@@ -518,7 +573,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                 onClick={onNext}
                 disabled={matchCount === 0}
                 title="Next (Enter)"
-                className={`rounded p-1 ${PALETTE.textSecondary} ${PALETTE.hoverText} disabled:opacity-30`}
+                className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
               >
                 <ChevronDown className="h-3.5 w-3.5" />
               </button>
@@ -528,7 +583,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
             type="button"
             onClick={() => onQueryChange("")}
             title="Clear search"
-            className={`rounded p-1 ${PALETTE.textSecondary} ${PALETTE.hoverText}`}
+            className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText}`}
           >
             <X className="h-3 w-3" />
           </button>

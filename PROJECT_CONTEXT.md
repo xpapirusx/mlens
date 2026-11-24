@@ -184,6 +184,12 @@ macOS:
 
 Windows/Linux: те же `pnpm typecheck`/`pnpm build`; `dist:win`/`dist:linux`
 только для упаковки. Не запускайте macOS-only `Electron.app` пути на других ОС.
+Linux-пакеты собираются **только на Linux**: `node-pty` — нативный модуль,
+`pnpm install` компилирует его под текущую ОС, а готовые prebuilds upstream есть
+лишь для macOS/Windows. Кросс-сборка на macOS останавливается проверкой
+`scripts/after-pack.cjs` («node-pty has no native module for linux-…»). Собирайте
+на Linux-хосте или в образе
+`electronuserland/builder:22` (команда — README → Build).
 
 Ручной smoke-тест перед сдачей:
 
@@ -303,9 +309,16 @@ idle 30 с → scroll → сортировки Name/Status/Age → Select All �
 - Не заменять watch/polling без профиля; не добавлять глобальные кеши 8k
   объектов.
 - Не менять поведение Select All/фильтров: выбор живёт в `selectedKeys`,
-  «visible» — результат текущего `sorted`.
+  «visible» — результат текущего `sorted`. Select-all — галка в шапке таблицы;
+  кнопки `Filter by` в тулбаре опциональны (`tableFilterButtons`). Ручной
+  **Reload data** обязан сбрасывать `lastUpdated` и перечитывать все уже
+  загруженные страницы (`loadedPageCount`), иначе фильтрованные строки остаются
+  старыми.
 - Не трогать `WatchEventBatcher`, `reconcileItems`, `appendPage`, K1 in-flight
   coalescing без причины.
 - Осторожно с `localeCompare` и `resourceStatus` в горячих путях: используются
   кеши/`Intl.Collator`; не возвращайте O(n log n) на каждый watch.
+- Connect/отмена: `connectRuns` в `session-store` и `AbortController` в main —
+  отменённый запрос не должен переводить сессию в error или показывать toast;
+  ручной `dispose` больше не оставляет «висящий» `kube:cluster-connect`.
 - Секреты/креды никогда не уходят в renderer; не логируйте их.

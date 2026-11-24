@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Ban,
@@ -9,10 +9,8 @@ import {
   Diff,
   FileCode,
   ListFilter,
-  ListChecks,
   LoaderCircle,
   Pause,
-  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -36,8 +34,9 @@ import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
+import { Tooltip } from "../../design-system/components/Tooltip";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
+import { MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { ContextMenu } from "../../design-system/components/ContextMenu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
@@ -52,7 +51,7 @@ import { LabelsAnnotationsDialog } from "../resource-details/LabelsAnnotationsDi
 import { PresetDialog } from "./PresetDialog";
 import { CopyNamesDialog } from "./CopyNamesDialog";
 import { ResourceDiffDialog } from "./ResourceDiffDialog";
-import { BulkAnnotationsDialog } from "./BulkAnnotationsDialog";
+import { BulkMetadataDialog } from "./BulkMetadataDialog";
 import { NodeDrainDialog } from "../resource-details/NodeDrainDialog";
 import { NodeDebugDialog } from "../resource-details/NodeDebugDialog";
 import { ExecDialog } from "../terminal/ExecDialog";
@@ -71,19 +70,17 @@ interface DialogState {
     | "bulk-delete"
     | "set-image"
     | "drain"
+    | "cordon"
     | "debug"
     | "labels"
-    | "bulk-apply"
     | "presets"
     | "copy-names"
     | "diff"
-    | "bulk-annotate";
+    | "bulk-metadata";
   object?: KubeObject;
   force?: boolean;
-  /** bulk-apply: which metadata field and which preset to write. */
+  /** bulk-metadata: which metadata field the dialog edits. */
   applyField?: "labels" | "annotations";
-  applyKey?: string;
-  applyValue?: string;
   /** presets: which saved list to edit. */
   presetField?: "labels" | "annotations";
   /** diff: the exact pair to compare (same or different clusters). */
@@ -154,6 +151,7 @@ export function ResourceBrowser({
   }, [resources, selectedKind]);
 
   const refreshSeconds = active ? (settings?.refreshIntervalSeconds ?? 30) : 0;
+  const toolbarFontScale = (settings?.fontScale ?? 1) * ((settings?.tableToolbarFontSize ?? 14) / 14);
   const list = useResourceList({ clusterId, resource, namespaces: selectedNamespaces, refreshSeconds });
 
   const kindState: KindState = hasSession && resource
@@ -700,52 +698,18 @@ export function ResourceBrowser({
       (field === "labels" ? settings?.labelPresets : settings?.annotationPresets) ?? {},
     ).sort(([left], [right]) => left.localeCompare(right));
 
-  /** Writes one saved label onto every selected resource (merge patch). */
-  const applyMetadataField = async (field: "labels" | "annotations", key: string, value: string) => {
-    if (!resource || selectedObjects.length === 0) return;
-    setBusy(true);
-    let updated = 0;
-    const failures: string[] = [];
-    for (const object of selectedObjects) {
-      try {
-        await call(
-          api.resources.patch({
-            clusterId,
-            apiVersion: object.apiVersion ?? resource.apiVersion,
-            kind: object.kind ?? resource.kind,
-            namespace: object.metadata?.namespace,
-            name: object.metadata?.name ?? "",
-            patch: { metadata: { [field]: { [key]: value } } },
-          }),
-        );
-        updated += 1;
-      } catch (patchError) {
-        failures.push(`${object.metadata?.name}: ${errorText(patchError)}`);
-      }
-    }
-    setBusy(false);
-    setDialog(null);
-    await list.refresh(true);
-    if (failures.length === 0) {
-      toast.success(`${field === "labels" ? "Label" : "Annotation"} set on ${updated} resource${updated === 1 ? "" : "s"}`, `${key}=${value}`);
-      // Deliberately keep the selection: a second preset is often applied to
-      // the same rows right away (and delete/annotate flows are separate).
-    } else {
-      toast.error(`Updated ${updated}, failed ${failures.length}`, failures.slice(0, 4).join("\n"));
-    }
-  };
-
-  /** Applies every ticked saved annotation to every selected resource. */
-  const applyAnnotations = async (keys: string[]) => {
+  /** Applies every ticked saved label/annotation to every selected resource. */
+  const applyPresets = async (field: "labels" | "annotations", keys: string[]) => {
     if (!resource || selectedObjects.length === 0 || keys.length === 0) return;
-    const saved = settings?.annotationPresets ?? {};
-    const annotations: Record<string, string> = {};
+    const saved = (field === "labels" ? settings?.labelPresets : settings?.annotationPresets) ?? {};
+    const values: Record<string, string> = {};
     for (const key of keys) {
       const value = saved[key];
-      if (value !== undefined) annotations[key] = value;
+      if (value !== undefined) values[key] = value;
     }
-    const appliedKeys = Object.keys(annotations);
+    const appliedKeys = Object.keys(values);
     if (appliedKeys.length === 0) return;
+    const noun = field === "labels" ? "label" : "annotation";
 
     setBusy(true);
     let updated = 0;
@@ -759,7 +723,7 @@ export function ResourceBrowser({
             kind: object.kind ?? resource.kind,
             namespace: object.metadata?.namespace,
             name: object.metadata?.name ?? "",
-            patch: { metadata: { annotations } },
+            patch: { metadata: { [field]: values } },
           }),
         );
         updated += 1;
@@ -772,56 +736,14 @@ export function ResourceBrowser({
     await list.refresh(true);
     if (failures.length === 0) {
       toast.success(
-        `${appliedKeys.length} annotation${appliedKeys.length === 1 ? "" : "s"} set on ${updated} resource${updated === 1 ? "" : "s"}`,
+        `${appliedKeys.length} ${noun}${appliedKeys.length === 1 ? "" : "s"} set on ${updated} resource${updated === 1 ? "" : "s"}`,
         appliedKeys.join("\n"),
       );
-      // Selection stays on purpose — annotating is not destructive and the
-      // same rows often get another preset afterwards.
+      // Selection stays on purpose — applying presets is not destructive and
+      // the same rows often get another preset afterwards.
     } else {
       toast.error(`Updated ${updated}, failed ${failures.length}`, failures.slice(0, 4).join("\n"));
     }
-  };
-
-  /** The shared dropdown body for the Labels / Annotate buttons. */
-  const presetMenu = (field: "labels" | "annotations") => ({ close }: { close: () => void }) => {
-    const entries = presetEntries(field);
-    const noun = field === "labels" ? "label" : "annotation";
-    return (
-      <>
-        <MenuLabel>
-          {field === "labels" ? "Label" : "Annotate"} {selectedKeys.size} selected
-        </MenuLabel>
-        {entries.length === 0 ? (
-          <div className="px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-            No saved {noun}s yet — add one below.
-          </div>
-        ) : null}
-        {entries.map(([key, value]) => (
-          <MenuItem
-            key={key}
-            icon={<Tags className="h-3.5 w-3.5" />}
-            onClick={() => {
-              setDialog({ type: "bulk-apply", applyField: field, applyKey: key, applyValue: value });
-              close();
-            }}
-          >
-            <span className="truncate font-mono" title={`${key}=${value}`}>
-              {key}={value}
-            </span>
-          </MenuItem>
-        ))}
-        <MenuSeparator />
-        <MenuItem
-          icon={<Pencil className="h-3.5 w-3.5" />}
-          onClick={() => {
-            setDialog({ type: "presets", presetField: field });
-            close();
-          }}
-        >
-          Manage {noun}s…
-        </MenuItem>
-      </>
-    );
   };
 
   const deleteSelected = async () => {
@@ -1035,7 +957,10 @@ export function ResourceBrowser({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface">
-      <div className="flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3">
+      <div
+        className="flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
+        style={{ "--font-scale": String(toolbarFontScale) } as CSSProperties}
+      >
         <Icon className="h-4 w-4 shrink-0 text-accent-text" />
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 className="truncate text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
@@ -1078,50 +1003,62 @@ export function ResourceBrowser({
             />
           </div>
 
-          {[...filterableKeys]
-            // A hidden column should not advertise itself in the toolbar. Only
-            // keep it when a filter is active, otherwise there would be no way
-            // to see or clear it.
-            .filter((key) => !hidden.has(key) || (kindState.filters[key]?.length ?? 0) > 0)
-            .slice(0, 3)
-            .map((key) => {
-            const column = columns.find((entry) => entry.key === key);
-            if (!column) return null;
-            const count = kindState.filters[key]?.length ?? 0;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={(event) => openFilter(column, event)}
-                className={cn(
-                  "hidden h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors lg:flex",
-                  count > 0
-                    ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
-                    : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
-                )}
-                title={`Filter by ${column.label}`}
-              >
-                <ListFilter className="h-3 w-3" />
-                <span className="hidden xl:inline">{column.label}</span>
-                {count > 0 ? <span className="font-mono">{count}</span> : null}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setProblemsOnly((value) => !value)}
-            className={cn(
-              "flex h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors",
-              problemsOnly
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
-            )}
-            title="Show only resources with warning/error status"
+          {settings?.tableFilterButtons
+            ? [...filterableKeys]
+                // A hidden column should not advertise itself in the toolbar. Only
+                // keep it when a filter is active, otherwise there would be no way
+                // to see or clear it.
+                .filter((key) => !hidden.has(key) || (kindState.filters[key]?.length ?? 0) > 0)
+                .slice(0, 3)
+                .map((key) => {
+                  const column = columns.find((entry) => entry.key === key);
+                  if (!column) return null;
+                  const count = kindState.filters[key]?.length ?? 0;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={(event) => openFilter(column, event)}
+                      className={cn(
+                        "hidden h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors lg:flex",
+                        count > 0
+                          ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
+                          : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
+                      )}
+                      title={`Filter by ${column.label}`}
+                    >
+                      <ListFilter className="h-3 w-3" />
+                      <span className="hidden xl:inline">{column.label}</span>
+                      {count > 0 ? <span className="font-mono">{count}</span> : null}
+                    </button>
+                  );
+                })
+            : null}
+          <Tooltip
+            side="bottom"
+            content={
+              <>
+                <span className="block font-medium text-theme-text-primary">Problems</span>
+                <span className="mt-0.5 block">
+                  Show only resources with warning or error status
+                  {problemCount > 0 ? ` (${problemCount})` : ""}.
+                </span>
+              </>
+            }
           >
-            <TriangleExclamationPoint className="h-3 w-3" />
-            <span className="hidden xl:inline">Problems</span>
-            {problemCount > 0 ? <span className="font-mono">{problemCount}</span> : null}
-          </button>
+            <button
+              type="button"
+              onClick={() => setProblemsOnly((value) => !value)}
+              aria-label="Problems"
+              aria-pressed={problemsOnly}
+              className={cn(
+                "shell-icon-button",
+                problemsOnly && "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+              )}
+            >
+              <TriangleExclamationPoint className="h-4 w-4" />
+            </button>
+          </Tooltip>
           <ColumnPicker
             columns={columns}
             hidden={hidden}
@@ -1150,26 +1087,27 @@ export function ResourceBrowser({
             }}
           />
 
-
-
-          <button
-            type="button"
-            onClick={toggleAllSelection}
-            className={cn("shell-icon-button", selectedKeys.size > 0 && "is-active")}
-            title="Select all visible resources"
+          <Tooltip
+            side="bottom"
+            content={
+              <>
+                <span className="block font-medium text-theme-text-primary">Reload data</span>
+                <span className="mt-0.5 block">
+                  Refresh visible resources now and reset the auto-refresh timer.
+                </span>
+              </>
+            }
           >
-            <ListChecks className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void list.refresh(false)}
-            className="shell-icon-button"
-            title="Reload data (does not restart workloads)"
-            disabled={list.loading}
-          >
-            <RotateCw className={cn("h-4 w-4", list.loading && "animate-spin")} />
-          </button>
+            <button
+              type="button"
+              onClick={() => void list.refresh(false, true)}
+              className="shell-icon-button"
+              aria-label="Reload data"
+              disabled={list.loading}
+            >
+              <RotateCw className={cn("h-4 w-4", list.loading && "animate-spin")} />
+            </button>
+          </Tooltip>
 
           {resource?.kind === "HelmRelease" ? null : (
             <Button
@@ -1263,7 +1201,7 @@ export function ResourceBrowser({
             title={`Cannot list ${resource.kind}`}
             message={list.error}
             action={
-              <Button size="sm" variant="secondary" onClick={() => void list.refresh(false)}>
+              <Button size="sm" variant="secondary" onClick={() => void list.refresh(false, true)}>
                 Retry
               </Button>
             }
@@ -1313,6 +1251,8 @@ export function ResourceBrowser({
           }}
           filterableKeys={filterableKeys}
           rowHeight={settings?.tableRowHeight ?? 44}
+          tableTextSize={settings?.tableTextSize ?? 14}
+          fontScale={settings?.fontScale ?? 1}
           borders={settings?.tableBorders ?? true}
           podMetrics={metrics.pods}
           nodeMetrics={metrics.nodes}
@@ -1363,25 +1303,20 @@ export function ResourceBrowser({
             Clear
           </button>
           <div className="ml-auto flex items-center gap-1.5">
-            <Menu width={280} trigger={({ toggle }) => (
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={toggle}
-                  title="Apply a saved label to the selected resources"
-                >
-                  <Tags className="h-3 w-3" />
-                  Labels
-                </Button>
-              )}
+            <Button
+              variant="secondary"
+              size="xs"
+              title="Apply saved labels to the selected resources"
+              onClick={() => setDialog({ type: "bulk-metadata", applyField: "labels" })}
             >
-              {presetMenu("labels")}
-            </Menu>
+              <Tags className="h-3 w-3" />
+              Labels
+            </Button>
             <Button
               variant="secondary"
               size="xs"
               title="Apply saved annotations to the selected resources"
-              onClick={() => setDialog({ type: "bulk-annotate" })}
+              onClick={() => setDialog({ type: "bulk-metadata", applyField: "annotations" })}
             >
               <Tags className="h-3 w-3" />
               Annotate
@@ -1584,7 +1519,8 @@ export function ResourceBrowser({
           <MenuItem
             icon={<Ban className="h-3.5 w-3.5" />}
             onClick={() => {
-              if (contextObject) void toggleCordon(contextObject);
+              if (!contextObject) return;
+              setDialog({ type: "cordon", object: contextObject });
               setMenu(null);
             }}
           >
@@ -1759,6 +1695,28 @@ export function ResourceBrowser({
         pod={execTarget?.pod ?? ""}
       />
 
+      <ConfirmActionDialog
+        open={dialog?.type === "cordon"}
+        onClose={() => setDialog(null)}
+        onConfirm={() => {
+          const target = dialog?.object;
+          setDialog(null);
+          if (target) void toggleCordon(target);
+        }}
+        title={dialog?.object?.spec?.unschedulable ? "Uncordon this node?" : "Cordon this node?"}
+        confirmLabel={dialog?.object?.spec?.unschedulable ? "Uncordon node" : "Cordon node"}
+        danger
+        description={
+          <p>
+            {dialog?.object?.spec?.unschedulable
+              ? "New pods will be allowed to schedule on"
+              : "New pods will stop scheduling on"}{" "}
+            <span className="font-medium text-theme-text-primary">{dialog?.object?.metadata?.name}</span>. Existing
+            pods are not evicted.
+          </p>
+        }
+      />
+
       <NodeDrainDialog
         open={dialog?.type === "drain"}
         onClose={() => setDialog(null)}
@@ -1791,6 +1749,11 @@ export function ResourceBrowser({
         confirmLabel={dialog?.force ? "Force delete" : "Delete resource"}
         danger
         busy={busy}
+        acknowledgeLabel={
+          dialog?.force
+            ? "I understand force delete uses grace period 0 and may terminate pods abruptly. This cannot be undone."
+            : undefined
+        }
         description={
           <>
             <p>
@@ -1834,42 +1797,16 @@ export function ResourceBrowser({
         }
       />
 
-      <ConfirmActionDialog
-        open={dialog?.type === "bulk-apply"}
+      <BulkMetadataDialog
+        open={dialog?.type === "bulk-metadata"}
         onClose={() => setDialog(null)}
-        onConfirm={() => {
-          const field = dialog?.applyField;
-          const key = dialog?.applyKey;
-          if (field && key) void applyMetadataField(field, key, dialog?.applyValue ?? "true");
-        }}
-        title={dialog?.applyField === "labels" ? "Apply label" : "Apply annotation"}
-        confirmLabel={`Apply to ${selectedObjects.length} ${resource.kind}${selectedObjects.length === 1 ? "" : "s"}`}
-        busy={busy}
-        description={
-          <>
-            <p>
-              Set <span className="inline-code font-mono">{dialog?.applyKey}={dialog?.applyValue}</span> on{" "}
-              <span className="font-medium text-theme-text-primary">{selectedObjects.length}</span> selected{" "}
-              {resource.kind}
-              {selectedObjects.length === 1 ? "" : "s"} as a{" "}
-              {dialog?.applyField === "labels" ? "label" : "annotation"}?
-            </p>
-            <p className="mt-2 text-xs text-theme-text-tertiary">
-              A merge patch adds this key; existing keys stay untouched.
-            </p>
-          </>
-        }
-      />
-
-      <BulkAnnotationsDialog
-        open={dialog?.type === "bulk-annotate"}
-        onClose={() => setDialog(null)}
-        presets={presetEntries("annotations")}
+        field={dialog?.applyField ?? "annotations"}
+        presets={presetEntries(dialog?.applyField ?? "annotations")}
         targetCount={selectedObjects.length}
         kind={resource.kind}
         busy={busy}
-        onApply={(keys) => void applyAnnotations(keys)}
-        onManage={() => setDialog({ type: "presets", presetField: "annotations" })}
+        onApply={(keys) => void applyPresets(dialog?.applyField ?? "annotations", keys)}
+        onManage={() => setDialog({ type: "presets", presetField: dialog?.applyField ?? "annotations" })}
       />
 
       <PresetDialog
@@ -1963,19 +1900,22 @@ function Freshness({
 
   const label = loading
     ? "Loading…"
-    : watchState === "live" || watchState === "connecting"
-      ? refreshSeconds
-        ? `Live · polls ${refreshSeconds}s`
-        : "Live"
-      : watchState === "error"
-        ? refreshSeconds
-          ? `Polling ${refreshSeconds}s`
-          : "Paused"
-        : refreshSeconds
-          ? `Auto ${refreshSeconds}s`
-          : "Manual";
+    : watchState === "live"
+      ? "Live · watch"
+      : watchState === "connecting"
+        ? "Connecting watch…"
+        : watchState === "error"
+          ? refreshSeconds
+            ? `Polling ${refreshSeconds}s`
+            : "Paused"
+          : refreshSeconds
+            ? `Auto ${refreshSeconds}s`
+            : "Manual";
 
   const age = lastUpdated ? Math.max(0, Math.round((Date.now() - lastUpdated) / 1000)) : null;
+  // A live watch is not polled; its age grows without a 30s/60s boundary, so the
+  // "ago" counter is only meaningful for polling/manual modes.
+  const showAge = age !== null && watchState !== "live";
 
   return (
     <div className="ml-2 hidden items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:flex">
@@ -1990,7 +1930,7 @@ function Freshness({
         </span>
       )}
       <span key={label} className="status-fade">{label}</span>
-      {age !== null ? <span className="tabular">· {age}s ago</span> : null}
+      {showAge ? <span className="tabular">· {age}s ago</span> : null}
     </div>
   );
 }

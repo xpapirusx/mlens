@@ -168,11 +168,11 @@ export class DiscoveryService {
     private readonly ttlMs = 5 * 60_000,
   ) {}
 
-  async get(force = false): Promise<ApiResourceInfo[]> {
+  async get(force = false, signal?: AbortSignal): Promise<ApiResourceInfo[]> {
     if (!force && this.cache && Date.now() - this.cachedAt < this.ttlMs) return this.cache;
     if (this.inflight) return this.inflight;
 
-    this.inflight = this.discover()
+    this.inflight = this.discover(signal)
       .then((resources) => {
         this.cache = resources;
         this.cachedAt = Date.now();
@@ -189,19 +189,23 @@ export class DiscoveryService {
     this.cachedAt = 0;
   }
 
-  private async discover(): Promise<ApiResourceInfo[]> {
+  private async discover(signal?: AbortSignal): Promise<ApiResourceInfo[]> {
     const resources: ApiResourceInfo[] = [];
     const seen = new Set<string>();
 
     const [core, groups, crds] = await Promise.all([
-      kubeRequest<RawApiResourceList>(this.kc, "/api/v1"),
-      kubeRequest<RawApiGroupList>(this.kc, "/apis").catch((error) => {
+      kubeRequest<RawApiResourceList>(this.kc, "/api/v1", { signal }),
+      kubeRequest<RawApiGroupList>(this.kc, "/apis", { signal }).catch((error) => {
+        if (signal?.aborted) throw error;
         console.warn("[discovery] /apis failed", error);
         return { groups: [] } as RawApiGroupList;
       }),
-      kubeRequest<RawCrdList>(this.kc, "/apis/apiextensions.k8s.io/v1/customresourcedefinitions").catch(() => ({
-        items: [] as RawCrd[],
-      })),
+      kubeRequest<RawCrdList>(this.kc, "/apis/apiextensions.k8s.io/v1/customresourcedefinitions", { signal }).catch(
+        (error) => {
+          if (signal?.aborted) throw error;
+          return { items: [] as RawCrd[] };
+        },
+      ),
     ]);
 
     const crdIndex = new Map<string, RawCrd>();
@@ -260,8 +264,9 @@ export class DiscoveryService {
       const preferred = group.preferredVersion ?? group.versions?.[0];
       if (!preferred) return null;
       try {
-        return await kubeRequest<RawApiResourceList>(this.kc, `/apis/${preferred.groupVersion}`);
+        return await kubeRequest<RawApiResourceList>(this.kc, `/apis/${preferred.groupVersion}`, { signal });
       } catch (error) {
+        if (signal?.aborted) throw error;
         console.warn("[discovery] group failed", preferred.groupVersion, error);
         return null;
       }

@@ -84,6 +84,8 @@ export interface KubeRequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /** Aborts the in-flight HTTP request (used when a cluster connect is cancelled). */
+  signal?: AbortSignal;
   rawBody?: Buffer | string;
 }
 
@@ -110,7 +112,13 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
 
   const method = (options.method ?? "GET") as HttpMethod;
   const timeoutMs = options.timeoutMs ?? 30_000;
-  const coalesce = method === HttpMethod.GET && options.body === undefined && options.rawBody === undefined;
+  // A request with an abort signal belongs to one caller (a cluster connect);
+  // joining it from elsewhere would ignore that caller's cancellation.
+  const coalesce =
+    method === HttpMethod.GET &&
+    options.body === undefined &&
+    options.rawBody === undefined &&
+    options.signal === undefined;
   const inflightKey = `${method} ${url.toString()} ${timeoutMs}`;
 
   if (coalesce) {
@@ -157,6 +165,8 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
 
     const transport = url.protocol === "https:" ? https : http;
 
+    if (options.signal?.aborted) throw new KubeApiError("Connection cancelled.");
+
     return await new Promise<T>((resolve, reject) => {
       const request = transport.request(url, requestOptions, (response) => {
         const chunks: Buffer[] = [];
@@ -200,6 +210,12 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       request.on("timeout", () => {
         request.destroy(new KubeApiError("Kubernetes API request timed out."));
       });
+      if (options.signal) {
+        const signal = options.signal;
+        const onAbort = () => request.destroy(new KubeApiError("Connection cancelled."));
+        signal.addEventListener("abort", onAbort, { once: true });
+        request.on("close", () => signal.removeEventListener("abort", onAbort));
+      }
       request.on("error", (error) => {
         reject(
           error instanceof KubeApiError

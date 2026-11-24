@@ -41,14 +41,25 @@ export interface TerminalTab {
   target: TerminalTarget;
 }
 
-/** Bottom-dock tab holding the multi-document YAML editor. */
+/** Bottom-dock tab holding the multi-document or single-resource YAML editor. */
 export interface YamlTab {
   id: string;
   kind: "yaml";
   title: string;
+  /** Resource being edited; absent for the create-from-YAML surface. */
+  target?: ResourceKey;
+  /** Open the single-resource editor directly in edit mode. */
+  startEditing?: boolean;
 }
 
-export type DockTab = TerminalTab | YamlTab;
+export interface LogsDockTab {
+  id: string;
+  kind: "logs";
+  title: string;
+  target: ResourceKey;
+}
+
+export type DockTab = TerminalTab | YamlTab | LogsDockTab;
 
 export interface EditorPaneState {
   id: string;
@@ -87,6 +98,8 @@ export interface ClusterSession {
   connectPercent?: number;
   namespaces: string[];
   resources: ApiResourceInfo[];
+  /** API discovery is still running in the background after the UI opened. */
+  discovering?: boolean;
   discoveryError?: string;
   selectedNamespaces: string[];
   selectedKind: { apiVersion: string; kind: string } | null;
@@ -107,6 +120,10 @@ interface SessionStore {
   sessions: Record<ClusterId, ClusterSession>;
   ensureSession: (id: ClusterId) => ClusterSession;
   initialize: (id: ClusterId) => Promise<void>;
+  /** Re-run a failed connect without unmounting the cluster tab. */
+  retryConnect: (id: ClusterId) => Promise<void>;
+  /** Cancel an in-flight connect and drop its session (Back / Cancel). */
+  cancelConnect: (id: ClusterId) => void;
   dispose: (id: ClusterId) => void;
   setSelectedNamespaces: (id: ClusterId, namespaces: string[]) => void;
   refreshNamespaces: (id: ClusterId) => Promise<void>;
@@ -148,7 +165,8 @@ interface SessionStore {
   setEditorSplit: (id: ClusterId, patch: { columnSplit?: number; rowSplit?: number }) => void;
   openTerminal: (id: ClusterId, target: TerminalTarget) => void;
   /** Opens (or focuses) the dock's multi-document YAML editor tab. */
-  openYamlTab: (id: ClusterId) => void;
+  openYamlTab: (id: ClusterId, target?: ResourceKey, startEditing?: boolean) => void;
+  openLogsTab: (id: ClusterId, target: ResourceKey) => void;
   closeTerminal: (id: ClusterId, tabId: string) => void;
   selectTerminal: (id: ClusterId, tabId: string) => void;
   setDock: (id: ClusterId, patch: Partial<ClusterSession["dock"]>) => void;
@@ -188,12 +206,6 @@ function createSession(id: ClusterId, selectedNamespaces: string[] = [], sidebar
     dock: { open: false, height: dockHeight, tabs: [], activeTabId: null },
   };
 }
-
-const PREFERRED_KINDS = [
-  { apiVersion: "v1", kind: "Pod" },
-  { apiVersion: "apps/v1", kind: "Deployment" },
-  { apiVersion: "v1", kind: "Service" },
-];
 
 export const kindKey = (apiVersion: string, kind: string): string => `${apiVersion}|${kind}`;
 
@@ -359,6 +371,23 @@ function backPane(
   });
 }
 
+/**
+ * Every connect attempt gets a run token. Cancel/retry bump it, and a late
+ * reply from an aborted API request is then ignored instead of flipping the
+ * session back to `error` (or popping a toast) after the user already left.
+ */
+const connectRuns = new Map<ClusterId, number>();
+
+function nextConnectRun(id: ClusterId): number {
+  const run = (connectRuns.get(id) ?? 0) + 1;
+  connectRuns.set(id, run);
+  return run;
+}
+
+function isCurrentRun(id: ClusterId, run: number): boolean {
+  return connectRuns.get(id) === run;
+}
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: {},
 
@@ -374,7 +403,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const current = get().ensureSession(id);
     if (current.status === "connected" || current.status === "connecting") return;
 
-    const progress = (connectStage: ConnectStage, connectPercent: number) =>
+    const run = nextConnectRun(id);
+    const progress = (connectStage: ConnectStage, connectPercent: number) => {
+      if (!isCurrentRun(id, run)) return;
       set((state) => ({
         sessions: {
           ...state.sessions,
@@ -387,24 +418,15 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           },
         },
       }));
+    };
 
     progress("api", 5);
     try {
+      // Main returns after /version + namespaces. Full API discovery is the
+      // expensive part on large clusters and now runs after the workspace is
+      // visible, so connecting feels instant like Freelens.
       const info = await call(api.clusters.connect(id));
-      progress("namespaces", 45);
-      const namespaces = await call(api.clusters.namespaces(id)).catch(() => []);
-      progress("discovery", 70);
-      let resources: ApiResourceInfo[] = [];
-      let discoveryError: string | undefined;
-      try {
-        resources = await call(api.resources.discover(id));
-      } catch (error) {
-        discoveryError = errorText(error);
-      }
-
-      const preferred = PREFERRED_KINDS.map((candidate) =>
-        resources.find((entry) => entry.apiVersion === candidate.apiVersion && entry.kind === candidate.kind),
-      ).find(Boolean);
+      if (!isCurrentRun(id, run)) return;
 
       set((state) => ({
         sessions: {
@@ -415,32 +437,97 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             info,
             connectStage: "done",
             connectPercent: 100,
-            namespaces: namespaces.map((entry) => entry.name),
-            resources,
-            discoveryError,
+            namespaces: info.namespaces,
+            resources: [],
+            discovering: true,
+            discoveryError: undefined,
             selectedNamespaces: state.sessions[id].selectedNamespaces,
-            selectedKind:
-              state.sessions[id].selectedKind ??
-              (resources.length > 0
-                ? { apiVersion: "", kind: "__overview__" }
-                : preferred
-                  ? { apiVersion: preferred.apiVersion, kind: preferred.kind }
-                  : null),
+            selectedKind: state.sessions[id].selectedKind ?? { apiVersion: "", kind: "__overview__" },
           },
         },
       }));
+
+      void (async () => {
+        try {
+          const resources = await call(api.resources.discover(id));
+          if (!isCurrentRun(id, run) || !get().sessions[id]) return;
+          set((state) => ({
+            sessions: {
+              ...state.sessions,
+              [id]: {
+                ...state.sessions[id],
+                resources,
+                discovering: false,
+                discoveryError: undefined,
+              },
+            },
+          }));
+        } catch (error) {
+          if (!isCurrentRun(id, run) || !get().sessions[id]) return;
+          set((state) => ({
+            sessions: {
+              ...state.sessions,
+              [id]: {
+                ...state.sessions[id],
+                discovering: false,
+                discoveryError: errorText(error),
+              },
+            },
+          }));
+        }
+      })();
     } catch (error) {
+      // Cancelled or superseded attempts stay silent; the screen already moved
+      // on to the catalog or a new connection attempt.
+      if (!isCurrentRun(id, run) || !get().sessions[id]) return;
       set((state) => ({
         sessions: {
           ...state.sessions,
           [id]: { ...state.sessions[id], status: "error", error: errorText(error) },
         },
       }));
-      toast.error("Cluster session failed", errorText(error));
     }
   },
 
+  retryConnect: async (id) => {
+    // Invalidate the failed run and abort any request still in main, then start
+    // again without removing the session (so the cluster tab does not flicker
+    // or disappear for a frame).
+    nextConnectRun(id);
+    set((state) => {
+      const session = state.sessions[id];
+      if (!session) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [id]: {
+            ...session,
+            status: "idle",
+            error: undefined,
+            connectStage: "api",
+            connectPercent: 0,
+          },
+        },
+      };
+    });
+    await api.clusters.disconnect(id).catch(() => undefined);
+    await get().initialize(id);
+  },
+
+  cancelConnect: (id) => {
+    nextConnectRun(id);
+    set((state) => {
+      if (!state.sessions[id]) return state;
+      const next = { ...state.sessions };
+      delete next[id];
+      return { sessions: next };
+    });
+    // Abort the in-flight main-process request; the late reply is ignored.
+    void api.clusters.disconnect(id).catch(() => undefined);
+  },
+
   dispose: (id) => {
+    nextConnectRun(id);
     set((state) => {
       const next = { ...state.sessions };
       delete next[id];
@@ -863,12 +950,41 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     });
   },
 
-  openYamlTab: (id) => {
+  openYamlTab: (id, target, startEditing) => {
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
-      const existing = session.dock.tabs.find((tab) => tab.kind === "yaml");
+      const existing = session.dock.tabs.find(
+        (tab) =>
+          tab.kind === "yaml" &&
+          (target ? Boolean(tab.target && sameRef(tab.target, target)) : !tab.target),
+      );
       if (existing) {
+        if (target && startEditing) {
+          // Re-create the tab so a second "Edit YAML" starts a fresh edit
+          // session instead of silently activating the previous read view.
+          const tab: YamlTab = {
+            id: `yaml-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: "yaml",
+            title: `${target.name} · YAML`,
+            target,
+            startEditing: true,
+          };
+          return {
+            sessions: {
+              ...state.sessions,
+              [id]: {
+                ...session,
+                dock: {
+                  ...session.dock,
+                  open: true,
+                  tabs: session.dock.tabs.map((entry) => (entry.id === existing.id ? tab : entry)),
+                  activeTabId: tab.id,
+                },
+              },
+            },
+          };
+        }
         return {
           sessions: {
             ...state.sessions,
@@ -879,7 +995,47 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const tab: YamlTab = {
         id: `yaml-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         kind: "yaml",
-        title: "Create from YAML",
+        title: target ? `${target.name} · YAML` : "Create from YAML",
+        target,
+        startEditing: Boolean(target && startEditing),
+      };
+      return {
+        sessions: {
+          ...state.sessions,
+          [id]: {
+            ...session,
+            dock: {
+              ...session.dock,
+              open: true,
+              tabs: [...session.dock.tabs, tab],
+              activeTabId: tab.id,
+            },
+          },
+        },
+      };
+    });
+  },
+
+  openLogsTab: (id, target) => {
+    set((state) => {
+      const session = state.sessions[id];
+      if (!session) return state;
+      const existing = session.dock.tabs.find(
+        (tab) => tab.kind === "logs" && sameRef(tab.target, target),
+      );
+      if (existing) {
+        return {
+          sessions: {
+            ...state.sessions,
+            [id]: { ...session, dock: { ...session.dock, open: true, activeTabId: existing.id } },
+          },
+        };
+      }
+      const tab: LogsDockTab = {
+        id: `logs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        kind: "logs",
+        title: `${target.name} · Logs`,
+        target,
       };
       return {
         sessions: {

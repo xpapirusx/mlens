@@ -75,6 +75,7 @@ export function ConfirmActionDialog({
   confirmLabel,
   danger,
   busy,
+  acknowledgeLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -84,7 +85,15 @@ export function ConfirmActionDialog({
   confirmLabel: string;
   danger?: boolean;
   busy?: boolean;
+  /** When set, the confirm button stays disabled until this box is ticked. */
+  acknowledgeLabel?: string;
 }) {
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  useEffect(() => {
+    if (open) setAcknowledged(false);
+  }, [open]);
+
   return (
     <Modal
       open={open}
@@ -96,13 +105,28 @@ export function ConfirmActionDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
+          <Button
+            variant={danger ? "danger" : "primary"}
+            onClick={onConfirm}
+            disabled={busy || (Boolean(acknowledgeLabel) && !acknowledged)}
+          >
             {busy ? "Working…" : confirmLabel}
           </Button>
         </>
       }
     >
       <div className="text-sm leading-relaxed text-theme-text-secondary">{description}</div>
+      {acknowledgeLabel ? (
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/5 p-2.5 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(event) => setAcknowledged(event.target.checked)}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-amber-500"
+          />
+          <span>{acknowledgeLabel}</span>
+        </label>
+      ) : null}
     </Modal>
   );
 }

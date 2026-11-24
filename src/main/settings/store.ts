@@ -42,17 +42,25 @@ export function defaultSettings(): AppSettings {
     clusterColors: {},
     clusterColorRules: [{ pattern: "*dev*", color: "#15803d" }],
     tableBorders: true,
+    smoothMouseWheel: false,
     showPerformanceMetrics: false,
     portForwardOpenBrowser: true,
     refreshIntervalSeconds: 60,
     terminalFontSize: 13,
     terminalFontFamily: "DM Mono",
     terminalTheme: "match",
+    logTheme: "match",
     confirmBeforeDelete: true,
     showSystemNamespaces: false,
     sidebarWidth: 236,
     dockHeight: 340,
+    dockFontSize: 13,
+    yamlInDock: true,
+    logsInDock: true,
     tableRowHeight: 44,
+    tableToolbarFontSize: 14,
+    tableTextSize: 14,
+    tableFilterButtons: false,
     fontScale: 1,
     uiFontFamily: "DM Sans",
     editorFontFamily: "DM Mono",
@@ -180,6 +188,7 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   }
   if (typeof out.portForwardOpenBrowser !== "boolean") delete out.portForwardOpenBrowser;
   if (typeof out.tableBorders !== "boolean") delete out.tableBorders;
+  if (typeof out.smoothMouseWheel !== "boolean") delete out.smoothMouseWheel;
   if (typeof out.showPerformanceMetrics !== "boolean") delete out.showPerformanceMetrics;
   if (typeof out.sidebarCollapsed !== "boolean") delete out.sidebarCollapsed;
   if (out.hiddenCatalogItems) {
@@ -207,11 +216,23 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   if (typeof out.dockHeight === "number") {
     out.dockHeight = clamp(Math.round(out.dockHeight), 160, 900);
   }
+  if (typeof out.dockFontSize === "number") {
+    out.dockFontSize = clamp(Math.round(out.dockFontSize), 10, 16);
+  }
+  if (typeof out.yamlInDock !== "boolean") delete out.yamlInDock;
+  if (typeof out.logsInDock !== "boolean") delete out.logsInDock;
   if (typeof out.tableRowHeight === "number") {
     out.tableRowHeight = [24, 28, 30, 32, 36, 40, 44, 48, 52].includes(Math.round(out.tableRowHeight))
       ? Math.round(out.tableRowHeight)
       : 44;
   }
+  if (typeof out.tableToolbarFontSize === "number") {
+    out.tableToolbarFontSize = clamp(Math.round(out.tableToolbarFontSize), 10, 22);
+  }
+  if (typeof out.tableTextSize === "number") {
+    out.tableTextSize = clamp(Math.round(out.tableTextSize), 10, 22);
+  }
+  if (typeof out.tableFilterButtons !== "boolean") delete out.tableFilterButtons;
   if (typeof out.hotbarWidth === "number") {
     out.hotbarWidth = clamp(Math.round(out.hotbarWidth), 30, 160);
   }
@@ -260,6 +281,9 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   }
   if (out.terminalTheme && !["match", "dark", "light"].includes(out.terminalTheme)) {
     delete out.terminalTheme;
+  }
+  if (out.logTheme && !["match", "dark", "light"].includes(out.logTheme)) {
+    delete out.logTheme;
   }
   if (typeof out.editorFontSize === "number") {
     out.editorFontSize = clamp(Math.round(out.editorFontSize), 8, 24);

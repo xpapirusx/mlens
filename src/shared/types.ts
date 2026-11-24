@@ -7,6 +7,7 @@ export type ClusterId = string;
 export type ThemeMode = "light" | "dark" | "system";
 /** Terminal palette: follow the shell theme, or force dark/light. */
 export type TerminalThemeMode = "match" | "dark" | "light";
+export type LogThemeMode = "match" | "dark" | "light";
 export type ColorTheme =
   | "radar"
   | "dracula"
@@ -65,6 +66,16 @@ export interface ClusterConnectionInfo {
   user?: string;
   connectedAt: number;
 }
+
+/**
+ * IPC envelope for `kube:cluster-connect`. Errors are returned instead of
+ * thrown so Electron does not print a scary "Error occurred in handler" stack
+ * for an unreachable API server (the renderer shows the message in the
+ * connecting screen and keeps running).
+ */
+export type ClusterConnectResult =
+  | { ok: true; info: ClusterConnectionInfo }
+  | { ok: false; error: string };
 
 export interface PrinterColumn {
   name: string;
@@ -410,6 +421,8 @@ export interface AppSettings {
   clusterColorRules: ClusterColorRule[];
   /** Show horizontal row separators and the header divider in resource tables. */
   tableBorders: boolean;
+  /** Animate mouse-wheel scrolling; trackpads keep native scrolling. */
+  smoothMouseWheel: boolean;
   /** Show aggregate CPU/RAM usage in the status bar; off by default. */
   showPerformanceMetrics: boolean;
   /**
@@ -422,12 +435,26 @@ export interface AppSettings {
   terminalFontFamily: string;
   /** Terminal colour palette: match the shell, or force dark/light. */
   terminalTheme: TerminalThemeMode;
+  /** Pod log viewer palette: match the shell, or force dark/light. */
+  logTheme: LogThemeMode;
   defaultShell?: string;
   confirmBeforeDelete: boolean;
   showSystemNamespaces: boolean;
   sidebarWidth: number;
   dockHeight: number;
+  /** Font size for the terminal dock's tab strip and toolbar. */
+  dockFontSize: number;
+  /** Open resource YAML for editing in the bottom dock instead of the right panel. */
+  yamlInDock: boolean;
+  /** Open Pod logs in the bottom dock instead of the right panel. */
+  logsInDock: boolean;
   tableRowHeight: number;
+  /** Font size for the resource table toolbar (namespace, search, kind, Live/poll). */
+  tableToolbarFontSize: number;
+  /** Row and column-header font size in resource tables (global font scale still applies). */
+  tableTextSize: number;
+  /** Show the `Filter by …` shortcut buttons in the resource table toolbar. */
+  tableFilterButtons: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
   fontScale: number;
   /** UI font family: "DM Sans", "Ubuntu" or "System UI". */

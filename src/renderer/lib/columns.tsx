@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Copy, TriangleExclamationPoint } from "lucide-react";
 import type { ApiResourceInfo } from "@shared/types";
 import { formatAge, formatCpuMilli, formatDurationSeconds, formatMemoryShort, formatRelativeTime, formatTimestamp, parseCpu, parseMemory, parseQuantityCount, formatBytes } from "./format";
-import { cachedResourceStatus, toneTextClass } from "./status";
+import { cachedResourceStatus, conditionToneFor, toneTextClass } from "./status";
 import { cn } from "./cn";
 import { ResourceBar } from "../design-system/components/ResourceBar";
 import { Tooltip } from "../design-system/components/Tooltip";
@@ -2394,8 +2394,6 @@ function NodeConditionsCell({ object }: { object: AnyObject }) {
   );
 }
 
-const NEGATIVE_CONDITION = /pressure|unavailable|failure|degraded|unhealthy|error|warning/i;
-
 /**
  * Hover card for `status.conditions` of any resource: newest transition first,
  * each with state, reason/message and the time it last changed.
@@ -2413,10 +2411,15 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
     <div className="max-w-xs space-y-1.5">
       {sorted.map((condition, index) => {
         const state = String(condition.status ?? "Unknown");
-        const negative = NEGATIVE_CONDITION.test(String(condition.type ?? ""));
-        const healthy = negative ? state !== "True" : state === "True";
+        const tone = conditionToneFor(condition);
         const dot =
-          state === "Unknown" ? "bg-amber-500" : healthy ? "bg-emerald-500" : "bg-red-500";
+          tone === "error"
+            ? "bg-red-500"
+            : tone === "warning"
+              ? "bg-amber-500"
+              : tone === "success"
+                ? "bg-emerald-500"
+                : "bg-theme-text-disabled";
         const timestamp = condition.lastTransitionTime ?? condition.lastUpdateTime;
         return (
           <div key={`${condition.type}-${index}`} className="space-y-0.5">

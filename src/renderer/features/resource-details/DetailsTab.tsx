@@ -1,5 +1,5 @@
 import type { KubeObject } from "@shared/types";
-import { ArrowUp, ChevronRight, Database, ExternalLink, FileSliders, Tags } from "lucide-react";
+import { ArrowUp, ChevronRight, Database, ExternalLink, FileSliders, Tags, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { formatTimestamp } from "../../lib/format";
 import { DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
@@ -7,6 +7,9 @@ import { cn } from "../../lib/cn";
 import { toneClass, type Tone } from "../../lib/status";
 import { Spinner } from "../../design-system/components/Spinner";
 import { Button } from "../../design-system/components/Button";
+import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
+import { toast } from "../../design-system/components/Toast";
+import { api, call, errorText } from "../../lib/api";
 import { LabelsAnnotationsDialog } from "./LabelsAnnotationsDialog";
 import { useOwnerChain } from "./useDetailsData";
 
@@ -123,7 +126,40 @@ export function DetailsTab({
   const labels = metadata.labels ?? {};
   const annotations = metadata.annotations ?? {};
   const [metaOpen, setMetaOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{
+    field: "labels" | "annotations";
+    key: string;
+    value: string;
+  } | null>(null);
+  const [removing, setRemoving] = useState(false);
   const { levels, loading } = useOwnerChain(clusterId ?? "", object, Boolean(clusterId));
+
+  const removeMetadata = async () => {
+    if (!removeTarget || !clusterId) return;
+    setRemoving(true);
+    try {
+      await call(
+        api.resources.patch({
+          clusterId,
+          apiVersion: object.apiVersion,
+          kind: object.kind,
+          namespace: metadata.namespace,
+          name: metadata.name,
+          patch: { metadata: { [removeTarget.field]: { [removeTarget.key]: null } } },
+        }),
+      );
+      toast.success(
+        removeTarget.field === "labels" ? "Label removed" : "Annotation removed",
+        `${removeTarget.key} · ${metadata.name}`,
+      );
+      setRemoveTarget(null);
+      onMetadataChanged?.();
+    } catch (error) {
+      toast.error("Remove failed", errorText(error));
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   return (
     <div className="space-y-4 p-3">
@@ -151,6 +187,79 @@ export function DetailsTab({
         </PropertyList>
       </DetailSection>
 
+
+
+      <DetailSection
+        title="Labels"
+        icon={<Tags />}
+        count={Object.keys(labels).length}
+        defaultOpen={false}
+        actions={
+          <Button size="xs" variant="ghost" onClick={() => setMetaOpen(true)}>
+            Edit
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap gap-1">
+          {Object.entries(labels).map(([key, value]) => (
+            <span
+              key={key}
+              className="inline-flex max-w-full items-center gap-1 rounded-md border border-theme-border-subtle bg-theme-elevated py-0.5 pl-1.5 pr-0.5"
+            >
+              <span className="min-w-0 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
+                {key}={value}
+              </span>
+              <button
+                type="button"
+                title={`Remove label ${key}`}
+                aria-label={`Remove label ${key}`}
+                onClick={() => setRemoveTarget({ field: "labels", key, value })}
+                className="rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+          {Object.keys(labels).length === 0 ? <span className="text-xs text-theme-text-tertiary">No labels.</span> : null}
+        </div>
+      </DetailSection>
+
+      <DetailSection
+        title="Annotations"
+        icon={<FileSliders />}
+        count={Object.keys(annotations).length}
+        defaultOpen={false}
+        actions={
+          <Button size="xs" variant="ghost" onClick={() => setMetaOpen(true)}>
+            Edit
+          </Button>
+        }
+      >
+        <div className="space-y-1">
+          {Object.entries(annotations).map(([key, value]) => (
+            <div key={key} className="flex items-start gap-2 rounded border border-theme-border-subtle px-2 py-1">
+              <div className="min-w-0 flex-1">
+                <div className="break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{key}</div>
+                <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                  {value}
+                </div>
+              </div>
+              <button
+                type="button"
+                title={`Remove annotation ${key}`}
+                aria-label={`Remove annotation ${key}`}
+                onClick={() => setRemoveTarget({ field: "annotations", key, value })}
+                className="mt-0.5 shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+          {Object.keys(annotations).length === 0 ? (
+            <span className="text-xs text-theme-text-tertiary">No annotations.</span>
+          ) : null}
+        </div>
+      </DetailSection>
       <DetailSection title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
         {!metadata.ownerReferences?.length ? (
           <div className="text-xs text-theme-text-tertiary">No owner references.</div>
@@ -229,54 +338,6 @@ export function DetailsTab({
           </div>
         )}
       </DetailSection>
-
-      <DetailSection
-        title="Labels"
-        icon={<Tags />}
-        count={Object.keys(labels).length}
-        defaultOpen={false}
-        actions={
-          <Button size="xs" variant="ghost" onClick={() => setMetaOpen(true)}>
-            Edit
-          </Button>
-        }
-      >
-        <div className="flex flex-wrap gap-1">
-          {Object.entries(labels).map(([key, value]) => (
-            <span key={key} className="badge-sm status-unknown font-mono">
-              {key}={value}
-            </span>
-          ))}
-          {Object.keys(labels).length === 0 ? <span className="text-xs text-theme-text-tertiary">No labels.</span> : null}
-        </div>
-      </DetailSection>
-
-      <DetailSection
-        title="Annotations"
-        icon={<FileSliders />}
-        count={Object.keys(annotations).length}
-        defaultOpen={false}
-        actions={
-          <Button size="xs" variant="ghost" onClick={() => setMetaOpen(true)}>
-            Edit
-          </Button>
-        }
-      >
-        <div className="space-y-1">
-          {Object.entries(annotations).map(([key, value]) => (
-            <div key={key} className="rounded border border-theme-border-subtle px-2 py-1">
-              <div className="break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{key}</div>
-              <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
-                {value}
-              </div>
-            </div>
-          ))}
-          {Object.keys(annotations).length === 0 ? (
-            <span className="text-xs text-theme-text-tertiary">No annotations.</span>
-          ) : null}
-        </div>
-      </DetailSection>
-
       <DetailSection title="Specification" icon={<Database />} defaultOpen>
         {object.spec ? (
           <StructuredFields value={object.spec as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
@@ -310,6 +371,41 @@ export function DetailsTab({
             : null
         }
         onSaved={onMetadataChanged}
+      />
+
+      <ConfirmActionDialog
+        open={removeTarget !== null}
+        onClose={() => {
+          if (!removing) setRemoveTarget(null);
+        }}
+        onConfirm={() => void removeMetadata()}
+        title={
+          removeTarget?.field === "labels"
+            ? "Remove label?"
+            : "Remove annotation?"
+        }
+        confirmLabel={removeTarget?.field === "labels" ? "Remove label" : "Remove annotation"}
+        danger
+        busy={removing}
+        description={
+          removeTarget ? (
+            <>
+              <p>
+                Remove <span className="font-mono text-theme-text-primary">{removeTarget.key}</span> from{" "}
+                <span className="font-medium text-theme-text-primary">
+                  {object.kind}/{metadata.name}
+                </span>
+                {metadata.namespace ? ` in ${metadata.namespace}` : ""}?
+              </p>
+              <p className="mt-2 rounded border border-theme-border bg-theme-elevated px-2 py-1 font-mono text-[calc(10px*var(--font-scale))] break-all text-theme-text-secondary">
+                {removeTarget.key}={removeTarget.value}
+              </p>
+              <p className="mt-2 text-xs text-theme-text-tertiary">
+                A merge patch sets this key to null; every other label/annotation stays untouched.
+              </p>
+            </>
+          ) : null
+        }
       />
     </div>
   );

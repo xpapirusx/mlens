@@ -7,8 +7,8 @@ export class ResourceCatalog {
 
   constructor(private readonly discovery: DiscoveryService) {}
 
-  async refresh(force = false): Promise<ApiResourceInfo[]> {
-    const resources = await this.discovery.get(force);
+  async refresh(force = false, signal?: AbortSignal): Promise<ApiResourceInfo[]> {
+    const resources = await this.discovery.get(force, signal);
     this.byKind.clear();
     for (const resource of resources) {
       this.byKind.set(`${resource.apiVersion}|${resource.kind}`, resource);

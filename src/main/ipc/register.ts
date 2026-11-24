@@ -5,6 +5,7 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = electron;
 import path from "node:path";
 import type {
   ApplyYamlRequest,
+  ClusterConnectResult,
   DeleteResourceRequest,
   ExecRequest,
   ListResourcesRequest,
@@ -192,7 +193,18 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   });
 
   // ── Cluster sessions ──────────────────────────────────────────
-  ipcMain.handle(IPC.clusterConnect, (_event, id: unknown) => clusters.connect(assertString(id, "cluster id")));
+  // Return failures instead of throwing: an unreachable API server must not
+  // produce Electron's "Error occurred in handler" stack dump in the terminal,
+  // and the renderer needs the message for its Retry screen.
+  ipcMain.handle(IPC.clusterConnect, async (_event, id: unknown): Promise<ClusterConnectResult> => {
+    try {
+      return { ok: true, info: await clusters.connect(assertString(id, "cluster id")) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/cancelled/i.test(message)) console.warn("[cluster] connect failed:", message);
+      return { ok: false, error: message };
+    }
+  });
   ipcMain.handle(IPC.clusterDisconnect, async (_event, id: unknown) => {
     const clusterId = assertString(id, "cluster id");
     portForwards.stopCluster(clusterId);

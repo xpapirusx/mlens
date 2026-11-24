@@ -45,7 +45,15 @@ export function ResourceDiffDialog({
   const [error, setError] = useState<string | null>(null);
   const [ignoreMetadata, setIgnoreMetadata] = useState(true);
   const [swapped, setSwapped] = useState(false);
+  const [width, setWidth] = useState(() => Math.min(1180, window.innerWidth - 48));
+  const [height, setHeight] = useState(() => Math.max(320, window.innerHeight - 272));
   const clusterName = useClusterName();
+
+  useEffect(() => {
+    if (!open) return;
+    setWidth((value) => Math.min(value, window.innerWidth - 48));
+    setHeight((value) => Math.min(value, window.innerHeight - 176));
+  }, [open]);
 
   useEffect(() => {
     if (!open || !left || !right) return;
@@ -83,11 +91,30 @@ export function ResourceDiffDialog({
   const second = swapped ? left : right;
   const crossCluster = Boolean(left && right && left.clusterId !== right.clusterId);
 
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startWidth = width;
+    const startHeight = height;
+    const onMove = (moveEvent: PointerEvent) => {
+      setWidth(Math.min(Math.max(640, startWidth + moveEvent.clientX - startX), window.innerWidth - 48));
+      setHeight(Math.min(Math.max(320, startHeight + moveEvent.clientY - startY), window.innerHeight - 176));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      width={1180}
+      width={width}
       title="Diff resources"
       subtitle={`YAML of two resources, A is the left (original) side and B the right (modified) side.${
         crossCluster ? " The sides come from different clusters." : ""
@@ -98,7 +125,7 @@ export function ResourceDiffDialog({
         </Button>
       }
     >
-      <div className="flex h-[calc(100vh-17rem)] min-h-[320px] flex-col gap-2">
+      <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
         <div className="flex shrink-0 flex-wrap items-center gap-2 text-[calc(11px*var(--font-scale))]">
           <SideTag label="A" target={first} clusterName={first ? clusterName(first.clusterId) : ""} />
           <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
@@ -138,6 +165,14 @@ export function ResourceDiffDialog({
             <YamlDiffEditor original={leftYaml} modified={rightYaml} />
           </div>
         )}
+
+        <div
+          role="separator"
+          aria-label="Resize diff"
+          title="Drag to resize"
+          onPointerDown={startResize}
+          className="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-nwse-resize touch-none rounded-sm border-b-2 border-r-2 border-theme-text-disabled/70"
+        />
       </div>
     </Modal>
   );

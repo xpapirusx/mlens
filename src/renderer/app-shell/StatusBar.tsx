@@ -6,6 +6,7 @@ import { useSessionStore } from "../stores/session-store";
 import { api } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { cn } from "../lib/cn";
+import { ChangelogDialog } from "./ChangelogDialog";
 
 export function StatusBar({ activeClusterId }: { activeClusterId: string | null }) {
   const settings = useCatalogStore((state) => state.settings);
@@ -21,6 +22,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   );
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const showMetrics = settings?.showPerformanceMetrics ?? false;
 
   useEffect(() => {
@@ -54,7 +56,8 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   const clusterHealth = activeClusterId ? health[activeClusterId] : undefined;
 
   return (
-    <footer className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+    <>
+      <footer className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
       <span className="flex items-center gap-1">
         {connected ? (
           <CircleCheck className="h-2.5 w-2.5 text-emerald-500" />
@@ -93,8 +96,17 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
         <span className={cn("text-theme-text-disabled")}>
           Electron {info?.electron ?? "—"} · Node {info?.node ?? "—"}
         </span>
-        <span className="text-theme-text-secondary">mLens {info?.version ?? "v2.2.9"}</span>
+        <button
+          type="button"
+          onClick={() => setChangelogOpen(true)}
+          className="-mx-1 rounded px-1 text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+          title="View changelog"
+        >
+          mLens {info?.version ?? "v2.2.9"}
+        </button>
       </span>
-    </footer>
+      </footer>
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} version={info?.version} />
+    </>
   );
 }

@@ -128,6 +128,25 @@ node-pty prebuilds into a normal desktop installer. Nothing else is required at
 runtime. macOS builds are unsigned by default; when running a locally built DMG,
 use right-click → Open the first time.
 
+### Linux packages must be built on Linux
+
+Local terminals use `node-pty`, a native addon. `pnpm install` compiles it for
+the machine it runs on, and its published prebuilds only cover macOS and
+Windows. A `pnpm dist:linux` run on macOS or Windows therefore cannot produce a
+usable AppImage/deb: packaging stops with a `node-pty has no native module for
+linux-…` error instead of shipping an app whose terminal tabs cannot open a
+shell (`scripts/after-pack.cjs`).
+
+Build on a Linux machine, or in the electron-builder image:
+
+```bash
+docker run --rm -v "$PWD":/project -w /project electronuserland/builder:22 \
+  bash -c "corepack enable && pnpm install --frozen-lockfile && pnpm dist:linux"
+```
+
+The container architecture decides the package architecture (x64 unless you run
+on/emulate arm64). Artifacts land in `release/`.
+
 ### Project layout
 
 ```

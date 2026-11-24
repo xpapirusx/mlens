@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -6,20 +6,25 @@ import {
   FileCode,
   Maximize2,
   Minimize2,
+  Plus,
+  ScrollText,
   SquareTerminal,
   X,
 } from "lucide-react";
 import { useSessionStore } from "../../stores/session-store";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { cn } from "../../lib/cn";
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { TerminalView } from "./TerminalView";
 import { YamlDockTab } from "./YamlDockTab";
+import { LogsDockTab } from "./LogsDockTab";
 import { TerminalLauncher, type TerminalMode } from "./TerminalLauncher";
 
 export function TerminalDock({ clusterId, active }: { clusterId: string; active: boolean }) {
   // A14: the dock reads only its own slice — kindState/search writes above
   // no longer re-render every terminal.
   const dock = useSessionStore((state) => state.sessions[clusterId]?.dock);
+  const settings = useCatalogStore((state) => state.settings);
   const openTerminal = useSessionStore((state) => state.openTerminal);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const closeTerminal = useSessionStore((state) => state.closeTerminal);
@@ -89,7 +94,13 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   if (!dock) return null;
 
   const activeTab = dock.tabs.find((tab) => tab.id === dock.activeTabId) ?? dock.tabs[0];
-  const height = dock.open ? dock.height : 34;
+  const dockFontSize = settings?.dockFontSize ?? 13;
+  const dockFontScale = (settings?.fontScale ?? 1) * (dockFontSize / 13);
+  const dockHeaderHeight = Math.max(
+    38,
+    Math.round(dockFontSize * (settings?.fontScale ?? 1) + 22),
+  );
+  const height = dock.open ? dock.height : dockHeaderHeight;
 
   const maximize = () => {
     if (dock.open && dock.height > window.innerHeight - 260) {
@@ -104,6 +115,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   return (
     <section
       ref={sectionRef}
+      data-terminal-dock="true"
       className="relative z-20 flex shrink-0 flex-col border-t border-theme-border bg-theme-base"
       style={{ height }}
       aria-label="Terminal dock"
@@ -135,7 +147,8 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
       ) : null}
 
       <div
-        className="flex h-[34px] shrink-0 items-center gap-1 border-b border-theme-border bg-theme-surface px-2"
+        className="flex shrink-0 items-center gap-1 border-b border-theme-border bg-theme-surface px-2"
+        style={{ height: dockHeaderHeight, "--font-scale": String(dockFontScale) } as CSSProperties}
         onDoubleClick={() => setDock(clusterId, { open: !dock.open })}
       >
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
@@ -159,20 +172,25 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                 >
                   {tab.kind === "yaml" ? (
                     <FileCode className="h-3 w-3 shrink-0 text-theme-text-tertiary" />
+                  ) : tab.kind === "logs" ? (
+                    <ScrollText className="h-3 w-3 shrink-0 text-theme-text-tertiary" />
                   ) : (
                     <SquareTerminal className="h-3 w-3 shrink-0 text-theme-text-tertiary" />
                   )}
                   <span className="truncate">{tab.title}</span>
                   <button
                     type="button"
-                    className="ml-0.5 shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary group-hover:opacity-100"
+                    className={cn(
+                      "ml-1 shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary",
+                      active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                    )}
                     onClick={(event) => {
                       event.stopPropagation();
                       closeTerminal(clusterId, tab.id);
                     }}
                     aria-label={`Close ${tab.title}`}
                   >
-                    <X className="h-2.5 w-2.5" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               );
@@ -188,27 +206,57 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
             aria-label="New local terminal"
             onClick={() => openTerminal(clusterId, { type: "local" })}
           >
-            <SquareTerminal className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" />
           </button>
-          <button
-            type="button"
-            className="shell-icon-button h-6 w-6"
-            title="Pod exec in a chosen context"
-            aria-label="Pod exec in a chosen context"
-            onClick={() => openLauncher("pod")}
+          <Menu
+            width={250}
+            align="end"
+            trigger={({ toggle }) => (
+              <button
+                type="button"
+                className="shell-icon-button h-6 w-5"
+                title="New terminal or YAML tab"
+                aria-label="New terminal or YAML tab"
+                onClick={toggle}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            )}
           >
-            <Container className="h-3.5 w-3.5" />
-          </button>
-          <span className="mx-0.5 h-3.5 w-px bg-theme-border" />
-          <button
-            type="button"
-            className="shell-icon-button h-6 w-6"
-            title="Create resources from YAML"
-            aria-label="Create resources from YAML"
-            onClick={() => openYamlTab(clusterId)}
-          >
-            <FileCode className="h-3.5 w-3.5" />
-          </button>
+            {({ close }) => (
+              <>
+                <MenuLabel>New tab</MenuLabel>
+                <MenuItem
+                  icon={<SquareTerminal className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    openTerminal(clusterId, { type: "local" });
+                    close();
+                  }}
+                >
+                  Local terminal
+                </MenuItem>
+                <MenuItem
+                  icon={<Container className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    openLauncher("pod");
+                    close();
+                  }}
+                >
+                  Pod exec…
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<FileCode className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    openYamlTab(clusterId);
+                    close();
+                  }}
+                >
+                  Create from YAML…
+                </MenuItem>
+              </>
+            )}
+          </Menu>
         </div>
         {dock.tabs.length > 0 ? (
           <>
@@ -272,6 +320,15 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                 <YamlDockTab
                   key={tab.id}
                   clusterId={clusterId}
+                  active={active && tab.id === activeTab?.id}
+                  target={tab.target}
+                  startEditing={tab.startEditing}
+                />
+              ) : tab.kind === "logs" ? (
+                <LogsDockTab
+                  key={tab.id}
+                  clusterId={clusterId}
+                  target={tab.target}
                   active={active && tab.id === activeTab?.id}
                 />
               ) : (

@@ -521,10 +521,22 @@ disconnects the cluster.
   - macOS: DMG + ZIP, arm64/x64, hardened runtime, entitlements for JIT and
     node-pty's native library;
   - Windows: NSIS, x64/arm64;
-  - Linux: AppImage + deb.
+  - Linux: AppImage + deb. The deb target needs `homepage` in `package.json`
+    (electron-builder refuses to build it without one) and uses
+    `linux.maintainer` as the package maintainer.
 - `npmRebuild: false`: node-pty 1.1 ships N-API prebuilds, ABI-stable across
   Electron versions. `node-pty` is unpacked from asar. Other platforms/arches'
   prebuilds are excluded at pack time.
+- node-pty publish only macOS and Windows prebuilds; on Linux the addon is
+  compiled by node-gyp during `pnpm install`. `scripts/before-pack.cjs` copies
+  that host build into `prebuilds/<platform>-<arch>/` (electron-builder drops
+  `node-pty/build`, which holds host-only artefacts), and
+  `scripts/after-pack.cjs` refuses to package a node-pty binary whose format/
+  architecture does not match the target. As a result Linux artifacts can only
+  be produced on Linux (or in the `electronuserland/builder:22` image).
+- `desktopName` in `package.json` plus `linux.syncDesktopName: true` keep the
+  `.desktop` filename, `StartupWMClass` and Electron's app_id in sync so Linux
+  desktops associate the window with the launcher entry.
 - End users need no Node.js, Go, kubectl, Docker or separate backend. The
   installer contains Chromium, Node, the Kubernetes client, and the PTY bridge.
 

@@ -7,6 +7,10 @@ directories:
 
 npmRebuild: false
 asar: true
+# node-pty is a native addon: beforePack stages the host build for packaging,
+# afterPack refuses a package that has no binary for the target OS/arch.
+beforePack: scripts/before-pack.cjs
+afterPack: scripts/after-pack.cjs
 
 files:
   - out/**
@@ -15,6 +19,7 @@ files:
   - "!**/*.tsbuildinfo"
   - "!node_modules/node-pty/build"
   - "!node_modules/node-pty/third_party"
+  - "!node_modules/node-pty/deps"
   - "!node_modules/node-pty/src"
   - "!node_modules/node-pty/prebuilds/!(${platform}-${arch})"
   - "!node_modules/node-pty/prebuilds/!(${platform}-${arch})/**"
@@ -61,6 +66,9 @@ nsis:
 linux:
   category: Development
   maintainer: mLens Authors
+  # Electron derives app_id from package.json desktopName; keep the .desktop
+  # filename in sync so GNOME/KDE associate the window with this entry.
+  syncDesktopName: true
   target:
     - AppImage
     - deb

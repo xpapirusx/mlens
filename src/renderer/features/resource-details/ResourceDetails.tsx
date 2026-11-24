@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
   Ban,
@@ -134,7 +134,11 @@ export function ResourceDetails({
   const closePaneTab = useSessionStore((state) => state.closePaneTab);
   const minimizeDetails = useSessionStore((state) => state.minimizeDetails);
   const openInPane = useSessionStore((state) => state.openInPane);
+  const openYamlTab = useSessionStore((state) => state.openYamlTab);
+  const openLogsTab = useSessionStore((state) => state.openLogsTab);
   const settings = useCatalogStore((state) => state.settings);
+  const yamlInDock = settings?.yamlInDock ?? true;
+  const logsInDock = settings?.logsInDock ?? true;
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
@@ -167,6 +171,7 @@ export function ResourceDetails({
   const [restartConfirm, setRestartConfirm] = useState(false);
   const [setImageOpen, setSetImageOpen] = useState(false);
   const [drainOpen, setDrainOpen] = useState(false);
+  const [cordonConfirm, setCordonConfirm] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [requestYamlEdit, setRequestYamlEdit] = useState(false);
@@ -429,6 +434,10 @@ export function ResourceDetails({
               type="button"
               className="shell-icon-button h-[34px] w-[34px]"
               onClick={() => {
+                if (yamlInDock) {
+                  openYamlTab(clusterId, refKey, true);
+                  return;
+                }
                 setPaneTab(clusterId, paneId, "yaml");
                 setRequestYamlEdit(true);
               }}
@@ -500,7 +509,13 @@ export function ResourceDetails({
         <div className="flex flex-wrap items-center justify-end gap-1 px-3 pb-1.5">
           {isPod ? (
             <>
-              <DetailAction icon={<ScrollText />} label="Logs" onClick={() => setPaneTab(clusterId, paneId, "logs")} />
+              <DetailAction
+                icon={<ScrollText />}
+                label="Logs"
+                onClick={() =>
+                  logsInDock ? openLogsTab(clusterId, refKey) : setPaneTab(clusterId, paneId, "logs")
+                }
+              />
               <DetailAction icon={<SquareTerminal />} label="Exec" onClick={() => void openShell()} />
               <DetailAction icon={<Plug />} label="Forward" onClick={() => setForwardPort(8080)} />
             </>
@@ -566,7 +581,7 @@ export function ResourceDetails({
               icon={<Ban />}
               label={object?.spec?.unschedulable ? "Uncordon" : "Cordon"}
               busy={actionBusy === "cordon"}
-              onClick={() => void toggleCordon()}
+              onClick={() => setCordonConfirm(true)}
             />
           ) : null}
 
@@ -590,9 +605,16 @@ export function ResourceDetails({
 
         <div className="px-1.5">
           <Tabs<DetailTab>
+            className="w-fit rounded-lg border border-theme-border bg-theme-base p-0.5"
             value={tab}
-            onChange={(next) => setPaneTab(clusterId, paneId, next)}
-            tabs={isHelmRelease ? [
+            onChange={(next) => {
+              if (next === "yaml" && yamlInDock) {
+                openYamlTab(clusterId, refKey, false);
+                return;
+              }
+              setPaneTab(clusterId, paneId, next);
+            }}
+            tabs={((isHelmRelease ? [
               { id: "overview", label: "Overview", icon: <Layers /> },
             ] : [
               { id: "overview", label: "Overview", icon: <Layers /> },
@@ -618,12 +640,12 @@ export function ResourceDetails({
                 ) : null,
               },
 
-              ...(isPod
+              ...(isPod && !logsInDock
                 ? [{ id: "logs" as const, label: "Logs", icon: <SquareTerminal /> }]
                 : []),
               ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics", icon: <Activity /> }] : []),
               { id: "yaml", label: "YAML", icon: <FileCode /> },
-            ]}
+            ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>).filter((entry) => !(yamlInDock && entry.id === "yaml"))}
           />
         </div>
       </div>
@@ -663,7 +685,7 @@ export function ResourceDetails({
                 onScale={() => void openScaleDialog()}
                 onTogglePause={() => void togglePause()}
                 onToggleSuspend={() => void toggleSuspend()}
-                onToggleCordon={() => void toggleCordon()}
+                onToggleCordon={() => setCordonConfirm(true)}
                 onRefresh={() => void data.refresh()}
                 clusterId={clusterId}
               />
@@ -776,6 +798,30 @@ export function ResourceDetails({
           clusterId={clusterId}
           object={object}
           onSaved={() => void data.refresh()}
+        />
+      ) : null}
+
+      {isNode ? (
+        <ConfirmActionDialog
+          open={cordonConfirm}
+          onClose={() => setCordonConfirm(false)}
+          onConfirm={() => {
+            setCordonConfirm(false);
+            void toggleCordon();
+          }}
+          title={object?.spec?.unschedulable ? "Uncordon this node?" : "Cordon this node?"}
+          confirmLabel={object?.spec?.unschedulable ? "Uncordon node" : "Cordon node"}
+          danger
+          busy={actionBusy === "cordon"}
+          description={
+            <p>
+              {object?.spec?.unschedulable
+                ? "New pods will be allowed to schedule on"
+                : "New pods will stop scheduling on"}{" "}
+              <span className="font-medium text-theme-text-primary">{details.ref.name}</span>. Existing pods are
+              not evicted.
+            </p>
+          }
         />
       ) : null}
 

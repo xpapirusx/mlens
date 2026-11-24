@@ -1,7 +1,8 @@
 {
   "name": "mlens",
-  "version": "v2.5.0",
+  "version": "v2.5.8",
   "description": "mLens — a modern desktop Kubernetes IDE",
+  "desktopName": "io.mlens.app.desktop",
   "main": "./out/main/index.js",
   "author": {
     "name": "mLens Authors"
@@ -14,6 +15,7 @@
     "start": "electron-vite preview",
     "debug:app": "electron --remote-debugging-port=9222 .",
     "debug:cdp": "node scripts/debug-cdp.mjs",
+    "smoke:fake-kube": "node scripts/smoke-fake-kube.mjs",
     "build": "pnpm typecheck && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "pnpm build && electron-builder",

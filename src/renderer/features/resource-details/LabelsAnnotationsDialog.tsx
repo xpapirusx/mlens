@@ -35,6 +35,20 @@ function toLines(value: Record<string, string> | undefined): string {
     .join("\n");
 }
 
+/**
+ * The editor starts with every current key. Removing a line is the natural way
+ * to delete an entry, so anything that existed before and is no longer in the
+ * text becomes a JSON-null merge-patch removal. The explicit `-key` form still
+ * works too.
+ */
+function inferDelta(original: Record<string, string> | undefined, parsed: Delta): Delta {
+  const remove = new Set(parsed.remove);
+  for (const key of Object.keys(original ?? {})) {
+    if (!(key in parsed.set)) remove.add(key);
+  }
+  return { set: parsed.set, remove: [...remove] };
+}
+
 function buildPatch(labels: Delta, annotations: Delta): Record<string, unknown> | null {
   const metadata: Record<string, unknown> = {};
   const labelPatch: Record<string, string | null> = { ...labels.set };
@@ -96,8 +110,8 @@ export function LabelsAnnotationsDialog({
 
   if (!object) return null;
 
-  const labelDelta = parseLines(labels);
-  const annotationDelta = parseLines(annotations);
+  const labelDelta = inferDelta(object.labels, parseLines(labels));
+  const annotationDelta = inferDelta(object.annotations, parseLines(annotations));
   const patch = buildPatch(labelDelta, annotationDelta);
   const target = `${object.kind}/${object.name}`;
 
@@ -142,7 +156,7 @@ export function LabelsAnnotationsDialog({
       subtitle={
         step === "confirm"
           ? "A merge patch is sent to the API server."
-          : "One entry per line as key=value. Prefix a key with - to remove it. Lines starting with # are ignored."
+          : "One entry per line as key=value. Deleting a line removes that key, or prefix a key with - explicitly. Lines starting with # are ignored."
       }
       footer={
         step === "edit" ? (

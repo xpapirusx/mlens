@@ -24,6 +24,10 @@ code. The product decisions live in `DESIGN_SPEC.md`; the technical contract in
 Do not re-derive the architecture from scratch; the repository is deliberately
 documented for repeat agent runs.
 
+**Git commits are the user's job.** Never run `git commit` / `git commit-tree`
+or otherwise create commits. `git add` (staging) is fine when a change set is
+ready; the user reviews and commits manually.
+
 ---
 
 ## 1. What mLens is
@@ -171,7 +175,15 @@ Important:
 
 ## 5. Kubernetes rules
 
-- One isolated `KubeConfig` per cluster session, with its own context.
+- One isolated `KubeConfig` per cluster session, with its own context. A cluster
+  connect is cancellable: `Cancel` bumps the renderer run token, disposes the
+  session and calls `cluster-disconnect`, which aborts the in-flight main-side
+  request (`AbortController`). Late replies from a cancelled attempt must be
+  ignored, and `kube:cluster-connect` returns `{ ok, info|error }` instead of
+  throwing so Electron never prints an "Error occurred in handler" stack.
+  `connect` itself awaits only `/version` + namespaces; discovery starts in
+  parallel main-side and the renderer joins it after opening the workspace, so
+  the UI never blocks on enumerating every API group.
 - Every REST call goes through `kubeRequest`, which uses
   `RequestContext` + `applySecurityAuthentication` so tokens, client certs,
   basic auth and exec credential plugins work.
@@ -197,7 +209,9 @@ Important:
   `MetricsHistoryStore` in main (30s samples, 120 per series, collected only
   while a Metrics tab is in use); never draw a straight line across a collection
   gap and never claim a longer history than the buffer holds.
-- Mutations: delete asks for confirmation; scale = merge patch of `spec.replicas`;
+- Mutations: delete asks for confirmation; force delete additionally requires
+  the acknowledgement checkbox before its button enables; scale = merge patch of
+  `spec.replicas`;
   restart patches `spec.template.metadata.annotations`; pause/resume patches
   `spec.paused` (Deployments); suspend/resume patches `spec.suspend` (Jobs and
   CronJobs); YAML apply supports multi-doc/List and does dry-run before apply.
@@ -261,8 +275,21 @@ Important:
   the component.
 - Table: 44px rows by default (configurable 24–52), 40px header, fixed layout,
   always-visible selection checkbox, column resize (72px min), horizontal scroll,
-  column visibility and order, filters/search/sort. The default column order ends
-  with **Status, Age** for every kind; custom resources drop CRD printer columns
+  column visibility and order, filters/search/sort. The row above the table
+  (namespace scope, search, kind, Live/poll, filter buttons) has its own
+  **Table toolbar font size** (`settings.tableToolbarFontSize`); rows and column
+  headers use **Table text size** (`settings.tableTextSize`). Both live in
+  Settings → Data & tables and multiply the global `--font-scale` locally. The
+  table root also sets its own `font-size`, so cells that simply inherit (the
+  Namespace link) scale too, not only `text-sm`/`text-xs`. The
+  toolbar **Filter by …** chips are opt-in (`settings.tableFilterButtons`,
+  default off) because the same filter icon is always available in the column
+  header. The header checkbox is the only select-all control (`Select all
+  visible` used to be duplicated in the toolbar). Manual **Reload data** resets
+  the freshness clock, re-arms the fallback poll timer and re-follows every page
+  that was already loaded, so filtered rows are force-refreshed too. The default
+  column order ends with **Status, Age** for every kind; custom resources drop
+  CRD printer columns
   that duplicate Age (`name: Age` or `.metadata.creationTimestamp`) because the
   generic Age column is always appended. A saved `settings.tableColumnOrder`
   still wins, so a user's own arrangement is remembered. Age is a compact 60px
@@ -319,7 +346,12 @@ Important:
   **Running**; readiness counts only app containers. Colours come from the
   tone, never from per-kind classes. The resource table shows status as plain
   coloured text (no pill outline or background); the details header keeps a
-  status badge. Badges and
+  status badge. Generic CRD status uses four tones only: `classifyStatusText`
+  (in `lib/status.ts`) gives grey when nothing matches, green for
+  ready/running/available words, amber for creating/preparing/terminating-style
+  words and red for error/failed/warning. `Available: False` with reason
+  `Preparing` must stay amber, never red; `conditionToneFor` applies the same
+  rule to tooltip/detail condition dots. Badges and
   condition cards explain themselves through the design-system `Tooltip`:
   `status.conditions` sorted newest-transition first, each with state,
   reason/message, relative age and the exact `lastTransitionTime`.
@@ -352,23 +384,34 @@ Important:
   React throws "Objects are not valid as a React child" and blanks the window.
   Installing/upgrading from a chart is deliberately absent — it needs Helm's Go
   template engine.
-- Bulk **Annotate** (next to Delete selected) opens a checkbox dialog with every
-  entry of `settings.annotationPresets`: tick any number of annotations, then one
-  merge patch per resource writes them all. The list is edited behind
-  "Manage annotations…". Applying annotations or a saved label **keeps the row
-  selection**, so several presets can be stamped in a row.
+- Bulk **Labels** and **Annotate** (next to Delete selected) open the same
+  `BulkMetadataDialog` checkbox window: every entry of `settings.labelPresets` or
+  `settings.annotationPresets`, with filter, selected count and select-visible.
+  Tick any number, then one merge patch per resource writes the whole set. The
+  lists are edited behind "Manage labels/annotations…" and in **Settings →
+  Labels & annotations** (`PresetDialog`), which accepts both `key=value` lines
+  and pasted YAML `labels:` / `annotations:` blocks through
+  `lib/preset-parse.ts` (quotes stripped, multiple blocks merged, full
+  `metadata:` wrappers tolerated). Applying presets **keeps the row selection**,
+  so several can be stamped in a row.
 - **Diff** (next to Copy names) is enabled only with exactly two selected rows of
   the same kind: a read-only Monaco side-by-side YAML diff, A = first selected
   row in table order, B = second. Both objects are re-read from the API; a toggle
   hides server-managed metadata (`uid`, `resourceVersion`, `generation`,
   `creationTimestamp`, `managedFields`). Never diff Helm releases — they only
-  exist as parsed release secrets.
+  exist as parsed release secrets. The dialog is resizable from its bottom-right
+  corner (width and editor height).
 - **Compare across clusters** lives in the row ⋮ / context menu: "Select for
   comparison" pins a full `ResourceKey` in `catalogStore.compareSelection` (so it
   survives cluster switches), then another resource's "Compare with selected"
   opens the same diff dialog. A strip above the table names the pinned side and
   offers Clear. The dialog takes two `ResourceKey`s, so the sides may come from
   different clusters and be of different kinds.
+- Details → **Labels / Annotations** entries each have a remove (X) button with a
+  confirmation dialog; it sends a merge patch with `null` for just that key. The
+  `LabelsAnnotationsDialog` infers deletion when a line is removed from the
+  textarea (a key present on the object but absent from the edited text becomes
+  `key: null`); do not require the old explicit `-key` syntax only.
 - The details **YAML tab** hides server-managed metadata by default behind an
   "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
   `resourceVersion`, `generation`, `creationTimestamp`, `managedFields`,
@@ -377,16 +420,30 @@ Important:
   document still updates the right object. YAML is serialized in a display order
   of `apiVersion`, `kind`, `metadata`, **`status`**, `spec`, then the remaining
   keys — status sits above spec, not buried under it.
+- Resource YAML opens in the **bottom dock** by default (`settings.yamlInDock`,
+  enabled): the header pencil **Edit YAML** creates/activates a resource-scoped
+  `YamlDockTab` already in edit mode, so the table stays visible. The right-pane
+  YAML tab is hidden while this is on; turning it off restores the old tab and
+  `requestYamlEdit` path. Pod **Logs** follow `settings.logsInDock` the same way
+  (`LogsDockTab` with a `ResourceKey`), and the right-pane Logs tab is hidden
+  while it is on. Both resource dock tabs wrap their content and apply `hidden`
+  when inactive, so Logs and YAML never render on top of each other. Opening any
+  dock tab must not auto-minimize the open resource:
+  `TerminalDock` is marked `data-terminal-dock` and AppShell excludes it from the
+  outside-click minimize handler.
 - Custom resources and CRD definitions open on **Details** by default (Freelens
   field order); their Overview is still one click away and uses Radar-style cards.
 - Details live in the **editor area** — a resizable column to the right of the
   table, not a modal and not a new window. Each pane has **Overview / Details /
-  YAML / Events / Related / Logs (Pods only) / Metrics** tabs. Kind actions are
+  YAML / Events / Related / Logs (Pods only) / Metrics** tabs (YAML is hidden
+  while the bottom-dock mode is on); the tabs sit in a segmented control with a
+  clearly highlighted active pill. Kind actions are
   labelled buttons in a
   right-aligned row under the resource name (Logs/Exec/Forward for Pods — Exec
   opens a dialog with container and command; Scale/Restart/Set image for
   workloads; Pause/Resume for Deployments; Suspend/Resume and Trigger for
-  Jobs/CronJobs; Cordon/Uncordon, Drain and Debug shell for Nodes). The header
+  Jobs/CronJobs; Cordon/Uncordon, Drain and Debug shell for Nodes; Cordon and
+  Uncordon ask for confirmation first). The header
   starts with previous/next open-resource arrows, then Reload, Edit YAML and
   Delete; Expand, Minimize and Close form one grouped control at the right end. Reload (clockwise
   arrow) only refetches data — Restart uses the counter-clockwise arrow. YAML
@@ -454,25 +511,46 @@ Important:
   slot instead of deriving it into page one.
 - Settings is GNOME 44-style: `SettingsDialog` renders a left category list
   (`SETTINGS_PAGES` / `SettingsPage`) and **one page at a time** on the right,
-  inside `Modal` with `bodyClassName` turning the body into a flex row. Rows
-  live in a `Card` (rounded surface, `divide-y`); `Field` is one row — label and
-  hint on the left, control on the right. A new group means a new entry in
-  `SETTINGS_PAGES` plus a `{page === "…" ? <Card>…</Card> : null}` block; do not
-  bring back the old single-scroll list of `Section`s.
+  inside `Modal` with `bodyClassName` turning the body into a flex row. The
+  current pages are Appearance, **Hotbar** (was Layout), **Catalog**, **Sidebar**,
+  **Data**, **Tables**, Labels & annotations, Editor, Terminal, Clusters,
+  Kubeconfig sources, Cluster colors and About. Rows live in a `Card` (rounded
+  surface, `divide-y`); `Field` is one row — label and hint on the left, control
+  on the right. A new group means a new entry in `SETTINGS_PAGES` plus a
+  `{page === "…" ? <Card>…</Card> : null}` block; do not bring back the old
+  single-scroll list of `Section`s.
 - Terminal surface follows `settings.terminalTheme`: **Match app theme** uses
   the light ANSI palette on light shells (Radar light, White, GitHub Light) and
   the theme's dark palette otherwise; **Dark** / **Light** force a palette.
   Each named theme ships its own ANSI palette. GitHub Light and White are the
-  forced-light shell themes; the terminal chrome follows the app surface. Logs are Pod-only.
-- Dock: the plus opens a local shell in the active context; the chevron and
-  `⌘⇧T` open the context launcher (any connected cluster, namespace, pod exec,
-  container, shell). Keep the one-click plus behaviour.
+  forced-light shell themes; the terminal chrome follows the app surface. Pod
+  logs follow `settings.logTheme` (`match` / `dark` / `light`) through
+  `LogPaletteContext`; the log toolbar's sun/moon menu and **Settings → Terminal
+  → Log viewer theme** both write it. The container sets `color-scheme` from the
+  chosen palette so ANSI `light-dark()` colours stay readable. Logs are Pod-only.
+- Dock: the plus opens a local shell in the active context; the chevron menu and
+  `⌘⇧T` open Pod exec and Create-from-YAML (any connected cluster, namespace, pod
+  exec, container, shell). Keep the one-click plus behaviour. Terminal tabs are
+  larger, the active tab is highlighted across the whole chip in brand blue, and
+  its close X is always visible. `settings.dockFontSize` (Settings → Terminal →
+  Dock menu font size) scales the tab strip and header controls only; the xterm
+  font size stays independent.
 - Window dragging: the shell root is `-webkit-app-region: drag`, but the
   content pane (`main`), pane dividers, table rows, scroll areas, terminals and
   editors are `no-drag` so text can be selected/copied and panes resized.
   Dragging the window works from the shell chrome (top bar, hotbar rail,
   cluster tabs, status bar). Chrome labels are `user-select: none`; `main` and
   dialogs allow text selection.
+- The status-bar `mLens vX.Y.Z` label is a button: it opens the bundled
+  `CHANGELOG.md` in `ChangelogDialog` (scrollable minimal Markdown renderer,
+  `current` badge, Close/X/Escape). Keep the changelog in the shipped window in
+  sync with `package.json`; never replace it with a dead "About" line.
+- Smooth mouse wheel is opt-in (`settings.smoothMouseWheel`, default off) via
+  `useSmoothWheelScroll` mounted in `AppShell`. It smooths clear wheel clicks
+  only; trackpad deltas keep native inertia, and Monaco/xterm/nested scroll
+  boundaries are excluded. At a hard edge the wheel event is consumed to avoid
+  the native macOS bounce/one-notch rebound. Never implement it as global CSS
+  `scroll-behavior: smooth` or an unconditional `preventDefault`.
 - The editor area can be minimized without closing it: keep every pane's tabs,
   set `editor.minimized`, and restore from the tray above the dock. `⌘⇧B` /
   `Ctrl+Shift+B` toggles minimize/restore; `⌘B` / `Ctrl+B` remains the
@@ -538,6 +616,21 @@ There is **no automated unit/e2e test suite** in this repository. Do not invent
 3. The manual smoke checklist in `PROJECT_CONTEXT.md` §9 for anything that
    touches Kubernetes, IPC, sessions, terminal, logs, settings or the shell.
 
+### Packaging notes
+
+- **Linux artifacts can only be built on Linux.** node-pty is a native addon:
+  `pnpm install` compiles it for the host, and upstream prebuilds exist only for
+  macOS/Windows. `scripts/after-pack.cjs` fails the build with an explanation
+  when the packaged node-pty binary does not match the target OS/arch (the usual
+  cause: `pnpm dist:linux` on macOS). Use a Linux host or
+  `docker run --rm -v "$PWD":/project -w /project electronuserland/builder:22 bash -c "pnpm install && pnpm dist:linux"`.
+- `scripts/before-pack.cjs` stages a locally compiled Linux node-pty into
+  `prebuilds/linux-<arch>/` because `node-pty/build` is excluded from the
+  package; keep both hooks wired in `electron-builder.yml`.
+- The deb target requires `homepage` in `package.json`; `desktopName` there plus
+  `linux.syncDesktopName: true` keep the `.desktop` file, `StartupWMClass` and
+  Electron's app_id aligned.
+
 ### macOS notes (the primary dev platform)
 
 - Use Node 22+ and pnpm. If Electron fails with `Error: Electron uninstall`, run
@@ -577,6 +670,84 @@ Use `window.mlens.app.metrics()` (aggregate CPU/RAM), `performance.memory` (JS
 heap) and DOM counts over CDP. The 10k-Pods baseline lives in
 `PERFORMANCE_OPTIMIZATION_PROPOSALS.md` §11–12. Never claim a performance win
 without a before/after measurement; close the profiled window when done.
+
+### UI smoke test without a real cluster (used for connect/table/Exec checks)
+
+The repository has no unit/e2e suite, so UI changes are exercised against a
+throw-away profile and CDP. This is the exact recipe used for the connect-cancel,
+table-font/poll and Exec-dialog work:
+
+```bash
+pnpm build
+./node_modules/.bin/electron --remote-debugging-port=9222 \
+  --user-data-dir=/tmp/mlens-smoke . &
+pnpm debug:cdp --list
+```
+
+Run the fake API in another terminal (plain HTTP, no certificates, no real
+cluster):
+
+```bash
+pnpm smoke:fake-kube            # http://127.0.0.1:18443
+# add -- --slow-discovery 3000 to test the "workspace opens before discovery" path
+```
+
+Import this kubeconfig through **Catalog → Paste kubeconfig** (or
+`window.mlens.clusters.addKubeconfigContent(...)` via `pnpm debug:cdp`):
+
+```yaml
+apiVersion: v1
+kind: Config
+clusters:
+  - name: fake
+    cluster:
+      server: "http://127.0.0.1:18443"
+      insecure-skip-tls-verify: true
+contexts:
+  - name: fake
+    context: { cluster: fake, user: fake, namespace: default }
+current-context: fake
+users:
+  - name: fake
+    user: { token: fake }
+```
+
+Reload the renderer, click the `fake` cluster, expand **Workloads**, open **Pods**.
+Useful probes (all are real commands that were run):
+
+```bash
+# reload after importing a kubeconfig
+pnpm debug:cdp "location.reload()"
+
+# click a catalog row by its visible name
+pnpm debug:cdp "(()=>{const el=[...document.querySelectorAll('div')].find(e=>e.textContent.toLowerCase().includes('fake') && e.className.includes('truncate text-[calc(13px')); el?.closest('.cursor-pointer')?.click(); return Boolean(el);})()"
+
+# expand the Workloads sidebar group and open Pods
+pnpm debug:cdp "(()=>{const b=[...document.querySelectorAll('aside button')].find(b=>/workloads/i.test(b.textContent)); b?.click(); return Boolean(b);})()"
+pnpm debug:cdp "(()=>{const b=[...document.querySelectorAll('aside button')].find(b=>b.textContent.trim()==='Pods'); b?.click(); return Boolean(b);})()"
+
+# table controls: 1 table, Aa gone, filter chips off, select-all only in the header
+pnpm debug:cdp "JSON.stringify({tables:document.querySelectorAll('[data-resource-table]').length,aa:[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Aa').length,chips:[...document.querySelectorAll('button')].filter(b=>b.title.startsWith('Filter by')&&b.className.includes('h-8')).length,headerAll:[...document.querySelectorAll('[data-resource-table] input[type=checkbox]')].filter(i=>i.title.includes('Select all')).length})"
+
+# freshness age before/after a manual Reload data click
+pnpm debug:cdp "document.querySelector('[data-resource-table]')?.parentElement?.parentElement?.parentElement?.innerText.match(/\\d+s ago/)?.[0]"
+pnpm debug:cdp "(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.title.startsWith('Reload data')); b?.click(); return Boolean(b);})()"
+```
+
+For the unreachable-cluster path use a kubeconfig whose `server` is
+`https://10.255.255.1:6443` and `insecure-skip-tls-verify: true`. Click the row,
+wait for **Connecting**, press **Cancel**, then wait >15s: the catalog must be
+visible, `0 open` tabs, no `Cannot connect` screen, no toast and no
+`Error occurred in handler` in the electron stdout. The same cluster without
+Cancel must show the error window with **Copy error** and **Retry connection**.
+
+For the Exec dialog, open a Pod row → **Exec**, then verify:
+`kubectl --context=fake -n default exec web-1 -c app --` is shown and
+**Copy kubectl** copies it. The fake API's `ns/default/pods/<name>` endpoint is
+what `pods.containers()` reads.
+
+Always quit the CDP window and the fake server afterwards, and delete the
+throw-away `--user-data-dir`; never point smoke tests at the user's real profile.
 
 ---
 

@@ -2,11 +2,9 @@ import { ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { StructuredLogLine } from "./StructuredLogLine";
 import { ansiToHtml, formatLogTimestamp, highlightSearchMatches, stripAnsi, type TimestampFormat } from "./log-format";
-import { getLogLevelColor, LOG_PALETTE } from "./log-palette";
+import { getLogLevelColor, useLogPalette } from "./log-palette";
 import type { LogGroup } from "./log-level";
 import type { LogEntry } from "./log-types";
-
-const PALETTE = LOG_PALETTE;
 
 export interface LogLineProps {
   entry: LogEntry;
@@ -29,7 +27,8 @@ function LogLine(props: LogLineProps) {
     entry, searchQuery, searchIsRegex, searchIsCaseSensitive, showTimestamp, tsFormat,
     ansiEnabled, isCurrentMatch, wordWrap, defaultExpanded, rawStructured, onFilterValue, leadSlot,
   } = props;
-  const levelColor = getLogLevelColor(entry.level);
+  const palette = useLogPalette();
+  const levelColor = getLogLevelColor(entry.level, palette);
   const wrapClass = wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre";
 
   let content: React.ReactNode;
@@ -57,10 +56,10 @@ function LogLine(props: LogLineProps) {
   }
 
   return (
-    <div className={cn("group flex px-2 leading-5", PALETTE.hoverSurface, isCurrentMatch && PALETTE.currentMatchBg)}>
+    <div className={cn("group flex px-2 leading-5", palette.hoverSurface, isCurrentMatch && palette.currentMatchBg)}>
       {leadSlot}
       {showTimestamp && entry.timestamp ? (
-        <span className={`${PALETTE.textTertiary} shrink-0 select-none whitespace-nowrap pr-2`} title={entry.timestamp}>
+        <span className={`${palette.textTertiary} shrink-0 select-none whitespace-nowrap pr-2`} title={entry.timestamp}>
           {formatLogTimestamp(entry.timestamp, tsFormat)}
         </span>
       ) : null}
@@ -70,8 +69,8 @@ function LogLine(props: LogLineProps) {
         onClick={() => void navigator.clipboard.writeText(stripAnsi(entry.content))}
         className={cn(
           "ml-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100",
-          PALETTE.textTertiary,
-          PALETTE.hoverText,
+          palette.textTertiary,
+          palette.hoverText,
         )}
         title="Copy line"
         aria-label="Copy log line"
@@ -91,13 +90,14 @@ export interface LogGroupItemProps extends Omit<LogLineProps, "entry" | "leadSlo
 
 export function LogGroupItem(props: LogGroupItemProps) {
   const { group, isStackExpanded, onToggleStack, ...rest } = props;
+  const palette = useLogPalette();
   const hasStack = group.continuations.length > 0;
 
   const stackToggle = hasStack ? (
     <button
       type="button"
       onClick={() => onToggleStack(group.head.id)}
-      className={cn("mr-1 shrink-0 self-start rounded p-0.5", PALETTE.textTertiary, PALETTE.hoverText, PALETTE.hoverSurface)}
+      className={cn("mr-1 shrink-0 self-start rounded p-0.5", palette.textTertiary, palette.hoverText, palette.hoverSurface)}
       title={isStackExpanded ? "Collapse stack trace" : `Expand ${group.continuations.length} stack frames`}
     >
       {isStackExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
@@ -113,9 +113,9 @@ export function LogGroupItem(props: LogGroupItemProps) {
           onClick={() => onToggleStack(group.head.id)}
           className={cn(
             "block w-full py-0 pl-6 pr-2 text-left text-[10px]",
-            PALETTE.textTertiary,
-            PALETTE.hoverText,
-            PALETTE.hoverSurface,
+            palette.textTertiary,
+            palette.hoverText,
+            palette.hoverSurface,
           )}
         >
           [+{group.continuations.length} stack {group.continuations.length === 1 ? "line" : "lines"}]

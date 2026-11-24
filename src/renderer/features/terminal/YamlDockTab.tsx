@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { FileCode } from "lucide-react";
+import type { ResourceKey } from "@shared/types";
 import { YamlEditor } from "../../design-system/components/YamlEditor";
+import { InlineError } from "../../design-system/components/EmptyState";
+import { Spinner } from "../../design-system/components/Spinner";
+import { YamlTab } from "../resource-details/YamlTab";
+import { useResourceObject } from "../resource-details/useDetailsData";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
@@ -26,11 +31,59 @@ function documentCount(yaml: string): number {
  * the table. Accepts one document or several separated by `---`; an existing
  * kind/name is replaced (PUT) with the pasted document.
  */
-export function YamlDockTab({ clusterId, active }: { clusterId: string; active: boolean }) {
+export function YamlDockTab({
+  clusterId,
+  active,
+  target,
+  startEditing,
+}: {
+  clusterId: string;
+  active: boolean;
+  target?: ResourceKey;
+  startEditing?: boolean;
+}) {
+  const data = useResourceObject(clusterId, target ?? null, 0, active);
   const [yaml, setYaml] = useState("");
   const [busy, setBusy] = useState(false);
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<ApplyErrorDetails | null>(null);
+
+  if (target) {
+    if (data.loading && !data.object) {
+      return (
+        <div className={cn("flex h-full items-center justify-center", !active && "hidden")}>
+          <Spinner label="Reading resource YAML…" />
+        </div>
+      );
+    }
+    if (data.error) {
+      return (
+        <div className={cn("p-3", !active && "hidden")}>
+          <InlineError title="Cannot load this resource" message={data.error} />
+        </div>
+      );
+    }
+    if (!data.object) {
+      return (
+        <div className={cn("flex h-full items-center justify-center text-xs text-theme-text-tertiary", !active && "hidden")}>
+          No object.
+        </div>
+      );
+    }
+    return (
+      <div className={cn("h-full min-h-0", !active && "hidden")}>
+        <YamlTab
+          clusterId={clusterId}
+          object={data.object}
+          startEditing={startEditing}
+          onApplied={() => {
+            void data.refresh();
+            window.dispatchEvent(new CustomEvent("mlens:resources-applied"));
+          }}
+        />
+      </div>
+    );
+  }
 
   const apply = async (dryRun: boolean) => {
     if (!yaml.trim()) {

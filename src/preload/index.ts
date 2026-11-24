@@ -8,7 +8,7 @@ import type {
   AppSettings,
   ApplyYamlRequest,
   ApplyYamlResult,
-  ClusterConnectionInfo,
+  ClusterConnectResult,
   ClusterHealth,
   ClusterId,
   DeleteResourceRequest,
@@ -82,7 +82,11 @@ const api: MlensApi = {
     addKubeconfigContent: (content, fileName) =>
       ipcRenderer.invoke(IPC.kubeconfigAddContent, content, fileName) as Promise<KubeconfigSource>,
     removeKubeconfig: (path) => ipcRenderer.invoke(IPC.kubeconfigRemove, path) as Promise<void>,
-    connect: (id) => ipcRenderer.invoke(IPC.clusterConnect, id) as Promise<ClusterConnectionInfo>,
+    connect: async (id) => {
+      const result = (await ipcRenderer.invoke(IPC.clusterConnect, id)) as ClusterConnectResult;
+      if (!result.ok) throw new Error(result.error);
+      return result.info;
+    },
     disconnect: (id) => ipcRenderer.invoke(IPC.clusterDisconnect, id) as Promise<void>,
     health: (id) => ipcRenderer.invoke(IPC.clusterHealth, id) as Promise<ClusterHealth>,
     namespaces: (id) => ipcRenderer.invoke(IPC.clusterNamespaces, id) as Promise<NamespaceInfo[]>,

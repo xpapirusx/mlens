@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Filter } from "lucide-react";
 import { parseLogfmt, tokenizeJson, unescapeJsonStrings } from "./log-format";
 import { selectLevelField, selectPostgresRecord } from "./log-level";
-import { LOG_PALETTE, getLogLevelColor, type LogPalette } from "./log-palette";
+import { useLogPalette, getLogLevelColor, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
 
 interface StructuredLogLineProps {
@@ -28,7 +28,7 @@ export function StructuredLogLine({
   defaultExpanded,
   onFilterValue,
 }: StructuredLogLineProps) {
-  const palette = LOG_PALETTE;
+  const palette = useLogPalette();
   // null = user hasn't toggled this line; defer to the global structured mode.
   const [localExpanded, setLocalExpanded] = useState<boolean | null>(null);
   const expanded = localExpanded ?? defaultExpanded ?? false;
@@ -43,7 +43,7 @@ export function StructuredLogLine({
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return (
-      <span className={`${wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"} ${getLogLevelColor(level)}`}>
+      <span className={`${wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"} ${getLogLevelColor(level, palette)}`}>
         {content}
       </span>
     );

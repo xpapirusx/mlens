@@ -1,5 +1,4 @@
 import type {
-  ApiResourceInfo,
   ApplyYamlRequest,
   ApplyYamlResult,
   ClusterConnectionInfo,
@@ -69,6 +68,8 @@ import { mapWithConcurrency } from "./concurrency";
 
 export class ClusterManager {
   private readonly sessions = new Map<ClusterId, ConnectedSession>();
+  /** In-flight connect per cluster; disconnect aborts it so Cancel is immediate. */
+  private readonly connecting = new Map<ClusterId, AbortController>();
   readonly watcher = new ResourceWatcher((id) => this.connection(id));
   readonly logs = new LogStreams((id) => this.connection(id));
   readonly exec = new ExecSessions((id) => this.connection(id));
@@ -96,44 +97,65 @@ export class ClusterManager {
     const resolved = this.kubeconfigs.resolve(id);
     const connection = new ClusterConnection(id, resolved.kubeConfig);
 
-    const startedAt = Date.now();
-    const version = await kubeRequest<VersionInfo>(resolved.kubeConfig, "/version", { timeoutMs: 15_000 });
-    connection.latencyMs = Date.now() - startedAt;
-    connection.version = [version.major, version.minor].filter(Boolean).join(".") || version.gitVersion || "unknown";
-    connection.gitVersion = version.gitVersion ?? "";
+    // A newer connect attempt (or disconnect) cancels the previous one.
+    this.connecting.get(id)?.abort();
+    const controller = new AbortController();
+    this.connecting.set(id, controller);
+    const signal = controller.signal;
+    const cancelled = () => signal.aborted;
 
-    // Discovery and namespaces are permission-sensitive: a restricted user may
-    // still use the cluster even if either call is denied.
-    const [namespaces] = await Promise.all([
-      this.fetchNamespaces(connection).catch((error) => {
+    try {
+      const startedAt = Date.now();
+      const version = await kubeRequest<VersionInfo>(resolved.kubeConfig, "/version", {
+        timeoutMs: 15_000,
+        signal,
+      });
+      connection.latencyMs = Date.now() - startedAt;
+      connection.version = [version.major, version.minor].filter(Boolean).join(".") || version.gitVersion || "unknown";
+      connection.gitVersion = version.gitVersion ?? "";
+      if (cancelled()) throw new Error("Connection cancelled.");
+
+      // Start discovery in parallel with the namespace list, but do not wait for
+      // it: the renderer opens the workspace and joins this in-flight discovery
+      // in the background. Large clusters take seconds to enumerate every group.
+      void connection.catalog.refresh(false, signal).catch((error) => {
+        if (!cancelled()) console.warn("[cluster] discovery failed", errorMessage(error));
+      });
+
+      // Discovery and namespaces are permission-sensitive: a restricted user may
+      // still use the cluster even if either call is denied.
+      const namespaces = await this.fetchNamespaces(connection, signal).catch((error) => {
+        if (cancelled()) throw error;
         console.warn("[cluster] namespace list failed", errorMessage(error));
         return [] as NamespaceInfo[];
-      }),
-      connection.catalog.refresh().catch((error) => {
-        console.warn("[cluster] discovery failed", errorMessage(error));
-        return [] as ApiResourceInfo[];
-      }),
-    ]);
+      });
+      if (cancelled()) throw new Error("Connection cancelled.");
 
-    const info: ClusterConnectionInfo = {
-      id,
-      name: resolved.contextName,
-      context: resolved.contextName,
-      server: resolved.kubeConfig.getCurrentCluster()?.server ?? "",
-      version: connection.version,
-      gitVersion: connection.gitVersion,
-      namespaces: namespaces.map((namespace) => namespace.name),
-      defaultNamespace: resolved.kubeConfig.getContextObject(resolved.contextName)?.namespace ?? "default",
-      user: resolved.kubeConfig.getCurrentUser()?.name,
-      connectedAt: Date.now(),
-    };
+      const info: ClusterConnectionInfo = {
+        id,
+        name: resolved.contextName,
+        context: resolved.contextName,
+        server: resolved.kubeConfig.getCurrentCluster()?.server ?? "",
+        version: connection.version,
+        gitVersion: connection.gitVersion,
+        namespaces: namespaces.map((namespace) => namespace.name),
+        defaultNamespace: resolved.kubeConfig.getContextObject(resolved.contextName)?.namespace ?? "default",
+        user: resolved.kubeConfig.getCurrentUser()?.name,
+        connectedAt: Date.now(),
+      };
 
-    this.sessions.set(id, { connection, info });
-    this.settings.addRecentCluster(id);
-    return info;
+      this.sessions.set(id, { connection, info });
+      this.settings.addRecentCluster(id);
+      return info;
+    } finally {
+      if (this.connecting.get(id) === controller) this.connecting.delete(id);
+    }
   }
 
   async disconnect(id: ClusterId): Promise<void> {
+    // Abort a connect that is still waiting on an unreachable API server.
+    this.connecting.get(id)?.abort();
+    this.connecting.delete(id);
     const session = this.sessions.get(id);
     if (!session) return;
     this.watcher.stopCluster(id);
@@ -166,11 +188,11 @@ export class ClusterManager {
     return this.fetchNamespaces(this.connection(id));
   }
 
-  private async fetchNamespaces(connection: ClusterConnection): Promise<NamespaceInfo[]> {
+  private async fetchNamespaces(connection: ClusterConnection, signal?: AbortSignal): Promise<NamespaceInfo[]> {
     const result = await kubeRequest<RawList<{ metadata: { name: string }; status?: { phase?: string } }>>(
       connection.kc,
       "/api/v1/namespaces",
-      { query: { limit: 1000 } },
+      { query: { limit: 1000 }, signal },
     );
     return (result.items ?? [])
       .map((item) => ({

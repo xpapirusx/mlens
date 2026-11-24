@@ -16,7 +16,7 @@ export interface ResourceListState {
   lastUpdated: number | null;
   hasMore: boolean;
   total: number | null;
-  refresh: (silent?: boolean) => Promise<void>;
+  refresh: (silent?: boolean, force?: boolean) => Promise<void>;
   loadMore: () => Promise<void>;
   /** Follows every continue token so client-side search sees all names. */
   loadAll: () => Promise<void>;
@@ -166,6 +166,8 @@ export function useResourceList(options: {
   const [continueToken, setContinueToken] = useState<string | undefined>(undefined);
   const [total, setTotal] = useState<number | null>(null);
   const [listEpoch, setListEpoch] = useState(0);
+  /** Bumped by a manual reload so the fallback poll interval restarts. */
+  const [pollEpoch, setPollEpoch] = useState(0);
 
   const generation = useRef(0);
   const subscriptions = useRef<string[]>([]);
@@ -182,6 +184,8 @@ export function useResourceList(options: {
   /** Whether the next fetch follows a namespace-only change (keep rows, no spinner). */
   const silentScopeChange = useRef(false);
   const previousResourceKey = useRef<string | null>(null);
+  /** Pages already on screen; a manual reload repeats that many pages. */
+  const loadedPageCount = useRef(1);
 
   const apiVersion = resource?.apiVersion;
   const kind = resource?.kind;
@@ -193,7 +197,7 @@ export function useResourceList(options: {
   const multiple = scopes.length > 1;
 
   const fetchPage = useCallback(
-    async (token: string | undefined, silent: boolean) => {
+    async (token: string | undefined, silent: boolean, pageIndex = 1) => {
       if (!resource || !apiVersion || !kind) return;
       if (inFlightScope.current === scopeKey) return null;
       inFlightScope.current = scopeKey;
@@ -219,6 +223,7 @@ export function useResourceList(options: {
           setContinueToken(undefined);
           setItems(rows);
           setTotal(rows.length);
+          loadedPageCount.current = 1;
           if (!loadedOnce.current) {
             loadedOnce.current = true;
             setListEpoch((value) => value + 1);
@@ -248,10 +253,12 @@ export function useResourceList(options: {
           setTotal((current) =>
             token ? current : result.items.length + (result.remainingItemCount ?? 0),
           );
+          loadedPageCount.current = Math.max(loadedPageCount.current, pageIndex);
           if (!token && !loadedOnce.current) {
             loadedOnce.current = true;
             setListEpoch((value) => value + 1);
           }
+          setLastUpdated(Date.now());
           return result.continueToken;
         } else {
           const results = await Promise.all(
@@ -276,6 +283,7 @@ export function useResourceList(options: {
           setContinueToken(undefined);
           setItems((previous) => reconcileItems(previous, mergeByUid(results.flatMap((result) => result.items))));
           setTotal(results.reduce((sum, result) => sum + result.items.length + (result.remainingItemCount ?? 0), 0));
+          loadedPageCount.current = 1;
           if (!loadedOnce.current) {
             loadedOnce.current = true;
             setListEpoch((value) => value + 1);
@@ -297,8 +305,36 @@ export function useResourceList(options: {
   );
 
   const refresh = useCallback(
-    async (silent = false) => {
-      await fetchPage(undefined, silent);
+    async (silent = false, force = false) => {
+      // A manual reload resets the freshness clock immediately, so the user sees
+      // the action even while a slow API is still answering, and restarts the
+      // fallback poll interval from this moment.
+      if (force) {
+        setLastUpdated(Date.now());
+        setPollEpoch((value) => value + 1);
+      }
+      const targetPages = Math.max(1, loadedPageCount.current);
+      let token: string | undefined | null;
+      let attempts = 0;
+      // A poll may already hold the scope. Manual refresh waits for it instead
+      // of being silently dropped.
+      do {
+        token = await fetchPage(undefined, silent, 1);
+        if (token !== null || !force || attempts >= 20) break;
+        attempts += 1;
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      } while (token === null);
+      if (token === null) return;
+      // A table that was extended with "Load more"/search already shows more
+      // than the first page. Re-follow those pages so filtered/visible rows are
+      // force-polled instead of being truncated to page one.
+      let page = 1;
+      while (token && page < targetPages) {
+        const next = await fetchPage(token, true, page + 1);
+        if (next === null) break;
+        token = next;
+        page += 1;
+      }
     },
     [fetchPage],
   );
@@ -307,7 +343,7 @@ export function useResourceList(options: {
     if (!continueToken || loadingMore) return;
     setLoadingMore(true);
     try {
-      await fetchPage(continueToken, true);
+      await fetchPage(continueToken, true, loadedPageCount.current + 1);
     } finally {
       setLoadingMore(false);
     }
@@ -326,9 +362,10 @@ export function useResourceList(options: {
     setLoadingAll(true);
     let pages = 0;
     let skips = 0;
+    let pageIndex = loadedPageCount.current;
     try {
       while (token && pages < 20) {
-        const next = await fetchPage(token, true);
+        const next = await fetchPage(token, true, pageIndex + 1);
         if (next === null) {
           // A poll/refresh holds the scope; wait and retry the same page.
           skips += 1;
@@ -338,6 +375,7 @@ export function useResourceList(options: {
         }
         skips = 0;
         pages += 1;
+        pageIndex += 1;
         token = next;
       }
     } finally {
@@ -355,6 +393,7 @@ export function useResourceList(options: {
     // data without the central loading spinner. Kind/cluster switches still
     // clear and show the spinner.
     silentScopeChange.current = !resourceChanged && loadedOnce.current;
+    loadedPageCount.current = 1;
     if (!resourceChanged) return;
     setItems([]);
     setContinueToken(undefined);
@@ -383,12 +422,14 @@ export function useResourceList(options: {
 
   // Polling is a fallback for kinds/streams without a live watch (Helm, watch
   // errors). While the watch is live, a full list every refreshInterval only
-  // duplicates work the stream already delivers.
+  // duplicates work the stream already delivers. `pollEpoch` restarts the
+  // interval after a manual reload; `setInterval` keeps ticking even when a
+  // concurrent fetch makes one tick skip, so the age can no longer run away.
   useEffect(() => {
     if (!resource || !refreshSeconds || watchState === "live") return;
     const timer = window.setInterval(() => void refresh(true), refreshSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [resource, refresh, refreshSeconds, watchState]);
+  }, [resource, refresh, refreshSeconds, watchState, pollEpoch]);
 
   // Live watches: one per scope so multi-namespace views stay live too.
   useEffect(() => {

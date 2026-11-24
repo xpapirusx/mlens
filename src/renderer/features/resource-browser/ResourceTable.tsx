@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUpDown, ChevronDown, ChevronUp, ListFilter, MoreHorizontal } from "lucide-react";
 import type { KubeObject } from "@shared/types";
@@ -37,6 +37,10 @@ interface ResourceTableProps {
   onToggleRow?: (object: KubeObject) => void;
   onToggleAll?: () => void;
   rowHeight?: number;
+  /** Row/header font size in px; the global font scale multiplies it. */
+  tableTextSize?: number;
+  /** Current global font scale, so the table override keeps the user's setting. */
+  fontScale?: number;
   /** Horizontal row/header separators; off = borderless table. */
   borders?: boolean;
   podMetrics?: Map<string, PodUsage>;
@@ -255,6 +259,8 @@ export function ResourceTable({
   onToggleAll,
   rowHeight = 44,
   borders = true,
+  tableTextSize = 14,
+  fontScale = 1,
   podMetrics,
   nodeMetrics,
   onSelectNamespace,
@@ -270,6 +276,10 @@ export function ResourceTable({
   pinnedKeys = EMPTY_PINNED,
 }: ResourceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // A local font scale lets the table follow `tableTextSize` without touching
+  // the toolbar or other screens. `text-sm`/`text-xs` utilities are declared in
+  // terms of `--font-scale`, so they scale along with every cell.
+  const tableFontScale = Math.max(0.5, fontScale) * (tableTextSize / 14);
   const [highlight, setHighlight] = useState(-1);
   const [previewWidths, setPreviewWidths] = useState<Record<string, number>>({});
   // A short `top` transition when the list gains/loses rows, so an inserted
@@ -398,6 +408,8 @@ export function ResourceTable({
   return (
     <div
       ref={scrollRef}
+      data-resource-table="true"
+      style={{ "--font-scale": String(tableFontScale) } as CSSProperties}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onClick={(event) => {
