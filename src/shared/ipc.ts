@@ -1,6 +1,5 @@
 import type {
   AddKubeconfigResult,
-  ApiResourceInfo,
   AppInfo,
   AppMetrics,
   AppSettings,
@@ -41,6 +40,7 @@ import type {
   RbacRoleResponse,
   ResourceCountRequest,
   ResourceCountResult,
+  ResourceDiscoveryResult,
   ResourceKey,
   RestartRequest,
   ScaleRequest,
@@ -96,6 +96,7 @@ export const IPC = {
   portForwardStart: "kube:portforward-start",
   portForwardStop: "kube:portforward-stop",
   portForwardList: "kube:portforward-list",
+  portForwardSuggest: "kube:portforward-suggest",
 
   logsStart: "kube:logs-start",
   logsStop: "kube:logs-stop",
@@ -147,7 +148,7 @@ export interface MlensApi {
     namespaces(id: ClusterId): Promise<NamespaceInfo[]>;
   };
   resources: {
-    discover(clusterId: ClusterId): Promise<ApiResourceInfo[]>;
+    discover(clusterId: ClusterId, force?: boolean): Promise<ResourceDiscoveryResult>;
     list(request: ListResourcesRequest): Promise<ListResourcesResult>;
     get(request: ResourceKey): Promise<KubeObject>;
     watch(request: WatchResourcesRequest): Promise<void>;
@@ -193,6 +194,8 @@ export interface MlensApi {
     start(request: PortForwardRequest): Promise<PortForwardInfo>;
     stop(id: string): Promise<void>;
     list(): Promise<PortForwardInfo[]>;
+    /** A free random loopback port, used as the dialog's local-port default. */
+    suggest(): Promise<number>;
   };
   logs: {
     start(request: LogRequest): Promise<void>;

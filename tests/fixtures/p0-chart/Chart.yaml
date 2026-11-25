@@ -1,0 +1,6 @@
+apiVersion: v2
+name: p0-chart
+description: Fixture chart for mLens P1 Helm tests
+type: application
+version: 0.1.0
+appVersion: "1.0"

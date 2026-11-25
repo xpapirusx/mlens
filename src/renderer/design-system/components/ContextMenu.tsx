@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { useMenuLayer } from "../../lib/overlay";
 
 /** Cursor-anchored context menu, used by resource table rows. */
 export function ContextMenu({
@@ -21,6 +22,8 @@ export function ContextMenu({
   const panelRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: x, top: y });
 
+  useMenuLayer(open, panelRef, onClose);
+
   useEffect(() => {
     if (!open) return;
     const height = panelRef.current?.offsetHeight ?? 260;
@@ -36,14 +39,9 @@ export function ContextMenu({
       if (panelRef.current?.contains(event.target as Node)) return;
       onClose();
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
     window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
 
@@ -53,7 +51,8 @@ export function ContextMenu({
     <div
       ref={panelRef}
       role="menu"
-      className={cn("menu-surface fixed z-[92] p-1")}
+      tabIndex={-1}
+      className={cn("menu-surface fixed z-[92] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none")}
       style={{ left: position.left, top: position.top, width }}
     >
       {children}

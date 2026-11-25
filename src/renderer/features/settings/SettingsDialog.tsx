@@ -24,14 +24,17 @@ import {
 import type { ClusterColorRule, LogThemeMode, TerminalThemeMode } from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
+import { SearchInput } from "../../design-system/components/SearchInput";
+import { Card, Field, NumberInput, Select, Switch, TextInput } from "../../design-system/components/Form";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { useChromeSessions, useSessionStore } from "../../stores/session-store";
 import { useAppInfo } from "../../lib/use-app-info";
 import { basename } from "../../lib/format";
 import { TERMINAL_FONTS, UI_FONTS } from "../../lib/fonts";
-import { CLUSTER_COLOR_PALETTE } from "../../lib/cluster-color";
+import { CLUSTER_COLOR_PALETTE, clusterColorRuleMatches } from "../../lib/cluster-color";
 import { cn } from "../../lib/cn";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
+import { COLOR_THEME_OPTIONS, THEME_PREVIEWS, themeForcesMode } from "../../lib/theme";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { PresetDialog } from "../resource-browser/PresetDialog";
 import { toast } from "../../design-system/components/Toast";
@@ -79,6 +82,7 @@ export function SettingsDialog() {
   const removeKubeconfig = useCatalogStore((state) => state.removeKubeconfig);
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
   const clusters = useCatalogStore((state) => state.clusters);
+  const allClusters = useCatalogStore((state) => state.allClusters);
   const sessions = useChromeSessions();
   const info = useAppInfo();
   // Rules are edited as a local draft: an empty row must survive until the
@@ -89,6 +93,7 @@ export function SettingsDialog() {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
+  const [pageSearch, setPageSearch] = useState("");
 
   useEffect(() => {
     if (!open) setPresetEditor(null);
@@ -113,39 +118,48 @@ export function SettingsDialog() {
 
   if (!settings) return null;
 
+  const forcedMode = themeForcesMode(settings.colorTheme);
+  const namedTheme = forcedMode !== null;
+  const effectiveMode = forcedMode ?? settings.theme;
+  const pageTerm = pageSearch.trim().toLowerCase();
+  const visiblePages = pageTerm
+    ? SETTINGS_PAGES.filter((entry) => entry.label.toLowerCase().includes(pageTerm))
+    : SETTINGS_PAGES;
+  const pageLabel = SETTINGS_PAGES.find((entry) => entry.id === page)?.label ?? "Settings";
+
   return (
     <Modal
       open={open}
       onClose={() => openSettings(false)}
-      width={900}
+      width={960}
       title="Settings"
       subtitle="Preferences are stored locally in the mLens data directory."
       bodyClassName="flex min-h-[520px] flex-1 overflow-hidden p-0"
       footer={
-        <>
-          <Button
-            variant="ghost"
-            className="mr-auto"
-            disabled={resetting}
-            onClick={() => setResetOpen(true)}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset to defaults
-          </Button>
-          <Button variant="secondary" onClick={() => openSettings(false)}>
-            Close
-          </Button>
-        </>
+        <Button variant="secondary" onClick={() => openSettings(false)}>
+          Close
+        </Button>
       }
     >
-      <nav className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-theme-border bg-theme-base/40 p-2">
-        {SETTINGS_PAGES.map((entry) => (
+      <nav aria-label="Settings sections" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-theme-border bg-theme-base/40 p-2">
+        <div className="mb-1">
+          <SearchInput
+            value={pageSearch}
+            onChange={setPageSearch}
+            size="sm"
+            shortcut=""
+            placeholder="Filter pages…"
+            aria-label="Filter settings pages"
+          />
+        </div>
+        {visiblePages.map((entry) => (
           <button
             key={entry.id}
             type="button"
             onClick={() => setPage(entry.id)}
+            aria-current={page === entry.id ? "page" : undefined}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors",
+              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
               page === entry.id
                 ? "bg-skyhook-500/15 font-medium text-accent-text"
                 : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -157,72 +171,57 @@ export function SettingsDialog() {
             <span className="truncate">{entry.label}</span>
           </button>
         ))}
+        {visiblePages.length === 0 ? (
+          <div className="px-2 py-3 text-xs text-theme-text-disabled">No matching pages.</div>
+        ) : null}
       </nav>
-      <div className="min-w-0 flex-1 overflow-y-auto p-5">
-        <div className="mx-auto max-w-2xl space-y-4">
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="sticky top-0 z-10 border-b border-theme-border bg-theme-surface/95 px-5 py-3 backdrop-blur">
+          <h2 className="text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">{pageLabel}</h2>
+        </div>
+        <div className="mx-auto max-w-[700px] space-y-4 p-5">
         {page === "appearance" ? (
           <Card>
           <div className="space-y-3 px-4 py-3">
             <div>
               <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Color theme</div>
               <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-                The default theme follows the mode below; GitHub Light and White are always light; all other themes are dark.
+                The default theme follows the mode below; some named themes are always light, the
+                rest are dark. Click a theme to apply it instantly.
               </div>
             </div>
             <div className="grid w-full grid-cols-4 gap-2">
-              {(
-                [
-                  { value: "radar", label: "Default" },
-                  { value: "dracula", label: "Dracula" },
-                  { value: "freelens", label: "Teal" },
-                  { value: "proton", label: "Proton" },
-                  { value: "synthwave", label: "Synthwave '84" },
-                  { value: "islands", label: "Dark Islands" },
-                  { value: "github", label: "GitHub" },
-                  { value: "github-light", label: "GitHub Light" },
-                  { value: "white", label: "White" },
-                  { value: "night-owl", label: "Night Owl" },
-                  { value: "material", label: "Material" },
-                  { value: "one-dark-pro", label: "One Dark Pro" },
-                  { value: "one-dark", label: "One Dark" },
-                  { value: "catppuccin", label: "Catppuccin" },
-                  { value: "jellybeans", label: "Jellybeans" },
-                  { value: "adwaita", label: "Adwaita" },
-                  { value: "copilot", label: "Copilot" },
-                  { value: "min", label: "Min" },
-                  { value: "aura", label: "Aura" },
-                  { value: "slack", label: "Slack" },
-                  { value: "bluloco", label: "Bluloco Dark" },
-                  { value: "om", label: "Om Theme" },
-                  { value: "vim", label: "Vim" },
-                ] as const
-              ).map((option) => (
+              {COLOR_THEME_OPTIONS.map((option) => {
+                const preview = THEME_PREVIEWS[option.value];
+                return (
                 <button
                   key={option.value}
                   type="button"
                   title={option.label}
-                  onClick={() =>
-                    void updateSettings({
-                      colorTheme: option.value,
-                      ...(option.value === "radar"
-                        ? {}
-                        : {
-                            theme: (option.value === "github-light" || option.value === "white"
-                              ? "light"
-                              : "dark") as "light" | "dark",
-                          }),
-                    })
-                  }
+                  onClick={() => {
+                    void updateSettings({ colorTheme: option.value });
+                  }}
                   className={cn(
-                    "flex h-8 w-full min-w-0 items-center justify-center rounded-lg border px-2 text-xs transition-colors",
+                    "flex h-8 w-full min-w-0 items-center justify-start gap-2 rounded-lg border px-2 text-xs transition-colors",
                     (settings.colorTheme ?? "radar") === option.value
                       ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
                       : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
                   )}
                 >
+                  {preview ? (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-4 w-6 shrink-0 overflow-hidden rounded-sm border border-theme-border"
+                    >
+                      <span style={{ width: "34%", background: preview.bg }} />
+                      <span style={{ flex: 1, background: preview.surface }} />
+                      <span style={{ width: 4, background: preview.accent }} />
+                    </span>
+                  ) : null}
                   <span className="truncate">{option.label}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
           <div className="flex items-center gap-2 px-4 py-3">
@@ -238,12 +237,19 @@ export function SettingsDialog() {
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => void updateSettings({ theme: option.value, colorTheme: "radar" })}
+                  disabled={Boolean(forcedMode)}
+                  title={
+                    forcedMode
+                      ? `This theme always uses a ${forcedMode} palette. Choose Default to use Light, Dark or System.`
+                      : undefined
+                  }
+                  onClick={() => void updateSettings({ theme: option.value })}
                   className={cn(
                     "flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs transition-colors",
-                    settings.theme === option.value
+                    effectiveMode === option.value
                       ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
                       : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
+                    forcedMode && "cursor-not-allowed opacity-50 hover:bg-theme-surface",
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -252,31 +258,32 @@ export function SettingsDialog() {
               );
             })}
           </div>
+          {namedTheme ? (
+            <div className="px-4 pb-3 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              This named theme always uses a {forcedMode} palette. Choose <span className="font-medium text-theme-text-secondary">Default</span> to
+              use Light, Dark or System.
+            </div>
+          ) : null}
           <Field label="Font size" hint="Scales every font (interface, terminal, YAML editor) without changing layout density.">
-            <input
-              type="number"
+            <NumberInput
+              value={settings.fontScale}
               min={0.5}
               max={2}
               step={0.05}
-              value={settings.fontScale}
-              onChange={(event) =>
-                void updateSettings({ fontScale: Math.min(2, Math.max(0.5, Number(event.target.value) || 1)) })
-              }
-              className="h-8 w-20 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+              onCommit={(value) => void updateSettings({ fontScale: value })}
             />
           </Field>
           <Field label="UI font" hint="Ubuntu and DM Sans are bundled; Noto, DejaVu, Liberation and FreeSans use the fonts shipped with Ubuntu 24; System UI uses the operating system font.">
-            <select
+            <Select
               value={settings.uiFontFamily ?? "DM Sans"}
               onChange={(event) => void updateSettings({ uiFontFamily: event.target.value })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {UI_FONTS.map((font) => (
                 <option key={font.value} value={font.value}>
                   {font.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Smooth mouse wheel"
@@ -297,14 +304,13 @@ export function SettingsDialog() {
             />
           </Field>
           <Field label="Timezone" hint="Timestamps and Age tooltips use local time or UTC.">
-            <select
+            <Select
               value={settings.timeZone ?? "local"}
               onChange={(event) => void updateSettings({ timeZone: event.target.value as "local" | "utc" })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               <option value="local">Local time</option>
               <option value="utc">UTC</option>
-            </select>
+            </Select>
           </Field>
         </Card>
         ) : null}
@@ -312,35 +318,28 @@ export function SettingsDialog() {
         {page === "hotbar" ? (
           <Card>
           <Field label="Hotbar icon size" hint="Cluster tile size on the left rail; the lettering and status dot scale with it.">
-            <select
+            <Select
               value={settings.hotbarIconSize ?? 40}
               onChange={(event) => void updateSettings({ hotbarIconSize: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[24, 28, 32, 36, 40, 44, 48, 56, 64].map((size) => (
                 <option key={size} value={size}>
                   {size}px
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Hotbar width"
             hint="Width of the left rail (30–160px). Drag its right edge to resize live; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1). The catalog tabs above move with the rail."
           >
             <div className="flex items-center gap-1.5">
-              <input
-                type="number"
+              <NumberInput
+                value={settings.hotbarWidth ?? 75}
                 min={30}
                 max={160}
                 step={1}
-                value={settings.hotbarWidth ?? 75}
-                onChange={(event) =>
-                  void updateSettings({
-                    hotbarWidth: Math.min(160, Math.max(30, Math.round(Number(event.target.value) || 75))),
-                  })
-                }
-                className="h-8 w-20 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+                onCommit={(value) => void updateSettings({ hotbarWidth: Math.round(value) })}
               />
               <button
                 type="button"
@@ -352,17 +351,16 @@ export function SettingsDialog() {
             </div>
           </Field>
           <Field label="Clusters per page" hint="How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.">
-            <select
+            <Select
               value={settings.hotbarSlotsPerPage ?? 10}
               onChange={(event) => void updateSettings({ hotbarSlotsPerPage: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20].map((count) => (
                 <option key={count} value={count}>
                   {count}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </Card>
         ) : null}
@@ -399,7 +397,7 @@ export function SettingsDialog() {
                         </span>
                         <button
                           type="button"
-                          className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
+                          className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
                           title="Remove favorite"
                           onClick={() =>
                             void updateSettings({
@@ -443,23 +441,31 @@ export function SettingsDialog() {
                 onChange={(checked) => void updateSettings({ collapseCatalogGroups: checked })}
               />
             </Field>
+            <Field
+              label="Color resource icons"
+              hint="Tint kind icons with their Kubernetes identity colour. Off by default: monochrome keeps the tree calm."
+            >
+              <Switch
+                checked={settings.colorfulCatalogIcons}
+                onChange={(checked) => void updateSettings({ colorfulCatalogIcons: checked })}
+              />
+            </Field>
           </Card>
         ) : null}
 
         {page === "data" ? (
           <Card>
           <Field label="Auto-refresh interval" hint="Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.">
-            <select
+            <Select
               value={settings.refreshIntervalSeconds}
               onChange={(event) => void updateSettings({ refreshIntervalSeconds: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
             >
               <option value={0}>Manual only</option>
               <option value={10}>Every 10 seconds</option>
               <option value={30}>Every 30 seconds</option>
               <option value={60}>Every minute</option>
               <option value={120}>Every 2 minutes</option>
-            </select>
+            </Select>
           </Field>
         </Card>
         ) : null}
@@ -473,10 +479,9 @@ export function SettingsDialog() {
             />
           </Field>
           <Field label="Table row height" hint="Compact fits more rows; comfortable matches the default density.">
-            <select
+            <Select
               value={settings.tableRowHeight}
               onChange={(event) => void updateSettings({ tableRowHeight: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               <option value={24}>Ultra compact · 24px</option>
               <option value={28}>Dense · 28px</option>
@@ -486,39 +491,37 @@ export function SettingsDialog() {
               <option value={44}>Comfortable · 44px</option>
               <option value={48}>Roomy · 48px</option>
               <option value={52}>Large · 52px</option>
-            </select>
+            </Select>
           </Field>
           <Field
             label="Table toolbar font size"
             hint="Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. The global Font size multiplier still applies."
           >
-            <select
+            <Select
               value={settings.tableToolbarFontSize ?? 14}
               onChange={(event) => void updateSettings({ tableToolbarFontSize: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
                 <option key={size} value={size}>
                   {size}px
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Table text size"
             hint="Row and column header text inside resource tables only. The global Font size multiplier still applies."
           >
-            <select
+            <Select
               value={settings.tableTextSize ?? 14}
               onChange={(event) => void updateSettings({ tableTextSize: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
                 <option key={size} value={size}>
                   {size}px
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Toolbar filter buttons"
@@ -538,7 +541,12 @@ export function SettingsDialog() {
               label="Saved annotations"
               hint="Reused by the Annotate action in the resource selection bar. Paste key=value lines or a YAML annotations: block; merge patches leave every other annotation alone."
             >
-              <Button variant="secondary" size="sm" onClick={() => setPresetEditor("annotations")}>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label="Edit saved annotations"
+                onClick={() => setPresetEditor("annotations")}
+              >
                 <Tags className="h-3.5 w-3.5" />
                 Edit {Object.keys(settings.annotationPresets ?? {}).length}
               </Button>
@@ -547,7 +555,12 @@ export function SettingsDialog() {
               label="Saved labels"
               hint="Reused by the Labels action in the resource selection bar. Pastes key=value lines or a YAML labels: block."
             >
-              <Button variant="secondary" size="sm" onClick={() => setPresetEditor("labels")}>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label="Edit saved labels"
+                onClick={() => setPresetEditor("labels")}
+              >
                 <Tags className="h-3.5 w-3.5" />
                 Edit {Object.keys(settings.labelPresets ?? {}).length}
               </Button>
@@ -558,44 +571,37 @@ export function SettingsDialog() {
         {page === "editor" ? (
           <Card>
           <Field label="Font family">
-            <select
+            <Select
               value={settings.editorFontFamily ?? "DM Mono"}
               onChange={(event) => void updateSettings({ editorFontFamily: event.target.value })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {TERMINAL_FONTS.map((font) => (
                 <option key={font.value} value={font.value}>
                   {font.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Font size" hint="Base size for YAML/Monaco; the global Font size multiplier still applies.">
-            <input
-              type="number"
+            <NumberInput
+              value={settings.editorFontSize ?? 12}
               min={8}
               max={24}
-              value={settings.editorFontSize ?? 12}
-              onChange={(event) =>
-                void updateSettings({
-                  editorFontSize: Math.min(24, Math.max(8, Number(event.target.value) || 12)),
-                })
-              }
-              className="h-8 w-20 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+              step={1}
+              onCommit={(value) => void updateSettings({ editorFontSize: Math.round(value) })}
             />
           </Field>
           <Field label="Tab size">
-            <select
+            <Select
               value={settings.editorTabSize ?? 2}
               onChange={(event) => void updateSettings({ editorTabSize: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[1, 2, 4, 8].map((size) => (
                 <option key={size} value={size}>
                   {size}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Line numbers">
             <Switch
@@ -615,75 +621,68 @@ export function SettingsDialog() {
         {page === "terminal" ? (
           <Card>
           <Field label="Font size">
-            <input
-              type="number"
+            <NumberInput
+              value={settings.terminalFontSize}
               min={9}
               max={22}
-              value={settings.terminalFontSize}
-              onChange={(event) =>
-                void updateSettings({ terminalFontSize: Math.min(22, Math.max(9, Number(event.target.value) || 13)) })
-              }
-              className="h-8 w-20 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+              step={1}
+              onCommit={(value) => void updateSettings({ terminalFontSize: Math.round(value) })}
             />
           </Field>
           <Field label="Font family">
-            <select
+            <Select
               value={settings.terminalFontFamily}
               onChange={(event) => void updateSettings({ terminalFontFamily: event.target.value })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {TERMINAL_FONTS.map((font) => (
                 <option key={font.value} value={font.value}>
                   {font.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Theme"
             hint="Match app theme uses the white terminal on light themes; Dark or Light forces one palette."
           >
-            <select
+            <Select
               value={settings.terminalTheme ?? "match"}
               onChange={(event) =>
                 void updateSettings({ terminalTheme: event.target.value as TerminalThemeMode })
               }
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               <option value="match">Match app theme</option>
               <option value="dark">Dark</option>
               <option value="light">Light</option>
-            </select>
+            </Select>
           </Field>
           <Field
             label="Log viewer theme"
             hint="Match app theme makes Pod logs light on light themes; Dark or Light forces the console palette. Also available from the theme menu in the log toolbar."
           >
-            <select
+            <Select
               value={settings.logTheme ?? "match"}
               onChange={(event) => void updateSettings({ logTheme: event.target.value as LogThemeMode })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               <option value="match">Match app theme</option>
               <option value="dark">Dark</option>
               <option value="light">Light</option>
-            </select>
+            </Select>
           </Field>
           <Field
             label="Dock menu font size"
             hint="Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size."
           >
-            <select
+            <Select
               value={settings.dockFontSize ?? 13}
               onChange={(event) => void updateSettings({ dockFontSize: Number(event.target.value) })}
-              className="h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none"
             >
               {[11, 12, 13, 14, 15, 16].map((size) => (
                 <option key={size} value={size}>
                   {size}px
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Edit YAML in the bottom dock"
@@ -710,7 +709,7 @@ export function SettingsDialog() {
               onClick={() => {
                 void updateSettings({ dockHeight: 340 });
                 const store = useSessionStore.getState();
-                for (const id of Object.keys(store.sessions)) store.setDock(id, { height: 340, open: false });
+                for (const id of Object.keys(store.sessions)) store.setDock(id, { height: 340 });
               }}
             >
               <PanelBottom className="h-3.5 w-3.5" />
@@ -718,13 +717,13 @@ export function SettingsDialog() {
             </Button>
           </div>
           <Field label="Shell path" hint="Local terminal binary. Empty uses $SHELL (zsh/bash/sh on macOS and Linux).">
-            <input
+            <TextInput
               type="text"
               value={settings.defaultShell ?? ""}
               placeholder="/bin/zsh"
               spellCheck={false}
               onChange={(event) => void updateSettings({ defaultShell: event.target.value })}
-              className="h-8 w-48 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none"
+              className="w-48 font-mono"
             />
           </Field>
           <Field label="Copy on select" hint="Copy a terminal selection to the clipboard as soon as it is made.">
@@ -765,7 +764,7 @@ export function SettingsDialog() {
               );
             })}
             {clusters.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No contexts discovered yet.</div>
+              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No clusters discovered yet.</div>
             ) : null}
           </div>
           <div className="flex items-center gap-2 px-4 py-3">
@@ -789,12 +788,12 @@ export function SettingsDialog() {
                   </span>
                 </span>
                 <span className={cn("badge-sm", source.error ? "status-unhealthy" : "status-unknown")}>
-                  {source.error ? "invalid" : `${source.contextCount} contexts`}
+                  {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
                 </span>
                 <button
                   type="button"
-                  className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
-                  title="Remove source"
+                  className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
+                  title="Remove kubeconfig source"
                   onClick={() => void removeKubeconfig(source.path)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -827,51 +826,97 @@ export function SettingsDialog() {
             overrides every rule; without a match the seeded colour is kept.
           </p>
           <div className="space-y-1.5 px-4 py-3">
-            {colorRules.map((rule, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <input
-                  value={rule.pattern}
-                  placeholder="e.g. *prod* or ^msk-"
-                  spellCheck={false}
-                  onChange={(event) => {
-                    const next = colorRules.map((entry, position) =>
-                      position === index ? { ...entry, pattern: event.target.value } : entry,
-                    );
-                    setColorRules(next);
-                  }}
-                  onBlur={() => persistColorRules(colorRules)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                  }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
-                />
-                <input
-                  type="color"
-                  value={rule.color}
-                  title="Rule colour"
-                  onChange={(event) => {
-                    const next = colorRules.map((entry, position) =>
-                      position === index ? { ...entry, color: event.target.value } : entry,
-                    );
-                    setColorRules(next);
-                    persistColorRules(next);
-                  }}
-                  className="h-7 w-9 shrink-0 cursor-pointer rounded border border-theme-border bg-theme-elevated p-0.5"
-                />
-                <button
-                  type="button"
-                  className="shrink-0 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
-                  title="Remove rule"
-                  onClick={() => {
-                    const next = colorRules.filter((_, position) => position !== index);
-                    setColorRules(next);
-                    persistColorRules(next);
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+            {colorRules.map((rule, index) => {
+              const pattern = rule.pattern.trim();
+              const matches = pattern
+                ? allClusters.filter((cluster) =>
+                    clusterColorRuleMatches(pattern, `${cluster.name} ${cluster.context}`),
+                  )
+                : [];
+              let regexValid = true;
+              if (pattern) {
+                try {
+                  new RegExp(pattern, "i");
+                } catch {
+                  regexValid = false;
+                }
+              }
+              return (
+                <div key={index} className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <input
+                      value={rule.pattern}
+                      placeholder="e.g. *prod* or ^msk-"
+                      spellCheck={false}
+                      aria-label={`Color rule ${index + 1} pattern`}
+                      onChange={(event) => {
+                        const next = colorRules.map((entry, position) =>
+                          position === index ? { ...entry, pattern: event.target.value } : entry,
+                        );
+                        setColorRules(next);
+                      }}
+                      onBlur={() => persistColorRules(colorRules)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.currentTarget.blur();
+                      }}
+                      className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+                    />
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+                      {!pattern ? (
+                        <span>Enter a pattern.</span>
+                      ) : matches.length > 0 ? (
+                        <>
+                          <span>
+                            {matches.length} match{matches.length === 1 ? "" : "es"}:
+                          </span>
+                          {matches.slice(0, 3).map((cluster) => (
+                            <span
+                              key={cluster.id}
+                              className="max-w-[9rem] truncate rounded bg-theme-elevated px-1 font-mono"
+                            >
+                              {cluster.name}
+                            </span>
+                          ))}
+                          {matches.length > 3 ? <span>+{matches.length - 3}</span> : null}
+                        </>
+                      ) : (
+                        <span className="text-status-warning">No cluster matches this rule.</span>
+                      )}
+                      {pattern && !regexValid ? (
+                        <span className="text-status-warning">· wildcard/literal</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <input
+                    type="color"
+                    value={rule.color}
+                    title="Rule colour"
+                    aria-label={`Color rule ${index + 1} colour`}
+                    onChange={(event) => {
+                      const next = colorRules.map((entry, position) =>
+                        position === index ? { ...entry, color: event.target.value } : entry,
+                      );
+                      setColorRules(next);
+                      persistColorRules(next);
+                    }}
+                    className="h-7 w-9 shrink-0 cursor-pointer rounded border border-theme-border bg-theme-elevated p-0.5"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
+                    title="Remove rule"
+                    aria-label={`Remove color rule ${index + 1}`}
+                    onClick={() => {
+                      const next = colorRules.filter((_, position) => position !== index);
+                      setColorRules(next);
+                      persistColorRules(next);
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
             {colorRules.length === 0 ? (
               <div className="text-[calc(11px*var(--font-scale))] text-theme-text-disabled">
                 No rules yet.
@@ -907,10 +952,11 @@ export function SettingsDialog() {
         ) : null}
 
         {page === "about" ? (
+          <>
           <Card>
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 p-4 text-xs">
             <span className="text-theme-text-tertiary">mLens</span>
-            <span className="font-mono text-theme-text-primary">{info?.version ?? "0.1.0"}</span>
+            <span className="font-mono text-theme-text-primary">{info?.version ?? "—"}</span>
             <span className="text-theme-text-tertiary">Electron / Chromium</span>
             <span className="font-mono text-theme-text-primary">
               {info?.electron ?? "—"} / {info?.chrome ?? "—"}
@@ -927,6 +973,23 @@ export function SettingsDialog() {
             mLens contains no Go backend and runs entirely on your machine.
           </p>
         </Card>
+        <Card>
+          <Field
+            label="Reset all settings"
+            hint="Theme, fonts, editor and terminal options, table density, column widths/order/sorts, sidebar/hotbar layout and other preferences return to defaults. Imported kubeconfig sources are kept."
+          >
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={resetting}
+              onClick={() => setResetOpen(true)}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset to defaults
+            </Button>
+          </Field>
+        </Card>
+        </>
         ) : null}
         </div>
       </div>
@@ -964,47 +1027,5 @@ export function SettingsDialog() {
         onClose={() => setPresetEditor(null)}
       />
     </Modal>
-  );
-}
-
-function Card({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="divide-y divide-theme-border overflow-hidden rounded-xl border border-theme-border bg-theme-surface">
-      {children}
-    </div>
-  );
-}
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-6 px-4 py-3">
-      <div className="min-w-0">
-        <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{label}</div>
-        {hint ? <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">{hint}</div> : null}
-      </div>
-      <div className="flex shrink-0 items-center">{children}</div>
-    </div>
-  );
-}
-
-function Switch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative h-5 w-9 rounded-full transition-colors",
-        checked ? "bg-skyhook-500" : "bg-theme-active",
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all",
-          checked ? "left-[18px]" : "left-0.5",
-        )}
-      />
-    </button>
   );
 }

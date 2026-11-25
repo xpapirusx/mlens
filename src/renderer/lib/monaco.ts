@@ -598,6 +598,144 @@ monaco.editor.defineTheme("mlens-white", {
   },
 });
 
+monaco.editor.defineTheme("mlens-t-theme", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "1A6FD4" },
+    { token: "key", foreground: "6F5900" },
+    { token: "string", foreground: "0F7A48" },
+    { token: "number", foreground: "8A6500" },
+    { token: "comment", foreground: "73787F", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#17181A",
+    "editorLineNumber.foreground": "#A1A6AD",
+    "editorLineNumber.activeForeground": "#17181A",
+    "editor.selectionBackground": "#FFDD2D59",
+    "editor.lineHighlightBackground": "#FFFBE6",
+    "editorIndentGuide.background1": "#E8E9EB",
+    "editorGutter.background": "#FFFFFF",
+  },
+});
+
+monaco.editor.defineTheme("mlens-tg-theme", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "1F7AD4" },
+    { token: "key", foreground: "1B6FBF" },
+    { token: "string", foreground: "168A4B" },
+    { token: "number", foreground: "A86600" },
+    { token: "comment", foreground: "707A85", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#0F1419",
+    "editorLineNumber.foreground": "#A0A8B1",
+    "editorLineNumber.activeForeground": "#0F1419",
+    "editor.selectionBackground": "#3390EC33",
+    "editor.lineHighlightBackground": "#F2F7FD",
+    "editorIndentGuide.background1": "#E4E8ED",
+    "editorGutter.background": "#FFFFFF",
+  },
+});
+
+monaco.editor.defineTheme("mlens-t-theme-black", {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "8AB4F8" },
+    { token: "key", foreground: "FFE066" },
+    { token: "string", foreground: "6EE7B7" },
+    { token: "number", foreground: "FCD34D" },
+    { token: "comment", foreground: "6F747B", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#17181A",
+    "editor.foreground": "#F4F4F5",
+    "editorLineNumber.foreground": "#6F747B",
+    "editorLineNumber.activeForeground": "#F4F4F5",
+    "editor.selectionBackground": "#FFDD2D40",
+    "editor.lineHighlightBackground": "#26272A",
+    "editorIndentGuide.background1": "#3A3B3F",
+    "editorGutter.background": "#17181A",
+  },
+});
+
+monaco.editor.defineTheme("mlens-tg-theme-black", {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "8AB4F8" },
+    { token: "key", foreground: "6CB6FF" },
+    { token: "string", foreground: "6EE7B7" },
+    { token: "number", foreground: "FCD34D" },
+    { token: "comment", foreground: "5F6F7E", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#0E1621",
+    "editor.foreground": "#E8EEF5",
+    "editorLineNumber.foreground": "#5F6F7E",
+    "editorLineNumber.activeForeground": "#E8EEF5",
+    "editor.selectionBackground": "#3390EC40",
+    "editor.lineHighlightBackground": "#17212B",
+    "editorIndentGuide.background1": "#2B3A48",
+    "editorGutter.background": "#0E1621",
+  },
+});
+
+monaco.editor.defineTheme("mlens-m-theme", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "1A6FD4" },
+    { token: "key", foreground: "CD142A" },
+    { token: "string", foreground: "0F7A48" },
+    { token: "number", foreground: "8A6500" },
+    { token: "comment", foreground: "6D7782", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#0D1012",
+    "editorLineNumber.foreground": "#969FA8",
+    "editorLineNumber.activeForeground": "#0D1012",
+    "editor.selectionBackground": "#EC022E26",
+    "editor.lineHighlightBackground": "#F5F6F9",
+    "editorIndentGuide.background1": "#E8EAEE",
+    "editorGutter.background": "#FFFFFF",
+  },
+});
+
+monaco.editor.defineTheme("mlens-m-theme-black", {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    { token: "type", foreground: "60A5FA" },
+    { token: "key", foreground: "FEA6A0" },
+    { token: "string", foreground: "4ADE80" },
+    { token: "number", foreground: "FBBF24" },
+    { token: "comment", foreground: "6D7782", fontStyle: "italic" },
+  ],
+  colors: {
+    ...DIFF_COLORS,
+    "editor.background": "#1D2023",
+    "editor.foreground": "#F2F3F7",
+    "editorLineNumber.foreground": "#6D7782",
+    "editorLineNumber.activeForeground": "#F2F3F7",
+    "editor.selectionBackground": "#FA515440",
+    "editor.lineHighlightBackground": "#2C3135",
+    "editorIndentGuide.background1": "#3A4046",
+    "editorGutter.background": "#1D2023",
+  },
+});
+
 /**
  * Theme id for the editor matching the shell's html classes. Read at mount
  * time; the shell re-applies the classes on a theme switch and remounts the
@@ -628,6 +766,12 @@ export function editorThemeName(): string {
   if (root.classList.contains("theme-white")) return "mlens-white";
   if (root.classList.contains("theme-om")) return "mlens-om";
   if (root.classList.contains("theme-vim")) return "mlens-vim";
+  if (root.classList.contains("theme-t-theme")) return "mlens-t-theme";
+  if (root.classList.contains("theme-t-theme-black")) return "mlens-t-theme-black";
+  if (root.classList.contains("theme-tg-theme")) return "mlens-tg-theme";
+  if (root.classList.contains("theme-tg-theme-black")) return "mlens-tg-theme-black";
+  if (root.classList.contains("theme-m-theme")) return "mlens-m-theme";
+  if (root.classList.contains("theme-m-theme-black")) return "mlens-m-theme-black";
   return root.classList.contains("dark") ? "mlens-dark" : "mlens-light";
 }
 

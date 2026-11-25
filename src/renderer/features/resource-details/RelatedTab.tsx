@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, Network, Puzzle, Server, X } from "lucide-react";
 import type { RelatedGroup } from "./useDetailsData";
 import { getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { toneClass, type Tone } from "../../lib/status";
 import { Spinner } from "../../design-system/components/Spinner";
-import { EmptyState } from "../../design-system/components/EmptyState";
+import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
+import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
 
 function matchesQuery(query: string, regex: boolean, haystack: string[]): boolean {
@@ -26,16 +27,19 @@ export function RelatedTab({
   error,
   warnings,
   onNavigate,
+  onRetry,
 }: {
   groups: RelatedGroup[];
   loading: boolean;
   error: string | null;
   warnings?: string[];
   onNavigate: (kind: string, name: string, namespace?: string, apiVersion?: string) => void;
+  onRetry: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [regex, setRegex] = useState(false);
   const [kinds, setKinds] = useState<string[]>([]);
+  const [warningsOpen, setWarningsOpen] = useState(false);
 
   const regexError = useMemo(() => {
     if (!regex || !query) return false;
@@ -92,7 +96,19 @@ export function RelatedTab({
     );
   }
   if (error) {
-    return <div className="p-4 text-sm text-red-600 dark:text-red-400">Cannot resolve related resources: {error}</div>;
+    return (
+      <div className="p-4">
+        <InlineError
+          title="Cannot resolve related resources"
+          message={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={onRetry}>
+              Retry
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
   const toolbar =
@@ -166,10 +182,15 @@ export function RelatedTab({
     return (
       <div>
         {warnings?.length ? (
-          <div className="m-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(11px*var(--font-scale))] text-amber-700 dark:text-amber-300">
-            <div className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-3 w-3" />
-              Some relations could not be read (RBAC or API errors)
+          <div className="m-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-warning">
+            <div className="flex items-center justify-between gap-2 font-medium">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                Some relations could not be read (RBAC or API errors)
+              </span>
+              <button type="button" className="shrink-0 underline hover:no-underline" onClick={onRetry}>
+                Retry
+              </button>
             </div>
             {warnings.map((warning) => (
               <div key={warning} className="mt-1 break-words font-mono text-[calc(10px*var(--font-scale))] opacity-80">
@@ -254,8 +275,31 @@ export function RelatedTab({
         ))
       )}
       {warnings?.length ? (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[calc(10px*var(--font-scale))] text-amber-700 dark:text-amber-300">
-          Some relations could not be read: {warnings[0]}
+        <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[calc(10px*var(--font-scale))] text-status-warning">
+          <div className="flex items-start gap-2">
+            <span className="min-w-0 flex-1">
+              Some relations could not be read ({warnings.length}).
+            </span>
+            <button type="button" className="shrink-0 underline hover:no-underline" onClick={onRetry}>
+              Retry
+            </button>
+            <button
+              type="button"
+              className="shrink-0 underline hover:no-underline"
+              onClick={() => setWarningsOpen((value) => !value)}
+            >
+              {warningsOpen ? "Hide" : "Show"}
+            </button>
+          </div>
+          {warningsOpen ? (
+            <ul className="mt-1.5 space-y-1 border-t border-amber-500/20 pt-1.5 font-mono">
+              {warnings.map((warning, index) => (
+                <li key={`${index}-${warning}`} className="break-words">
+                  {warning}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       <div className="flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
@@ -266,12 +310,13 @@ export function RelatedTab({
   );
 }
 
-export function MetricsUnavailable({ reason }: { reason: string }) {
+export function MetricsUnavailable({ reason, action }: { reason: string; action?: ReactNode }) {
   return (
     <EmptyState
       icon={<Server />}
       title="Metrics are not available"
       description={reason}
+      action={action}
     />
   );
 }

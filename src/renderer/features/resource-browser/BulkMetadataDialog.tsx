@@ -167,7 +167,7 @@ export function BulkMetadataDialog({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{key}</span>
-                      {active ? <Check className="h-3 w-3 shrink-0 text-emerald-500" /> : null}
+                      {active ? <Check className="h-3 w-3 shrink-0 text-status-success" /> : null}
                     </span>
                     <span className="mt-0.5 block truncate text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
                       {value || "—"}

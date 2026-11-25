@@ -26,19 +26,39 @@ export function toneClass(tone: Tone): string {
 export function toneTextClass(tone: Tone): string {
   switch (tone) {
     case "success":
-      return "text-emerald-600 dark:text-emerald-400";
+      return "status-text-healthy";
     case "warning":
-      return "text-amber-600 dark:text-amber-400";
+      return "status-text-warning";
     case "error":
-      return "text-red-600 dark:text-red-400";
+      return "status-text-error";
     case "info":
-      return "text-sky-600 dark:text-sky-400";
+      return "status-text-info";
     case "violet":
-      return "text-violet-600 dark:text-violet-400";
+      return "status-text-violet";
     case "orange":
-      return "text-orange-600 dark:text-orange-400";
+      return "status-text-orange";
     default:
       return "text-theme-text-tertiary";
+  }
+}
+
+/** Filled dot for table cells and legends, paired with the text tone. */
+export function toneDotClass(tone: Tone): string {
+  switch (tone) {
+    case "success":
+      return "bg-status-success-fill";
+    case "warning":
+      return "bg-status-warning-fill";
+    case "error":
+      return "bg-status-error-fill";
+    case "info":
+      return "bg-status-info-fill";
+    case "violet":
+      return "bg-status-violet";
+    case "orange":
+      return "bg-status-orange";
+    default:
+      return "bg-theme-text-disabled";
   }
 }
 

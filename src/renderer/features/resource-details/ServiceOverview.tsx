@@ -339,7 +339,7 @@ function Notice({ tone, title, children }: { tone: "info" | "warning"; title: st
     <div
       className={
         tone === "warning"
-          ? "rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300"
+          ? "rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning"
           : "rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-sky-700 dark:text-sky-300"
       }
     >

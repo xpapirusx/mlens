@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { CircleCheck, CircleExclamationPoint, Info, X } from "lucide-react";
+import { CircleCheck, CircleExclamationPoint, Copy, Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 export type ToastTone = "success" | "error" | "info" | "warning";
@@ -24,9 +24,12 @@ export const useToastStore = create<ToastStore>((set) => ({
   push: (toast) => {
     const id = ++counter;
     set((state) => ({ toasts: [...state.toasts.slice(-4), { ...toast, id }] }));
+    // Errors stay until dismissed: server messages are often long and need to
+    // be read or copied, not chased for nine seconds.
+    if (toast.tone === "error") return;
     window.setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((entry) => entry.id !== id) }));
-    }, toast.tone === "error" ? 9000 : 4500);
+    }, 4500);
   },
   dismiss: (id) => set((state) => ({ toasts: state.toasts.filter((entry) => entry.id !== id) })),
 }));
@@ -46,10 +49,10 @@ const ICONS = {
 };
 
 const TONE_CLASSES: Record<ToastTone, string> = {
-  success: "border-emerald-500/30 text-emerald-600 dark:text-emerald-400",
-  error: "border-red-500/40 text-red-600 dark:text-red-400",
-  info: "border-skyhook-500/40 text-accent-text",
-  warning: "border-amber-500/40 text-amber-600 dark:text-amber-400",
+  success: "border-status-success-border text-status-success",
+  error: "border-status-error-border text-status-error",
+  info: "border-status-info-border text-status-info",
+  warning: "border-status-warning-border text-status-warning",
 };
 
 export function ToastViewport() {
@@ -67,7 +70,7 @@ export function ToastViewport() {
               "pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-theme-surface px-3 py-2.5 shadow-theme-lg",
               TONE_CLASSES[entry.tone],
             )}
-            role="status"
+            role={entry.tone === "error" ? "alert" : "status"}
           >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
@@ -78,6 +81,19 @@ export function ToastViewport() {
                 </div>
               ) : null}
             </div>
+            {entry.tone === "error" && entry.message ? (
+              <button
+                type="button"
+                className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
+                title="Copy error"
+                aria-label="Copy error"
+                onClick={() => {
+                  void navigator.clipboard.writeText(`${entry.title}\n${entry.message ?? ""}`).catch(() => undefined);
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
             <button
               type="button"
               className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"

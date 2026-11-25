@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { stringify } from "yaml";
 import { cn } from "../../lib/cn";
 import { CollapseSection } from "../../design-system/components/Collapse";
 import { Tooltip } from "../../design-system/components/Tooltip";
@@ -74,7 +75,7 @@ export function Property({
             window.setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
         </button>
       ) : null}
     </div>
@@ -128,109 +129,110 @@ export function ConditionsList({ conditions }: { conditions: Array<Record<string
     return right - left;
   });
 
+  // Compact summary keeps a long condition list scannable: the detail rows
+  // below still carry the exact reason/message/timestamp.
+  const counts = { success: 0, warning: 0, error: 0, other: 0 };
+  for (const condition of conditions) {
+    const tone = conditionToneFor(condition);
+    if (tone === "success") counts.success += 1;
+    else if (tone === "warning") counts.warning += 1;
+    else if (tone === "error") counts.error += 1;
+    else counts.other += 1;
+  }
+
   return (
-    <div className="relative space-y-2.5">
-      <div className="absolute bottom-1 left-[52px] top-1 w-px bg-theme-border" aria-hidden />
-      {sorted.map((condition, index) => {
-        const tone = conditionToneFor(condition);
-        return (
-          <div key={`${condition.type}-${index}`} className="flex items-start gap-2">
-            <span className="w-12 shrink-0 pt-0.5 text-right text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
-              {condition.lastTransitionTime ? (
-                <Tooltip
-                  side="top"
-                  content={
-                    <div className="space-y-0.5">
-                      <div className="font-medium text-theme-text-primary">Last transition</div>
-                      <div>{formatTimestamp(condition.lastTransitionTime)}</div>
-                    </div>
-                  }
-                >
-                  <span>{formatRelativeTime(condition.lastTransitionTime)}</span>
-                </Tooltip>
-              ) : (
-                "—"
-              )}
-            </span>
-            <span
-              className={cn(
-                "relative z-10 mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-theme-surface",
-                tone === "success"
-                  ? "bg-emerald-500"
-                  : tone === "error"
-                    ? "bg-red-500"
-                    : tone === "warning"
-                      ? "bg-amber-500"
-                      : "bg-theme-text-disabled",
-              )}
-            />
-            <div className="min-w-0 flex-1 pb-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{condition.type}</span>
-                <span className={cn("badge-sm", toneClass(tone))}>
-                  {condition.status ?? "Unknown"}
-                </span>
-                {condition.reason ? (
-                  <span className={cn("text-[calc(10px*var(--font-scale))]", toneTextClass(tone as never))}>{condition.reason}</span>
+    <div>
+      {conditions.length > 1 ? (
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[calc(10px*var(--font-scale))]">
+          {counts.success > 0 ? <span className="status-text-healthy">{counts.success} healthy</span> : null}
+          {counts.warning > 0 ? (
+            <span className="status-text-warning">{counts.warning} warning</span>
+          ) : null}
+          {counts.error > 0 ? <span className="status-text-error">{counts.error} error</span> : null}
+          {counts.other > 0 ? <span className="text-theme-text-tertiary">{counts.other} other</span> : null}
+          <span className="text-theme-text-disabled">of {conditions.length}</span>
+        </div>
+      ) : null}
+      <div className="relative space-y-2.5">
+        <div className="absolute bottom-1 left-[52px] top-1 w-px bg-theme-border" aria-hidden />
+        {sorted.map((condition, index) => {
+          const tone = conditionToneFor(condition);
+          return (
+            <div key={`${condition.type}-${index}`} className="flex items-start gap-2">
+              <span className="w-12 shrink-0 pt-0.5 text-right text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                {condition.lastTransitionTime ? (
+                  <Tooltip
+                    side="top"
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="font-medium text-theme-text-primary">Last transition</div>
+                        <div>{formatTimestamp(condition.lastTransitionTime)}</div>
+                      </div>
+                    }
+                  >
+                    <span>{formatRelativeTime(condition.lastTransitionTime)}</span>
+                  </Tooltip>
+                ) : (
+                  "—"
+                )}
+              </span>
+              <span
+                className={cn(
+                  "relative z-10 mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-theme-surface",
+                  tone === "success"
+                    ? "bg-status-success-fill"
+                    : tone === "error"
+                      ? "bg-status-error-fill"
+                      : tone === "warning"
+                        ? "bg-status-warning-fill"
+                        : "bg-theme-text-disabled",
+                )}
+              />
+              <div className="min-w-0 flex-1 pb-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{condition.type}</span>
+                  <span className={cn("badge-sm", toneClass(tone))}>
+                    {condition.status ?? "Unknown"}
+                  </span>
+                  {condition.reason ? (
+                    <span className={cn("text-[calc(10px*var(--font-scale))]", toneTextClass(tone as never))}>{condition.reason}</span>
+                  ) : null}
+                </div>
+                {condition.message ? (
+                  <div className="mt-0.5 break-words text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                    {condition.message}
+                  </div>
                 ) : null}
               </div>
-              {condition.message ? (
-                <div className="mt-0.5 break-words text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-                  {condition.message}
-                </div>
-              ) : null}
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-export function NestedObject({ value, depth = 0 }: { value: unknown; depth?: number }) {
-  if (value === null || value === undefined) return <span className="text-theme-text-tertiary">null</span>;
-  if (typeof value === "string") return <span className="break-words">{value}</span>;
-  if (typeof value === "number" || typeof value === "boolean") return <span>{String(value)}</span>;
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) return <span className="text-theme-text-tertiary">[]</span>;
-    if (value.every((entry) => typeof entry !== "object" || entry === null)) {
-      return <span className="break-words">{value.map((entry) => String(entry)).join(", ")}</span>;
+export function YamlValue({ value }: { value: unknown }) {
+  const text = useMemo(() => {
+    try {
+      return String(stringify(value, { lineWidth: 0 })).trimEnd();
+    } catch {
+      return JSON.stringify(value, null, 2);
     }
-    return (
-      <div className="space-y-1.5">
-        {value.map((entry, index) => (
-          <div key={index} className={cn(depth < 2 && "card-inner")}>
-            <NestedObject value={entry} depth={depth + 1} />
-          </div>
-        ))}
-      </div>
-    );
+  }, [value]);
+  if (value === null || value === undefined) {
+    return <span className="text-theme-text-tertiary">null</span>;
   }
-
-  const entries = Object.entries(value as Record<string, unknown>).sort(([left], [right]) =>
-    left.localeCompare(right, undefined, { numeric: true }),
-  );
-  if (entries.length === 0) return <span className="text-theme-text-tertiary">{"{}"}</span>;
-
   return (
-    <div className={cn("space-y-1", depth > 0 && "border-l border-theme-border pl-2")}>
-      {entries.map(([key, entry]) => (
-        <div key={key} className="flex items-start gap-2 text-[calc(12px*var(--font-scale))]">
-          <span className="w-36 shrink-0 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary" title={key}>
-            {key}
-          </span>
-          <div className="min-w-0 flex-1 text-theme-text-primary">
-            {typeof entry === "object" && entry !== null ? (
-              <NestedObject value={entry} depth={depth + 1} />
-            ) : (
-              <span className="break-words">{String(entry)}</span>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
+    <pre className="max-h-72 select-text overflow-auto whitespace-pre rounded-md border border-theme-border-subtle bg-theme-base p-2 font-mono text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+      {text}
+    </pre>
   );
+}
+
+/** Nested spec/status values are YAML, not an ad-hoc tree. */
+export function NestedObject({ value }: { value: unknown }) {
+  return <YamlValue value={value} />;
 }
 
 export function KeyValueList({
@@ -312,21 +314,41 @@ const MAX_RENDERED_LINES = 400;
 
 /** Value with a Freelens-style line-number gutter, capped so huge blobs stay cheap. */
 function ValueBlock({ value, masked }: { value: string; masked?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const allLines = value.split("\n");
-  const lines = allLines.slice(0, MAX_RENDERED_LINES);
+  const lines = expanded ? allLines : allLines.slice(0, MAX_RENDERED_LINES);
   const overflow = allLines.length - lines.length;
+  const truncated = !masked && allLines.length > MAX_RENDERED_LINES;
   return (
-    <div className="mt-1 flex max-h-64 overflow-auto rounded border border-theme-border-subtle bg-theme-base">
-      <div className="sticky left-0 shrink-0 select-none border-r border-theme-border-subtle bg-theme-elevated px-1.5 py-1 text-right font-mono text-[calc(10px*var(--font-scale))] leading-[1.45] text-theme-text-disabled">
-        {lines.map((_, index) => (
-          <div key={index}>{index + 1}</div>
-        ))}
+    <div className="mt-1 overflow-hidden rounded border border-theme-border-subtle bg-theme-base">
+      <div className="flex max-h-64 overflow-auto">
+        {expanded ? null : (
+          <div className="sticky left-0 shrink-0 select-none border-r border-theme-border-subtle bg-theme-elevated px-1.5 py-1 text-right font-mono text-[calc(10px*var(--font-scale))] leading-[1.45] text-theme-text-disabled">
+            {lines.map((_, index) => (
+              <div key={index}>{index + 1}</div>
+            ))}
+          </div>
+        )}
+        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2 py-1 font-mono text-[calc(11px*var(--font-scale))] leading-[1.45] text-theme-text-primary">
+          {lines.join("\n")}
+          {overflow > 0 ? `\n… +${overflow} lines` : ""}
+        </pre>
+        {masked ? <span className="sr-only">masked</span> : null}
       </div>
-      <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all px-2 py-1 font-mono text-[calc(11px*var(--font-scale))] leading-[1.45] text-theme-text-primary">
-        {lines.join("\n")}
-        {overflow > 0 ? `\n… +${overflow} lines` : ""}
-      </pre>
-      {masked ? <span className="sr-only">masked</span> : null}
+      {truncated ? (
+        <div className="flex items-center justify-between gap-2 border-t border-theme-border-subtle px-2 py-1 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="min-w-0 truncate">
+            {expanded ? `All ${allLines.length.toLocaleString()} lines` : `First ${MAX_RENDERED_LINES} of ${allLines.length.toLocaleString()} lines`}
+          </span>
+          <button
+            type="button"
+            className="shrink-0 font-medium text-accent-text hover:underline"
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {expanded ? `Show first ${MAX_RENDERED_LINES}` : `Show all ${allLines.length.toLocaleString()}`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

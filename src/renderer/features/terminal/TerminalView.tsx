@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
-import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, RotateCw, Search, X } from "lucide-react";
 import type { TerminalTarget } from "../../stores/session-store";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { api, errorText } from "../../lib/api";
@@ -586,6 +586,156 @@ const GITHUB_LIGHT_TERMINAL_THEME = {
   brightWhite: "#ffffff",
 };
 
+/** T theme's white terminal with a yellow cursor. */
+const T_TERMINAL_THEME = {
+  background: "#ffffff",
+  foreground: "#17181a",
+  cursor: "#d6b200",
+  cursorAccent: "#17181a",
+  selectionBackground: "#ffdd2d66",
+  black: "#17181a",
+  red: "#c81e1e",
+  green: "#0f7a48",
+  yellow: "#8a6d00",
+  blue: "#1a6fd4",
+  magenta: "#8b3fbf",
+  cyan: "#0e7490",
+  white: "#ececee",
+  brightBlack: "#73787f",
+  brightRed: "#dc2626",
+  brightGreen: "#128a52",
+  brightYellow: "#a17f00",
+  brightBlue: "#2563eb",
+  brightMagenta: "#a21caf",
+  brightCyan: "#0891b2",
+  brightWhite: "#ffffff",
+};
+
+/** TG theme's white terminal with an azure cursor. */
+const TG_TERMINAL_THEME = {
+  background: "#ffffff",
+  foreground: "#0f1419",
+  cursor: "#3390ec",
+  cursorAccent: "#ffffff",
+  selectionBackground: "#3390ec33",
+  black: "#0f1419",
+  red: "#d64545",
+  green: "#168a4b",
+  yellow: "#a86600",
+  blue: "#1f7ad4",
+  magenta: "#8b3fbf",
+  cyan: "#0e7490",
+  white: "#e6e9ee",
+  brightBlack: "#707a85",
+  brightRed: "#dc2626",
+  brightGreen: "#199a55",
+  brightYellow: "#c07a00",
+  brightBlue: "#3390ec",
+  brightMagenta: "#a21caf",
+  brightCyan: "#0891b2",
+  brightWhite: "#ffffff",
+};
+
+/** T theme black's ink terminal with a yellow cursor. */
+const T_BLACK_TERMINAL_THEME = {
+  background: "#17181a",
+  foreground: "#f4f4f5",
+  cursor: "#ffdd2d",
+  cursorAccent: "#17181a",
+  selectionBackground: "#ffdd2d55",
+  black: "#26272a",
+  red: "#f87171",
+  green: "#4ade80",
+  yellow: "#fcd34d",
+  blue: "#60a5fa",
+  magenta: "#d8b4fe",
+  cyan: "#67e8f9",
+  white: "#e5e5e5",
+  brightBlack: "#6f747b",
+  brightRed: "#fca5a5",
+  brightGreen: "#86efac",
+  brightYellow: "#ffe66b",
+  brightBlue: "#93c5fd",
+  brightMagenta: "#d8b4fe",
+  brightCyan: "#a5f3fc",
+  brightWhite: "#ffffff",
+};
+
+/** TG theme black's night terminal with an azure cursor. */
+const TG_BLACK_TERMINAL_THEME = {
+  background: "#0e1621",
+  foreground: "#e8eef5",
+  cursor: "#3390ec",
+  cursorAccent: "#0e1621",
+  selectionBackground: "#3390ec40",
+  black: "#17212b",
+  red: "#f87171",
+  green: "#4ade80",
+  yellow: "#fcd34d",
+  blue: "#6cb6ff",
+  magenta: "#d8b4fe",
+  cyan: "#67e8f9",
+  white: "#e8eef5",
+  brightBlack: "#5f6f7e",
+  brightRed: "#fca5a5",
+  brightGreen: "#86efac",
+  brightYellow: "#fde047",
+  brightBlue: "#a8d1fb",
+  brightMagenta: "#e9d5ff",
+  brightCyan: "#a5f3fc",
+  brightWhite: "#ffffff",
+};
+
+/** M theme's white terminal with a red cursor. */
+const M_TERMINAL_THEME = {
+  background: "#ffffff",
+  foreground: "#0d1012",
+  cursor: "#ec022e",
+  cursorAccent: "#ffffff",
+  selectionBackground: "#ec022e26",
+  black: "#0d1012",
+  red: "#cd142a",
+  green: "#0f7a48",
+  yellow: "#8a6500",
+  blue: "#1a6fd4",
+  magenta: "#8b3fbf",
+  cyan: "#0e7490",
+  white: "#e2e5eb",
+  brightBlack: "#6d7782",
+  brightRed: "#ec022e",
+  brightGreen: "#128a52",
+  brightYellow: "#a17f00",
+  brightBlue: "#2563eb",
+  brightMagenta: "#a21caf",
+  brightCyan: "#0891b2",
+  brightWhite: "#ffffff",
+};
+
+/** M theme black's neutral-dark terminal with a red cursor. */
+const M_BLACK_TERMINAL_THEME = {
+  background: "#1d2023",
+  foreground: "#f2f3f7",
+  cursor: "#fa5154",
+  cursorAccent: "#1d2023",
+  selectionBackground: "#fa515440",
+  black: "#2c3135",
+  red: "#f87171",
+  green: "#4ade80",
+  yellow: "#fcd34d",
+  blue: "#60a5fa",
+  magenta: "#d8b4fe",
+  cyan: "#67e8f9",
+  white: "#c3c9cf",
+  brightBlack: "#6d7782",
+  brightRed: "#fea6a0",
+  brightGreen: "#86efac",
+  brightYellow: "#fde047",
+  brightBlue: "#93c5fd",
+  brightMagenta: "#e9d5ff",
+  brightCyan: "#a5f3fc",
+  brightWhite: "#ffffff",
+};
+
 function darkTerminalFor(name: string) {
   switch (name) {
     case "dracula":
@@ -630,6 +780,12 @@ function darkTerminalFor(name: string) {
       return OM_TERMINAL_THEME;
     case "vim":
       return VIM_TERMINAL_THEME;
+    case "t-theme-black":
+      return T_BLACK_TERMINAL_THEME;
+    case "tg-theme-black":
+      return TG_BLACK_TERMINAL_THEME;
+    case "m-theme-black":
+      return M_BLACK_TERMINAL_THEME;
     default:
       return RADAR_TERMINAL_THEME;
   }
@@ -638,6 +794,9 @@ function darkTerminalFor(name: string) {
 function lightTerminalFor(name: string) {
   if (name === "white") return WHITE_TERMINAL_THEME;
   if (name === "github-light") return GITHUB_LIGHT_TERMINAL_THEME;
+  if (name === "t-theme") return T_TERMINAL_THEME;
+  if (name === "tg-theme") return TG_TERMINAL_THEME;
+  if (name === "m-theme") return M_TERMINAL_THEME;
   return LIGHT_TERMINAL_THEME;
 }
 
@@ -663,6 +822,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
   const copyOnSelectRef = useRef(false);
   copyOnSelectRef.current = settings?.terminalCopyOnSelect ?? false;
   const [status, setStatus] = useState<"connecting" | "ready" | "closed" | "error">("connecting");
+  const [nonce, setNonce] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -693,6 +853,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     const container = containerRef.current;
     if (!container) return;
 
+    setStatus("connecting");
     const sessionId = sessionRef.current;
     const isExec = target.type === "pod";
 
@@ -715,6 +876,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     xtermRef.current = terminal;
     fitRef.current = fit;
     searchRef.current = search;
+    if (active) terminal.focus();
 
     const sendInput = (data: string) => {
       void (isExec ? api.exec.input(sessionId, data) : api.terminal.input(sessionId, data));
@@ -849,7 +1011,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     };
     // The session is intentionally created once per mounted terminal tab.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
+  }, [target, nonce]);
 
   useEffect(() => {
     const terminal = xtermRef.current;
@@ -886,6 +1048,13 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     return () => window.clearTimeout(timer);
   }, [active]);
 
+  const reconnect = () => {
+    sessionRef.current = `term-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setNonce((value) => value + 1);
+  };
+  const statusLabel =
+    status === "ready" ? "Live" : status === "closed" ? "Exited" : status === "error" ? "Error" : "Connecting…";
+
   return (
     <div
       className={cn("terminal-surface absolute inset-0 flex flex-col", !active && "invisible")}
@@ -896,12 +1065,12 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
           className={cn(
             "h-1.5 w-1.5 rounded-full",
             status === "ready"
-              ? "bg-emerald-500"
+              ? "bg-status-success-fill"
               : status === "error"
-                ? "bg-red-500"
+                ? "bg-status-error-fill"
                 : status === "closed"
                   ? "bg-slate-500"
-                  : "animate-pulse bg-amber-500",
+                  : "animate-pulse bg-status-warning-fill",
           )}
         />
         <span className="truncate">
@@ -909,11 +1078,23 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
             ? `${clusterLabel} · ${target.namespace}/${target.pod} · ${target.container}`
             : `${clusterLabel}${target.namespace ? ` · ${target.namespace}` : ""}`}
         </span>
-        <span className="ml-auto">{status}</span>
+        <span className="ml-auto">{statusLabel}</span>
+        {status === "closed" || status === "error" ? (
+          <button
+            type="button"
+            className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
+            title="Reconnect terminal"
+            aria-label="Reconnect terminal"
+            onClick={reconnect}
+          >
+            <RotateCw className="h-3 w-3" />
+          </button>
+        ) : null}
         <button
           type="button"
           className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
           title="Search terminal"
+          aria-label="Search terminal"
           onClick={() => setSearchOpen((value) => !value)}
         >
           <Search className="h-3 w-3" />
@@ -935,10 +1116,13 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
                 if (event.key === "Escape") setSearchOpen(false);
               }}
               placeholder="Find…"
+              aria-label="Find in terminal"
               className="h-5 w-40 bg-transparent px-1 text-[calc(11px*var(--font-scale))] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
             />
             <button
               type="button"
+              title="Previous match"
+              aria-label="Previous match"
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => searchRef.current?.findPrevious(searchTerm)}
             >
@@ -946,6 +1130,8 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
             </button>
             <button
               type="button"
+              title="Next match"
+              aria-label="Next match"
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => searchRef.current?.findNext(searchTerm)}
             >
@@ -953,6 +1139,8 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
             </button>
             <button
               type="button"
+              title="Close search"
+              aria-label="Close search"
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => setSearchOpen(false)}
             >

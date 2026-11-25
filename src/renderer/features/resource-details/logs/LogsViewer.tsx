@@ -7,6 +7,7 @@ import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
 import { useCatalogStore } from "../../../stores/catalog-store";
 import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
+import { hasOverlay } from "../../../lib/overlay";
 import { LogGroupItem } from "./LogLine";
 import { LogsSearchBar, LogsToolbar, type StructuredMode } from "./LogsToolbar";
 import { LogPaletteContext, resolveLogPalette } from "./log-palette";
@@ -64,12 +65,15 @@ export function LogsViewer({
   pod,
   containers,
   initContainers = [],
+  active = true,
 }: {
   clusterId: string;
   namespace: string;
   pod: string;
   containers: string[];
   initContainers?: string[];
+  /** The dock/editor pane showing this viewer owns Ctrl+F; hidden ones do not. */
+  active?: boolean;
 }) {
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
@@ -89,12 +93,15 @@ export function LogsViewer({
   }, [containers, initContainers]);
 
   const [container, setContainer] = useState(containerOptions[0] ?? "");
-  const [follow, setFollow] = useState(true);
   const [previous, setPrevious] = useState(false);
   const [tailLines, setTailLines] = useState(500);
-  const [connection, setConnection] = useState<"connecting" | "streaming" | "ended" | "error">("connecting");
+  const [streamStopped, setStreamStopped] = useState(false);
+  const [connection, setConnection] = useState<
+    "connecting" | "streaming" | "paused" | "ended" | "error"
+  >("connecting");
   const [streamError, setStreamError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const resumeRef = useRef(false);
 
   const [showTimestamps, setShowTimestamps] = useState(() => storedBoolean("mlens-logs-timestamps", true));
   const [tsFormat, setTsFormat] = useState<TimestampFormat>(() =>
@@ -128,15 +135,27 @@ export function LogsViewer({
   // the format picker act on already-buffered lines without reopening a stream.
   useEffect(() => {
     if (!container) return;
+    if (streamStopped) {
+      // Stop asks main to close the WebSocket; the buffer stays exactly as it
+      // is, so a large log does not keep growing while it is being inspected.
+      setConnection("paused");
+      textBufferRef.current = "";
+      partialRef.current = "";
+      return;
+    }
+    const resuming = resumeRef.current;
+    resumeRef.current = false;
     const streamId = `logs-${clusterId}-${namespace}-${pod}-${container}-${Date.now()}`;
     let disposed = false;
 
-    buffer.clear();
-    buffer.setFollowing(true);
-    pausedAtRef.current = null;
+    if (!resuming) {
+      buffer.clear();
+      buffer.setFollowing(true);
+      pausedAtRef.current = null;
+      setExpandedStacks(new Set());
+    }
     setStreamError(null);
     setConnection("connecting");
-    setExpandedStacks(new Set());
     textBufferRef.current = "";
     partialRef.current = "";
 
@@ -198,10 +217,17 @@ export function LogsViewer({
         namespace,
         pod,
         container,
-        follow,
+        follow: !previous,
         previous,
-        tailLines,
+        // A resume continues with new lines only; replaying the tail would
+        // duplicate rows already kept in the buffer.
+        tailLines: resuming ? 0 : tailLines,
         timestamps: true,
+      })
+      .then(() => {
+        if (!disposed) {
+          setConnection((current) => (current === "connecting" ? "streaming" : current));
+        }
       })
       .catch((error) => {
         if (disposed) return;
@@ -218,7 +244,7 @@ export function LogsViewer({
     };
     // buffer is a stable hook object; its functions are used through refs below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, namespace, pod, container, follow, previous, tailLines, nonce]);
+  }, [clusterId, namespace, pod, container, previous, tailLines, nonce, streamStopped]);
 
   // Associate stack-trace continuations with their record so level filters and
   // grouping treat a trace as one line.
@@ -283,7 +309,7 @@ export function LogsViewer({
   const displayEntries = search.isFiltering ? search.filteredEntries : levelFilteredEntries;
   const hiddenCount = levelFilteredEntries.length - displayEntries.length;
   const hasStructuredEntries = useMemo(
-    () => buffer.entries.some((entry) => entry.isJson || entry.isLogfmt),
+    () => buffer.entries.some((entry) => entry.isJson || entry.isLogfmt || entry.isZap),
     [buffer.entries],
   );
   const pendingLineCount =
@@ -369,10 +395,11 @@ export function LogsViewer({
   // Ctrl/Cmd+F opens log search — except when typing elsewhere or inside xterm.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!active) return;
       if (event.key.toLowerCase() !== "f") return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      if (event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
+      if (event.defaultPrevented || hasOverlay()) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.closest(".xterm")) return;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       event.preventDefault();
@@ -380,7 +407,7 @@ export function LogsViewer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [search]);
+  }, [search, active]);
 
   // "Relative" timestamps need a periodic tick to stay honest while idle.
   const [, setNowTick] = useState(0);
@@ -420,10 +447,46 @@ export function LogsViewer({
   };
 
   const toggleFollow = () => {
-    // Following the current run and reading the previous instance are mutually
-    // exclusive at the API level.
-    if (!follow) setPrevious(false);
-    setFollow(!follow);
+    // Pause or resume the reading view; the stream itself stays open so a
+    // pause never throws away the buffered lines.
+    if (buffer.isFollowing) pauseFollowing();
+    else resumeFollowing();
+  };
+
+  const changeContainer = (next: string) => {
+    resumeRef.current = false;
+    setStreamStopped(false);
+    setContainer(next);
+  };
+
+  const changeTailLines = (next: number) => {
+    resumeRef.current = false;
+    setStreamStopped(false);
+    setTailLines(next);
+  };
+
+  const togglePrevious = () => {
+    resumeRef.current = false;
+    setStreamStopped(false);
+    setPrevious((value) => !value);
+  };
+
+  const toggleStream = () => {
+    if (streamStopped) {
+      resumeRef.current = true;
+      setStreamStopped(false);
+    } else {
+      setStreamStopped(true);
+    }
+  };
+
+  const reconnect = () => {
+    if (streamStopped) {
+      resumeRef.current = true;
+      setStreamStopped(false);
+      return;
+    }
+    setNonce((value) => value + 1);
   };
 
   const toggleLevel = (level: LogLevel) => {
@@ -513,18 +576,15 @@ export function LogsViewer({
         containers={containers}
         initContainers={initContainers}
         container={container}
-        onContainerChange={setContainer}
+        onContainerChange={changeContainer}
         tailLines={tailLines}
-        onTailLinesChange={setTailLines}
-        follow={follow}
+        onTailLinesChange={changeTailLines}
+        follow={buffer.isFollowing}
         onToggleFollow={toggleFollow}
         previous={previous}
-        onTogglePrevious={() => {
-          setPrevious((value) => !value);
-          // Previous is a snapshot of the previous container instance, so it
-          // cannot be streamed together with the current run.
-          setFollow(false);
-        }}
+        onTogglePrevious={togglePrevious}
+        streamStopped={streamStopped}
+        onToggleStream={toggleStream}
         levelCounts={levelCounts}
         enabledLevels={enabledLevels}
         onToggleLevel={toggleLevel}
@@ -546,7 +606,7 @@ export function LogsViewer({
         onToggleSearch={() => (search.isOpen ? search.close() : search.open())}
         lineCount={displayEntries.length}
         bufferedLineCount={buffer.entries.length}
-        onReconnect={() => setNonce((value) => value + 1)}
+        onReconnect={reconnect}
         onCopy={copyVisible}
         onDownload={downloadVisible}
         onClear={() => {
@@ -672,16 +732,24 @@ export function LogsViewer({
           className={cn(
             "h-1.5 w-1.5 shrink-0 rounded-full",
             connection === "streaming"
-              ? "bg-emerald-500"
+              ? "bg-status-success-fill"
               : connection === "error"
-                ? "bg-red-500"
-                : connection === "ended"
+                ? "bg-status-error-fill"
+                : connection === "ended" || connection === "paused"
                   ? "bg-slate-500"
-                  : "animate-pulse bg-amber-500",
+                  : "animate-pulse bg-status-warning-fill",
           )}
         />
         <span className="shrink-0">
-          {connection === "streaming" ? "Streaming" : connection === "error" ? "Stream error" : connection === "ended" ? "Stream ended" : "Connecting"}
+          {connection === "streaming"
+            ? "Streaming"
+            : connection === "error"
+              ? "Stream error"
+              : connection === "ended"
+                ? "Stream ended"
+                : connection === "paused"
+                  ? "Paused"
+                  : "Connecting"}
         </span>
         {streamError && buffer.entries.length > 0 ? <span className={cn("truncate", palette.textError)}>{streamError}</span> : null}
         <span className="shrink-0">{displayEntries.length.toLocaleString()} shown</span>
@@ -690,11 +758,13 @@ export function LogsViewer({
         ) : null}
         {search.query ? <span className="shrink-0">{search.matchCount.toLocaleString()} matches</span> : null}
         <span className="ml-auto truncate font-mono">
-          {buffer.missingLineCount > 0
-            ? "Older lines were dropped from the buffer"
-            : buffer.isFollowing
-              ? "Following output"
-              : "Scroll paused — jump to end to follow"}
+          {connection === "paused"
+            ? "Stream stopped — buffered lines kept"
+            : buffer.missingLineCount > 0
+              ? "Older lines were dropped from the buffer"
+              : buffer.isFollowing
+                ? "Following output"
+                : "Scroll paused — jump to end to follow"}
         </span>
       </div>
       </div>

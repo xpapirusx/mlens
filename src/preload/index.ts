@@ -2,7 +2,6 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC, type MlensApi } from "@shared/ipc";
 import type {
   AddKubeconfigResult,
-  ApiResourceInfo,
   AppInfo,
   AppMetrics,
   AppSettings,
@@ -41,6 +40,7 @@ import type {
   RbacRoleResponse,
   ResourceCountRequest,
   ResourceCountResult,
+  ResourceDiscoveryResult,
   ResourceKey,
   EvictPodRequest,
   RestartRequest,
@@ -92,7 +92,8 @@ const api: MlensApi = {
     namespaces: (id) => ipcRenderer.invoke(IPC.clusterNamespaces, id) as Promise<NamespaceInfo[]>,
   },
   resources: {
-    discover: (clusterId) => ipcRenderer.invoke(IPC.resourcesDiscover, clusterId) as Promise<ApiResourceInfo[]>,
+    discover: (clusterId, force) =>
+      ipcRenderer.invoke(IPC.resourcesDiscover, clusterId, force === true) as Promise<ResourceDiscoveryResult>,
     list: (request: ListResourcesRequest) =>
       ipcRenderer.invoke(IPC.resourcesList, request) as Promise<ListResourcesResult>,
     get: (request: ResourceKey) => ipcRenderer.invoke(IPC.resourcesGet, request) as Promise<KubeObject>,
@@ -136,6 +137,7 @@ const api: MlensApi = {
       ipcRenderer.invoke(IPC.portForwardStart, request) as Promise<PortForwardInfo>,
     stop: (id: string) => ipcRenderer.invoke(IPC.portForwardStop, id) as Promise<void>,
     list: () => ipcRenderer.invoke(IPC.portForwardList) as Promise<PortForwardInfo[]>,
+    suggest: () => ipcRenderer.invoke(IPC.portForwardSuggest) as Promise<number>,
   },
   logs: {
     start: (request: LogRequest) => ipcRenderer.invoke(IPC.logsStart, request) as Promise<void>,

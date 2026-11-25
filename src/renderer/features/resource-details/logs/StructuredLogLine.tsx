@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Filter } from "lucide-react";
-import { parseLogfmt, tokenizeJson, unescapeJsonStrings } from "./log-format";
+import { parseLogfmt, parseZapConsole, tokenizeJson, unescapeJsonStrings, type ZapConsoleRecord } from "./log-format";
 import { selectLevelField, selectPostgresRecord } from "./log-level";
 import { useLogPalette, getLogLevelColor, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
@@ -10,21 +10,25 @@ interface StructuredLogLineProps {
   level: LogLevel;
   wordWrap: boolean;
   isLogfmt?: boolean;
+  /** zap console line (`LEVEL\tlogger\tmessage\t{…}`). */
+  isZap?: boolean;
   defaultExpanded?: boolean;
   /** Expanded field values become click-to-filter chips when this is set. */
   onFilterValue?: (value: string) => void;
 }
 
 /**
- * JSON and logfmt records render as a readable summary (level badge, message,
- * error, caller, field count) and can expand into a syntax-coloured tree with
- * click-to-filter values — Radar's structured log line.
+ * JSON, logfmt and zap console records render as a readable summary (level
+ * badge, message, error, caller, field count) and can expand into a
+ * syntax-coloured tree with click-to-filter values — Radar's structured log
+ * line.
  */
 export function StructuredLogLine({
   content,
   level,
   wordWrap,
   isLogfmt,
+  isZap,
   defaultExpanded,
   onFilterValue,
 }: StructuredLogLineProps) {
@@ -34,12 +38,29 @@ export function StructuredLogLine({
   const expanded = localExpanded ?? defaultExpanded ?? false;
 
   const parsed = useMemo(() => {
+    if (isZap) return null;
     try {
       return isLogfmt ? parseLogfmt(content) : (JSON.parse(content.trim()) as Record<string, unknown>);
     } catch {
       return null;
     }
-  }, [content, isLogfmt]);
+  }, [content, isLogfmt, isZap]);
+
+  const zap = useMemo(() => (isZap ? parseZapConsole(content) : null), [content, isZap]);
+
+  if (zap) {
+    return (
+      <ZapConsoleLine
+        record={zap}
+        level={level}
+        wordWrap={wordWrap}
+        expanded={expanded}
+        onToggle={() => setLocalExpanded(!expanded)}
+        onFilterValue={onFilterValue}
+        palette={palette}
+      />
+    );
+  }
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return (
@@ -86,6 +107,109 @@ export function StructuredLogLine({
       ) : null}
     </span>
   );
+}
+
+/**
+ * zap console record: `[LEVEL] message  error=…  logger  {N fields}` with the
+ * field object expandable below. The logger name stays quiet at the end so the
+ * message reads first, as in Radar's structured summary.
+ */
+function ZapConsoleLine({
+  record,
+  level,
+  wordWrap,
+  expanded,
+  onToggle,
+  onFilterValue,
+  palette,
+}: {
+  record: ZapConsoleRecord;
+  level: LogLevel;
+  wordWrap: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onFilterValue?: (value: string) => void;
+  palette: LogPalette;
+}) {
+  const entries = record.fields ? Object.entries(record.fields) : [];
+  const rawErr = record.fields?.error ?? record.fields?.err ?? record.fields?.Error;
+  const err =
+    typeof rawErr === "string"
+      ? rawErr
+      : (nestedField(record.fields ?? {}, "error", "message") ??
+        nestedField(record.fields ?? {}, "err", "message") ??
+        nestedField(record.fields ?? {}, "Error", "message"));
+  const wrapClass = wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre";
+  const canExpand = entries.length > 0;
+  const chevron = canExpand ? (
+    expanded ? (
+      <ChevronDown className={`h-3 w-3 shrink-0 ${palette.textTertiary}`} />
+    ) : (
+      <ChevronRight className={`h-3 w-3 shrink-0 ${palette.textTertiary}`} />
+    )
+  ) : (
+    <span className="inline-block h-3 w-3 shrink-0" />
+  );
+
+  return (
+    <span>
+      <span
+        onClick={canExpand ? onToggle : undefined}
+        className={`${canExpand ? `cursor-pointer rounded px-0.5 -ml-0.5 ${palette.hoverSurface}` : ""} ${wrapClass}`}
+      >
+        <span className="mr-0.5 inline-flex items-center align-middle">{chevron}</span>
+        <span className={`${levelBadgeColor(level, palette)} mr-1.5 inline-block rounded px-1 py-px text-[10px] font-semibold`}>
+          {formatLevel(record.level, level)}
+        </span>
+        {record.message ? <span className={palette.textPrimary}>{record.message}</span> : null}
+        {typeof err === "string" ? <span className={`${palette.textError} ml-2`}>error={err}</span> : null}
+        {record.logger ? <span className={`${palette.textDisabled} ml-2`}>{record.logger}</span> : null}
+        {canExpand ? (
+          <span className={`${palette.textTertiary} ml-1 inline-block whitespace-nowrap`}>{`{${entries.length} fields}`}</span>
+        ) : null}
+      </span>
+      {expanded && canExpand ? (
+        <span className={`ml-4 block ${wrapClass}`}>
+          {entries.map(([key, value]) => (
+            <div key={key}>
+              <span style={{ color: palette.syntaxKey }}>{key}</span>
+              <span className={palette.textTertiary}>=</span>
+              <FilterableValue
+                value={formatZapValue(value)}
+                onFilter={typeof value === "object" && value !== null ? undefined : onFilterValue}
+                color={zapValueColor(value, palette)}
+                palette={palette}
+              />
+            </div>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function formatZapValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || typeof value === "number" || typeof value === "boolean") return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function zapValueColor(value: unknown, palette: LogPalette): string | undefined {
+  if (value === null) return palette.syntaxNull;
+  switch (typeof value) {
+    case "string":
+      return palette.syntaxString;
+    case "number":
+      return palette.syntaxNumber;
+    case "boolean":
+      return palette.syntaxBoolean;
+    default:
+      return undefined;
+  }
 }
 
 function FilterableValue({

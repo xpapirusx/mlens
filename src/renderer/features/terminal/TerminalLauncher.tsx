@@ -354,7 +354,7 @@ export function TerminalLauncher({
         ) : null}
 
         {error ? (
-          <div className="rounded-md border border-red-500/25 bg-red-500/5 px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-red-600 dark:text-red-400">
+          <div className="rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-error">
             {error}
           </div>
         ) : null}

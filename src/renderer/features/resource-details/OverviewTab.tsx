@@ -1,8 +1,8 @@
-import { Box, Copy, Cpu, Database, Eye, EyeOff, FileSliders, FolderTree, Info, Layers, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
+import { Box, Copy, Cpu, Database, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/components/Button";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { api, call, errorText } from "../../lib/api";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
 import { ConditionsList, DetailSection, KeyValueList, NestedObject, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { ContainerLaunchParams } from "./ContainerLaunchParams";
@@ -177,6 +177,15 @@ function EnvReference({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // A pod can be replaced in the same pane; do not keep a revealed value from
+  // the previous object under a new secret/configMap reference.
+  useEffect(() => {
+    setOpen(false);
+    setValue(null);
+    setError(null);
+    setLoading(false);
+  }, [clusterId, namespace, kind, name, keyName, prefix]);
+
   if (!name) return <span className="text-xs text-theme-text-tertiary">–</span>;
 
   const load = async () => {
@@ -238,7 +247,7 @@ function EnvReference({
           {loading ? (
             <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">Reading {kind}…</span>
           ) : error ? (
-            <span className="text-[calc(10px*var(--font-scale))] text-red-500">{error}</span>
+            <span className="text-[calc(10px*var(--font-scale))] text-status-error">{error}</span>
           ) : (
             <div className="flex items-start gap-2">
               <pre className="max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-primary">
@@ -269,6 +278,123 @@ function decodeSecret(value: string): string {
   }
 }
 
+function ContainerMetric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="min-w-0 rounded-md border border-theme-border-subtle bg-theme-base/50 px-2 py-1.5">
+      <div className="text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-[0.04em] text-theme-text-disabled">
+        {label}
+      </div>
+      <div className="mt-0.5 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary" title={value}>
+        {value}
+      </div>
+      {hint ? <div className="text-[calc(9px*var(--font-scale))] text-theme-text-disabled">{hint}</div> : null}
+    </div>
+  );
+}
+
+function ContainerCard({
+  container,
+  order,
+  init = false,
+  status,
+}: {
+  container: Record<string, any>;
+  order: number;
+  init?: boolean;
+  /** Runtime status from a Pod; workload templates have no status. */
+  status?: Record<string, any>;
+}) {
+  const state = status?.state ?? {};
+  const stateKey = Object.keys(state)[0] ?? "unknown";
+  const stateLabel = status
+    ? status.ready
+      ? "Ready"
+      : stateKey === "waiting"
+        ? (state.waiting?.reason ?? "Waiting")
+        : stateKey
+    : "template";
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-theme-border-subtle bg-theme-base/40 p-3",
+        init && "border-l-2 border-l-status-warning",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
+          <Box className="h-3.5 w-3.5" />
+        </span>
+        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{order + 1}</span>
+        <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
+        {init ? <span className="badge-sm status-warning">init</span> : null}
+        {status ? (
+          <span
+            className={`badge-sm ${toneClass(
+              status.ready ? "success" : stateKey === "waiting" ? "warning" : "error",
+            )}`}
+          >
+            {stateLabel}
+          </span>
+        ) : (
+          <span className="badge-sm status-unknown">template</span>
+        )}
+        {status?.restartCount ? (
+          <Tooltip content={`${status.restartCount} container restart${status.restartCount === 1 ? "" : "s"}`} side="bottom" delay={140}>
+            <span className="badge-sm status-unknown">{status.restartCount} restarts</span>
+          </Tooltip>
+        ) : null}
+      </div>
+      <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
+        {container.image}
+      </div>
+      <ContainerLaunchParams container={container} />
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <ContainerMetric
+          label="CPU"
+          value={`${formatCpu(parseCpu(container.resources?.requests?.cpu))} / ${formatCpu(parseCpu(container.resources?.limits?.cpu))}`}
+          hint="request / limit"
+        />
+        <ContainerMetric
+          label="Memory"
+          value={`${formatBytes(parseMemory(container.resources?.requests?.memory))} / ${formatBytes(parseMemory(container.resources?.limits?.memory))}`}
+          hint="request / limit"
+        />
+        <ContainerMetric
+          label="Ports"
+          value={
+            container.ports?.length
+              ? container.ports
+                  .map((port: any) => `${port.containerPort}/${port.protocol ?? "TCP"}`)
+                  .join(", ")
+              : "—"
+          }
+          hint={container.ports?.length ? "container / protocol" : undefined}
+        />
+        <ContainerMetric label="Environment" value={`${container.env?.length ?? 0} vars`} hint="direct env entries" />
+      </div>
+      {status && (state.waiting?.message || state.terminated?.message) ? (
+        <div className="mt-2 rounded border border-status-warning-border bg-status-warning-bg px-2 py-1 text-[calc(11px*var(--font-scale))] text-status-warning">
+          {state.waiting?.message ?? state.terminated?.message}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function volumeType(volume: Record<string, any>): string {
+  if (volume.configMap) return "ConfigMap";
+  if (volume.secret) return "Secret";
+  if (volume.persistentVolumeClaim) return "PVC";
+  if (volume.projected) return "Projected";
+  if (volume.emptyDir) return "EmptyDir";
+  if (volume.hostPath) return "HostPath";
+  if (volume.downwardAPI) return "Downward API";
+  if (volume.nfs) return "NFS";
+  if (volume.csi) return "CSI";
+  return "Volume";
+}
+
 function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, clusterId }: OverviewProps) {
   const containerStatuses = [
     ...(object.status?.initContainerStatuses ?? []),
@@ -276,9 +402,39 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   ] as Array<Record<string, any>>;
   const initContainers = (object.spec?.initContainers ?? []) as Array<Record<string, any>>;
   const mainContainers = (object.spec?.containers ?? []) as Array<Record<string, any>>;
+  const anchor = useId().replace(/[:]/g, "");
+  const volumes = (object.spec?.volumes ?? []) as Array<Record<string, any>>;
+  const allContainers = [
+    ...initContainers.map((container) => ({ container, init: true })),
+    ...mainContainers.map((container) => ({ container, init: false })),
+  ];
+  const volumeIndexByName = new Map(volumes.map((volume, index) => [volume.name, index]));
+  // Volume → containers that mount it, used for the cross-reference chips in
+  // both the Volumes and Volume mounts sections.
+  const mountsByVolume = new Map<
+    string,
+    Array<{ id: string; container: string; init: boolean; path: string; readOnly?: boolean }>
+  >();
+  allContainers.forEach(({ container, init }, containerIndex) => {
+    ((container.volumeMounts ?? []) as Array<Record<string, any>>).forEach((mount, mountIndex) => {
+      const id = `mount-${anchor}-${containerIndex}-${mountIndex}`;
+      const list = mountsByVolume.get(mount.name) ?? [];
+      list.push({
+        id,
+        container: container.name,
+        init,
+        path: mount.mountPath,
+        readOnly: mount.readOnly,
+      });
+      mountsByVolume.set(mount.name, list);
+    });
+  });
+  const jumpTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ block: "center" });
+  };
   const claimNames = [
     ...new Set(
-      ((object.spec?.volumes ?? []) as Array<Record<string, any>>)
+      volumes
         .map((volume) => volume.persistentVolumeClaim?.claimName as string | undefined)
         .filter((name): name is string => Boolean(name)),
     ),
@@ -287,71 +443,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
 
   const renderContainer = (container: Record<string, any>, order: number, init: boolean) => {
     const status = containerStatuses.find((entry) => entry.name === container.name);
-    const state = status?.state ?? {};
-    const stateKey = Object.keys(state)[0] ?? "unknown";
-    return (
-      <div
-        key={container.name}
-        className={cn("card-inner-lg", init && "border-l-2 border-l-amber-500/60 pl-2.5")}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{order + 1}</span>
-          <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
-          {init ? <span className="badge-sm status-warning">init</span> : null}
-          <span
-            className={`badge-sm ${toneClass(
-              status?.ready ? "success" : stateKey === "waiting" ? "warning" : "error",
-            )}`}
-          >
-            {status?.ready ? "Ready" : stateKey === "waiting" ? (state.waiting?.reason ?? "Waiting") : stateKey}
-          </span>
-          {status?.restartCount ? (
-            <Tooltip content={`${status.restartCount} container restart${status.restartCount === 1 ? "" : "s"}`} side="bottom" delay={140}>
-              <span className="badge-sm status-unknown">{status.restartCount} restarts</span>
-            </Tooltip>
-          ) : null}
-        </div>
-        <div className="mt-1.5 break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
-          {container.image}
-        </div>
-        <ContainerLaunchParams container={container} />
-        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[calc(11px*var(--font-scale))]">
-          <span className="text-theme-text-tertiary">
-            CPU:{" "}
-            <span className="font-mono text-theme-text-secondary">
-              {formatCpu(parseCpu(container.resources?.requests?.cpu))} req /{" "}
-              {formatCpu(parseCpu(container.resources?.limits?.cpu))} lim
-            </span>
-          </span>
-          <span className="text-theme-text-tertiary">
-            Memory:{" "}
-            <span className="font-mono text-theme-text-secondary">
-              {formatBytes(parseMemory(container.resources?.requests?.memory))} req /{" "}
-              {formatBytes(parseMemory(container.resources?.limits?.memory))} lim
-            </span>
-          </span>
-          {container.ports?.length ? (
-            <span className="text-theme-text-tertiary">
-              Ports:{" "}
-              <span className="font-mono text-theme-text-secondary">
-                {container.ports
-                  .map((port: any) => `${port.containerPort}/${port.protocol ?? "TCP"}`)
-                  .join(", ")}
-              </span>
-            </span>
-          ) : null}
-          <span className="text-theme-text-tertiary">
-            Env:{" "}
-            <span className="font-mono text-theme-text-secondary">{container.env?.length ?? 0} vars</span>
-          </span>
-        </div>
-        {state.waiting?.message || state.terminated?.message ? (
-          <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[calc(11px*var(--font-scale))] text-amber-700 dark:text-amber-300">
-            {state.waiting?.message ?? state.terminated?.message}
-          </div>
-        ) : null}
-      </div>
-    );
+    return <ContainerCard key={container.name} container={container} order={order} init={init} status={status} />;
   };
 
   return (
@@ -561,7 +653,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
           {(object.spec?.volumes ?? []).length === 0 ? (
             <div className="text-xs text-theme-text-tertiary">No volumes.</div>
           ) : (
-            (object.spec.volumes as Array<Record<string, any>>).map((volume) => {
+            volumes.map((volume, volumeIndex) => {
               const namespace = object.metadata?.namespace as string | undefined;
               const configMapName = volume.configMap?.name as string | undefined;
               const secretName = volume.secret?.secretName as string | undefined;
@@ -570,6 +662,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               const claimStatus = claim ? resourceStatus(claim, "PersistentVolumeClaim") : null;
               const claimCapacity = (claim?.status as any)?.capacity?.storage as string | undefined;
               const projectedSources = (volume.projected?.sources ?? []) as Array<Record<string, any>>;
+              const mountedBy = mountsByVolume.get(volume.name) ?? [];
               const label = volume.configMap
                 ? `configMap/${volume.configMap.name}`
                 : volume.secret
@@ -586,7 +679,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               const link = (kind: string, name: string, text: string) => (
                 <button
                   type="button"
-                  className="truncate text-left text-accent-text hover:underline"
+                  className="min-w-0 truncate text-left text-accent-text hover:underline"
                   title={`Open ${kind} ${name}`}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -597,50 +690,85 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 </button>
               );
               return (
-                <div key={volume.name} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[calc(12px*var(--font-scale))]">
-                  <span className="w-40 shrink-0 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-                    {volume.name}
-                  </span>
-                  {configMapName ? (
-                    link("ConfigMap", configMapName, `configMap/${configMapName}`)
-                  ) : secretName ? (
-                    link("Secret", secretName, `secret/${secretName}`)
-                  ) : volume.persistentVolumeClaim && claimName ? (
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      {link("PersistentVolumeClaim", claimName, `pvc/${claimName}`)}
-                      {claimStatus ? (
-                        <span className={cn("badge-sm", toneClass(claimStatus.tone))} title={claimStatus.detail}>
-                          {claimStatus.text}
+                <div
+                  key={volume.name}
+                  id={`volume-${anchor}-${volumeIndex}`}
+                  className="rounded-md border border-theme-border-subtle bg-theme-base/40 px-2.5 py-2"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--font-scale))]">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
+                      <Database className="h-3 w-3" />
+                    </span>
+                    <span className="min-w-0 max-w-[14rem] truncate font-mono text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
+                      {volume.name}
+                    </span>
+                    <span className="badge-sm status-unknown shrink-0">{volumeType(volume)}</span>
+                    <span className="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                      {configMapName ? (
+                        link("ConfigMap", configMapName, `configMap/${configMapName}`)
+                      ) : secretName ? (
+                        link("Secret", secretName, `secret/${secretName}`)
+                      ) : volume.persistentVolumeClaim && claimName ? (
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                          {link("PersistentVolumeClaim", claimName, `pvc/${claimName}`)}
+                          {claimStatus ? (
+                            <span className={cn("badge-sm", toneClass(claimStatus.tone))} title={claimStatus.detail}>
+                              {claimStatus.text}
+                            </span>
+                          ) : claimObjects.error ? (
+                            <span className="badge-sm status-unknown" title={claimObjects.error}>
+                              status unavailable
+                            </span>
+                          ) : claimObjects.loading ? (
+                            <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">loading…</span>
+                          ) : (
+                            <span className="badge-sm status-unknown">not found</span>
+                          )}
+                          {claimCapacity ? (
+                            <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                              {claimCapacity}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : claimObjects.error ? (
-                        <span className="badge-sm status-unknown" title={claimObjects.error}>
-                          status unavailable
+                      ) : volume.projected ? (
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-theme-text-secondary">
+                          projected
+                          {projectedSources.map((source, index) =>
+                            source.configMap?.name ? (
+                              link("ConfigMap", source.configMap.name, `configMap/${source.configMap.name}${projectedSources.length > 1 ? ` [${index + 1}]` : ""}`)
+                            ) : source.secret?.name ? (
+                              link("Secret", source.secret.name, `secret/${source.secret.name}${projectedSources.length > 1 ? ` [${index + 1}]` : ""}`)
+                            ) : null,
+                          )}
                         </span>
-                      ) : claimObjects.loading ? (
-                        <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">loading…</span>
                       ) : (
-                        <span className="badge-sm status-unknown">not found</span>
-                      )}
-                      {claimCapacity ? (
-                        <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-                          {claimCapacity}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : volume.projected ? (
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-theme-text-secondary">
-                      projected
-                      {projectedSources.map((source, index) =>
-                        source.configMap?.name ? (
-                          link("ConfigMap", source.configMap.name, `configMap/${source.configMap.name}${projectedSources.length > 1 ? ` [${index + 1}]` : ""}`)
-                        ) : source.secret?.name ? (
-                          link("Secret", source.secret.name, `secret/${source.secret.name}${projectedSources.length > 1 ? ` [${index + 1}]` : ""}`)
-                        ) : null,
+                        <span className="truncate text-theme-text-secondary">{label}</span>
                       )}
                     </span>
-                  ) : (
-                    <span className="truncate text-theme-text-secondary">{label}</span>
-                  )}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8 text-[calc(10px*var(--font-scale))]">
+                    {mountedBy.length ? (
+                      <>
+                        <span className="uppercase tracking-[0.04em] text-theme-text-disabled">Mounted by</span>
+                        {mountedBy.map((mount) => (
+                          <button
+                            key={mount.id}
+                            type="button"
+                            onClick={() => jumpTo(mount.id)}
+                            title={`Show ${mount.container} mount at ${mount.path}`}
+                            className="max-w-full truncate rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 font-mono text-theme-text-secondary transition-colors hover:border-theme-border hover:text-theme-text-primary"
+                          >
+                            {mount.container}
+                            {mount.init ? " · init" : ""}{" "}
+                            <span className="text-theme-text-tertiary">→ {mount.path}</span>
+                            {mount.readOnly ? <span className="ml-1 text-theme-text-disabled">ro</span> : null}
+                          </button>
+                        ))}
+                      </>
+                    ) : (
+                      <span className="text-theme-text-disabled">Not mounted by any container.</span>
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -683,28 +811,55 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                         {init ? <span className="badge-sm status-unknown">init</span> : null}
                       </div>
                       <div className="space-y-0.5">
-                        {(container.volumeMounts as Array<Record<string, any>>).map((mount) => (
-                          <div
-                            key={`${container.name}-${mount.mountPath}`}
-                            className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-theme-base px-2 py-1 font-mono text-[calc(11px*var(--font-scale))]"
-                          >
-                            <span
-                              className="min-w-0 flex-1 truncate text-theme-text-primary"
-                              title={mount.mountPath}
+                        {(container.volumeMounts as Array<Record<string, any>>).map((mount) => {
+                          const volumeIndex = volumeIndexByName.get(mount.name);
+                          const mountId = mountsByVolume
+                            .get(mount.name)
+                            ?.find(
+                              (entry) =>
+                                entry.container === container.name &&
+                                entry.init === init &&
+                                entry.path === mount.mountPath,
+                            )?.id;
+                          return (
+                            <div
+                              key={`${container.name}-${mount.mountPath}`}
+                              id={mountId}
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-theme-border-subtle bg-theme-base/40 px-2 py-1.5 font-mono text-[calc(11px*var(--font-scale))]"
                             >
-                              {mount.mountPath}
-                            </span>
-                            <span className="shrink-0 text-theme-text-tertiary">← {mount.name}</span>
-                            {mount.subPath ? (
-                              <span className="shrink-0 text-theme-text-disabled">
-                                subPath: {mount.subPath}
+                              <span
+                                className="min-w-0 flex-1 truncate text-theme-text-primary"
+                                title={mount.mountPath}
+                              >
+                                {mount.mountPath}
                               </span>
-                            ) : null}
-                            {mount.readOnly ? (
-                              <span className="badge-sm status-unknown shrink-0">ro</span>
-                            ) : null}
-                          </div>
-                        ))}
+                              <button
+                                type="button"
+                                disabled={volumeIndex === undefined}
+                                title={
+                                  volumeIndex === undefined
+                                    ? `Volume ${mount.name} is not declared`
+                                    : `Show volume ${mount.name}`
+                                }
+                                onClick={() =>
+                                  volumeIndex !== undefined &&
+                                  jumpTo(`volume-${anchor}-${volumeIndex}`)
+                                }
+                                className="shrink-0 rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 text-accent-text transition-colors hover:border-theme-border hover:underline disabled:text-theme-text-disabled disabled:no-underline"
+                              >
+                                ← {mount.name}
+                              </button>
+                              {mount.subPath ? (
+                                <span className="shrink-0 text-theme-text-disabled">
+                                  subPath: {mount.subPath}
+                                </span>
+                              ) : null}
+                              {mount.readOnly ? (
+                                <span className="badge-sm status-unknown shrink-0">ro</span>
+                              ) : null}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   ))}
@@ -799,7 +954,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
           {status.unavailableReplicas ? (
             <Property
               label="Unavailable"
-              value={<span className="text-red-600 dark:text-red-400">{status.unavailableReplicas}</span>}
+              value={<span className="text-status-error">{status.unavailableReplicas}</span>}
             />
           ) : null}
           <Property label="Observed generation" value={`${status.observedGeneration ?? 0} / ${object.metadata?.generation ?? 0}`} />
@@ -824,18 +979,8 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
 
       <DetailSection title="Containers" icon={<Box />} count={containers.length}>
         <div className="space-y-2">
-          {containers.map((container) => (
-            <div key={container.name} className="card-inner-lg">
-              <div className="flex items-center gap-2">
-                <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
-              </div>
-              <div className="mt-1 break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{container.image}</div>
-              <ContainerLaunchParams container={container} />
-              <div className="mt-1.5 flex flex-wrap gap-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-                <span>CPU {formatCpu(parseCpu(container.resources?.requests?.cpu))} req / {formatCpu(parseCpu(container.resources?.limits?.cpu))} lim</span>
-                <span>Memory {formatBytes(parseMemory(container.resources?.requests?.memory))} req / {formatBytes(parseMemory(container.resources?.limits?.memory))} lim</span>
-              </div>
-            </div>
+          {containers.map((container, index) => (
+            <ContainerCard key={container.name} container={container} order={index} />
           ))}
         </div>
       </DetailSection>
@@ -887,6 +1032,11 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
   const status = object.status ?? {};
   const spec = object.spec ?? {};
   const suspended = isSuspended(object);
+  const templateSpec = isCron
+    ? (spec.jobTemplate?.spec?.template?.spec as Record<string, any> | undefined)
+    : (spec.template?.spec as Record<string, any> | undefined);
+  const containers = (templateSpec?.containers ?? []) as Array<Record<string, any>>;
+  const initContainers = (templateSpec?.initContainers ?? []) as Array<Record<string, any>>;
 
   return (
     <div className="space-y-4">
@@ -932,6 +1082,26 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
       <DetailSection title="Conditions" icon={<ShieldCheck />}>
         <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
+
+      {initContainers.length > 0 ? (
+        <DetailSection title="Init containers" icon={<Box />} count={initContainers.length}>
+          <div className="space-y-2">
+            {initContainers.map((container, index) => (
+              <ContainerCard key={container.name} container={container} order={index} init />
+            ))}
+          </div>
+        </DetailSection>
+      ) : null}
+
+      {containers.length > 0 ? (
+        <DetailSection title="Containers" icon={<Box />} count={containers.length}>
+          <div className="space-y-2">
+            {containers.map((container, index) => (
+              <ContainerCard key={container.name} container={container} order={index} />
+            ))}
+          </div>
+        </DetailSection>
+      ) : null}
 
       {!isCron ? (
         <DetailSection title="Pod template" icon={<Box />} defaultOpen={false}>
@@ -1031,7 +1201,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
   if (!info?.notAfter) {
     return (
       <DetailSection title="Certificate" icon={<ShieldCheck />}>
-        <div className="text-[calc(12px*var(--font-scale))] text-amber-600 dark:text-amber-400">
+        <div className="text-[calc(12px*var(--font-scale))] text-status-warning">
           The value in <span className="font-mono">tls.crt</span> is not a readable X.509 certificate.
         </div>
       </DetailSection>
@@ -1048,8 +1218,8 @@ function CertificateSection({ object }: { object: AnyObject }) {
           className={cn(
             "rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))]",
             expired || critical
-              ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-              : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+              ? "border-status-error-border bg-status-error-bg text-status-error"
+              : "border-status-warning-border bg-status-warning-bg text-status-warning",
           )}
         >
           <div className="font-medium">
@@ -1097,10 +1267,10 @@ function CertificateSection({ object }: { object: AnyObject }) {
               <span
                 className={cn(
                   expired || critical
-                    ? "text-red-600 dark:text-red-400"
+                    ? "text-status-error"
                     : soon
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-emerald-600 dark:text-emerald-400",
+                      ? "text-status-warning"
+                      : "text-status-success",
                 )}
               >
                 {formatTimestamp(info.notAfter.toISOString())} ({days}d)
@@ -1137,7 +1307,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
     <div className="space-y-4">
       {isSecret ? <CertificateSection object={object} /> : null}
       {object.immutable ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Immutable {isSecret ? "Secret" : "ConfigMap"}</div>
           <div className="mt-1 text-xs">
             Kubernetes rejects changes to its keys — edit requires deleting and recreating the object.
@@ -1168,7 +1338,12 @@ function DataOverview({ object, onEditData }: OverviewProps) {
           <span>{Object.keys(data).length} keys</span>
           {object.metadata?.namespace ? <span>· {object.metadata.namespace}</span> : null}
         </div>
-        <KeyValueList data={data as Record<string, string>} secret={isSecret} meta={typeMeta} />
+        <KeyValueList
+          key={String(object.metadata?.uid ?? object.metadata?.name ?? "data")}
+          data={data as Record<string, string>}
+          secret={isSecret}
+          meta={typeMeta}
+        />
       </DetailSection>
     </div>
   );
@@ -1186,14 +1361,26 @@ function NamespaceOverview({ object }: OverviewProps) {
         </PropertyList>
       </DetailSection>
       <DetailSection title="Labels" icon={<Settings2 />} defaultOpen={false}>
-        <div className="flex flex-wrap gap-1">
-          {Object.entries(labels).map(([key, value]) => (
-            <span key={key} className="badge-sm status-unknown font-mono">
-              {key}={String(value)}
-            </span>
-          ))}
-          {Object.keys(labels).length === 0 ? <span className="text-xs text-theme-text-tertiary">No labels.</span> : null}
-        </div>
+        {Object.keys(labels).length === 0 ? (
+          <span className="text-xs text-theme-text-tertiary">No labels.</span>
+        ) : (
+          <div className="divide-y divide-theme-border-subtle">
+            {Object.entries(labels)
+              .sort(([left], [right]) => left.localeCompare(right))
+              .map(([key, value]) => (
+                <div
+                  key={key}
+                  className="flex items-baseline gap-1 py-1 font-mono text-[calc(11px*var(--font-scale))] leading-5 first:pt-0 last:pb-0"
+                >
+                  <span className="min-w-0 break-all text-theme-text-tertiary">{key}</span>
+                  <span className="shrink-0 text-theme-text-disabled">=</span>
+                  <span className="min-w-0 break-all text-theme-text-primary">
+                    {String(value) === "" ? '""' : String(value)}
+                  </span>
+                </div>
+              ))}
+          </div>
+        )}
       </DetailSection>
     </div>
   );
@@ -1546,9 +1733,6 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       }
       return left.localeCompare(right);
     });
-  const nestedStatus = Object.fromEntries(
-    Object.entries(status).filter(([, value]) => value !== null && typeof value === "object"),
-  );
   const spec = (object.spec ?? {}) as Record<string, unknown>;
   const specPriority = [
     "replicas",
@@ -1575,9 +1759,6 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       }
       return left.localeCompare(right);
     });
-  const nestedSpec = Object.fromEntries(
-    Object.entries(spec).filter(([, value]) => value !== null && typeof value === "object"),
-  );
 
   return (
     <div className="space-y-4">
@@ -1701,12 +1882,6 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
         </DetailSection>
       ) : null}
 
-      {Object.keys(nestedStatus).length ? (
-        <DetailSection title="Status details" icon={<Layers />} defaultOpen={false}>
-          <NestedObject value={nestedStatus} />
-        </DetailSection>
-      ) : null}
-
       <DetailSection
         title="Specification"
         icon={<Settings2 />}
@@ -1716,7 +1891,9 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
         {Object.keys(spec).length === 0 ? (
           <div className="text-xs text-theme-text-tertiary">This resource has no spec.</div>
         ) : flatSpec.length === 0 ? (
-          <NestedObject value={spec} />
+          <div className="text-xs text-theme-text-tertiary">
+            Nested specification is available in <strong>Details</strong> and <strong>YAML</strong>.
+          </div>
         ) : (
           <PropertyList>
             {flatSpec.map(([key, value]) => (
@@ -1742,7 +1919,9 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
         {Object.keys(status).length === 0 ? (
           <div className="text-xs text-theme-text-tertiary">This resource has no status fields.</div>
         ) : flatStatus.length === 0 ? (
-          <NestedObject value={status} />
+          <div className="text-xs text-theme-text-tertiary">
+            Nested status is available in <strong>Details</strong> and <strong>YAML</strong>.
+          </div>
         ) : (
           <PropertyList>
             {flatStatus.map(([key, value]) => (
@@ -1764,12 +1943,6 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
           </PropertyList>
         )}
       </DetailSection>
-
-      {Object.keys(nestedSpec).length ? (
-        <DetailSection title="Specification details" icon={<Layers />} defaultOpen={false}>
-          <NestedObject value={nestedSpec} />
-        </DetailSection>
-      ) : null}
     </div>
   );
 }

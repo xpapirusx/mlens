@@ -152,7 +152,7 @@ export function EditDataDialog({
             />
             <button
               type="button"
-              className="mt-1 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
+              className="mt-1 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
               title="Remove key"
               onClick={() => setRows((current) => current.filter((entry) => entry.id !== row.id))}
             >

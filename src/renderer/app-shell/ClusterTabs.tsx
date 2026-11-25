@@ -3,6 +3,7 @@ import { useCatalogStore } from "../stores/catalog-store";
 import { useChromeSessions } from "../stores/session-store";
 import { closeClusterTab } from "../lib/cluster-actions";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../design-system/components/Menu";
+import { Tooltip } from "../design-system/components/Tooltip";
 import { cn } from "../lib/cn";
 
 export function ClusterTabs() {
@@ -36,7 +37,7 @@ export function ClusterTabs() {
   };
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2">
+    <div className="flex h-[var(--shell-tabstrip-height)] shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2">
       <div
         className="flex shrink-0 items-center gap-0.1 border-r border-theme-border pr-1"
         // The divider closes exactly on the hotbar rail's right edge, so the
@@ -77,6 +78,29 @@ export function ClusterTabs() {
       {ids.length === 0 ? (
         <span className="px-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">Catalog</span>
       ) : null}
+      <div
+        role="tablist"
+        aria-label="Open clusters"
+        className="flex shrink-0 items-center gap-1"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+            return;
+          }
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+          );
+          if (tabs.length === 0) return;
+          const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          let next = at;
+          if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = tabs.length - 1;
+          else if (event.key === "ArrowRight") next = (at + 1 + tabs.length) % tabs.length;
+          else next = (at - 1 + tabs.length) % tabs.length;
+          event.preventDefault();
+          tabs[next]?.focus();
+          tabs[next]?.click();
+        }}
+      >
       {ids.map((id) => {
         const session = sessions[id];
         const cluster = clusters.find((entry) => entry.id === id);
@@ -84,8 +108,9 @@ export function ClusterTabs() {
         return (
           <div
             key={id}
+            role="presentation"
             className={cn(
-              "group/tab relative flex h-7 max-w-[14rem] shrink-0 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
+              "group/tab relative flex h-6 max-w-[14rem] shrink-0 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
               active
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
                 : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/60 hover:text-theme-text-secondary",
@@ -99,7 +124,10 @@ export function ClusterTabs() {
             />
             <button
               type="button"
-              className="flex min-w-0 items-center gap-1.5"
+              role="tab"
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              className="flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
               onClick={() => {
                 // Clicking the right-pane cluster focuses it and swaps the panes.
                 const previous = activeClusterId;
@@ -109,13 +137,14 @@ export function ClusterTabs() {
               title={`${cluster?.name ?? id}\n${session.info?.context ?? ""}`}
             >
               <span
+                aria-hidden="true"
                 className={cn(
                   "h-1.5 w-1.5 shrink-0 rounded-full",
                   session.status === "connected"
-                    ? "bg-emerald-500"
+                    ? "bg-status-success-fill"
                     : session.status === "error"
-                      ? "bg-red-500"
-                      : "animate-pulse bg-amber-500",
+                      ? "bg-status-error-fill"
+                      : "animate-pulse bg-status-warning-fill",
                 )}
               />
               <span className="truncate">{cluster?.name ?? session.info?.name ?? id.split("::").pop()}</span>
@@ -123,10 +152,11 @@ export function ClusterTabs() {
             <button
               type="button"
               className={cn(
-                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500",
-                active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
+                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70 focus-visible:opacity-100",
               )}
               title="Disconnect and close cluster tab (⌘W)"
+              aria-label={`Close ${cluster?.name ?? session.info?.name ?? id}`}
               onClick={() => void closeTab(id)}
             >
               <X className="h-2.5 w-2.5" />
@@ -134,10 +164,12 @@ export function ClusterTabs() {
           </div>
         );
       })}
+      </div>
       <button
         type="button"
         className="shell-icon-button h-6 w-6 shrink-0"
         title="New cluster tab (⌘N)"
+        aria-label="Open another cluster"
         onClick={() => setActiveCluster(null)}
       >
         <Plus className="h-3.5 w-3.5" />
@@ -146,27 +178,37 @@ export function ClusterTabs() {
         width={260}
         align="start"
         trigger={({ open, toggle }) => (
-          <button
-            type="button"
-            className={cn(
-              "shell-icon-button h-6 w-6 shrink-0",
-              (open || secondaryId) && "is-active",
-            )}
-            title={
+          <Tooltip
+            content={
               secondaryId
-                ? "Split screen: switch, direction or close the second cluster"
-                : "Split screen with another cluster"
+                ? "Split screen: switch clusters, change direction or close the second pane"
+                : "Split screen: show another open cluster side by side or stacked"
             }
-            aria-label="Split screen"
-            onClick={toggle}
           >
-            {splitDirection === "right" ? <Columns2 className="h-3.5 w-3.5" /> : <Rows2 className="h-3.5 w-3.5" />}
-          </button>
+            <button
+              type="button"
+              className={cn(
+                "shell-icon-button h-6 w-6 shrink-0",
+                (open || secondaryId) && "is-active",
+              )}
+              title={
+                secondaryId
+                  ? "Split screen: switch, direction or close the second cluster"
+                  : "Split screen with another cluster"
+              }
+              aria-label="Split screen"
+              aria-haspopup="menu"
+              aria-expanded={open}
+              onClick={toggle}
+            >
+              {splitDirection === "right" ? <Columns2 className="h-3.5 w-3.5" /> : <Rows2 className="h-3.5 w-3.5" />}
+            </button>
+          </Tooltip>
         )}
       >
         {({ close }) => (
           <>
-            <MenuLabel>Layout</MenuLabel>
+            <MenuLabel>Split screen</MenuLabel>
             <MenuItem
               icon={<Columns2 className="h-3 w-3" />}
               shortcut={splitDirection === "right" ? "✓" : undefined}
@@ -199,9 +241,9 @@ export function ClusterTabs() {
                         className={cn(
                           "h-1.5 w-1.5 rounded-full",
                           session?.status === "connected"
-                            ? "bg-emerald-500"
+                            ? "bg-status-success-fill"
                             : session?.status === "error"
-                              ? "bg-red-500"
+                              ? "bg-status-error-fill"
                               : "bg-theme-text-disabled",
                         )}
                       />
@@ -245,6 +287,7 @@ export function ClusterTabs() {
             type="button"
             className="shrink-0 rounded p-0.5 hover:bg-theme-hover hover:text-theme-text-primary"
             title="Close split"
+            aria-label="Close split screen"
             onClick={() => setSplitCluster(null)}
           >
             <X className="h-2.5 w-2.5" />

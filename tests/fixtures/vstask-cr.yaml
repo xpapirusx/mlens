@@ -1,0 +1,17 @@
+apiVersion: example.com/v1
+kind: VSTask
+metadata:
+  name: p0-task
+  namespace: mlens-p0
+spec:
+  target: p0
+status:
+  phase: Preparing
+  ready: false
+  activeVSTask: p0-active
+  conditions:
+    - lastTransitionTime: "2026-11-23T13:49:43Z"
+      message: host preparing
+      reason: Preparing
+      status: "False"
+      type: Available

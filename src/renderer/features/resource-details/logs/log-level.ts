@@ -195,6 +195,13 @@ const LEADING_ANSI_RE = /^(?:\x1b\[[0-9;]*m)+/;
 // `created by net/http.(*Server).Serve in goroutine 1`.
 const GO_PANIC_LINE_RE = /^(?:goroutine \d+ \[[^\]]*\]:$|created by \S+|[\w./-]*[\w)\]]\.[\w*().[\]{}-]*\((?:[^()]|\([^()]*\))*\)$)/;
 
+// A Go frame without parentheses, as zap prints it:
+// `k8s.io/client-go/tools/cache.(*controller).RunWithContext.func3`.
+const GO_FUNC_LINE_RE =
+  /^(?:[A-Za-z0-9_][\w.-]*\/)*[A-Za-z_][\w.-]*(?:(?:\.\([^()]*\))|(?:\.[A-Za-z_][\w.-]*))*$/;
+// The file:line row under a Go frame (`…/runtime.go:221`).
+const GO_FILE_LINE_RE = /^\S.*:\d+$/;
+
 /** Lines that continue the previous line's record: stack frames and wrapped detail. */
 export function isContinuationLine(raw: string): boolean {
   return isIndented(raw) || looksLikeUnindentedFrame(raw);
@@ -235,19 +242,59 @@ export interface ContinuationAssociation {
  * Link each continuation line to the record it belongs to, per pod and
  * container, so a filter keeps or drops a stack trace together with its first
  * line and interleaved pods never splice into each other's traces.
+ *
+ * Go stacks are separated by blank lines and their frame names are not
+ * indented, so a blank line joins the trace when a frame follows or precedes
+ * it, and a `pkg.Func` line counts as a frame when the next line is the
+ * indented `file.go:line` row.
  */
 export function associateContinuations(entries: readonly AssociableEntry[]): ContinuationAssociation {
   const headOf = new Array<number>(entries.length);
   const effectiveLevel = new Array<LogLevel>(entries.length);
   const lastHeadBySource = new Map<string, number>();
   const openTraceback = new Set<string>();
+
+  const trimmed = entries.map((entry) => entry.content.trim());
+  const blank = trimmed.map((value) => value === "");
+  const indented = entries.map((entry) => isIndented(entry.content));
+  const fileLine = entries.map((_, index) => indented[index] && GO_FILE_LINE_RE.test(trimmed[index]));
+  const nextNonBlank = new Array<number>(entries.length).fill(-1);
+  const prevNonBlank = new Array<number>(entries.length).fill(-1);
+  let next = -1;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    nextNonBlank[i] = next;
+    if (!blank[i]) next = i;
+  }
+  let prev = -1;
+  for (let i = 0; i < entries.length; i += 1) {
+    prevNonBlank[i] = prev;
+    if (!blank[i]) prev = i;
+  }
+  // A `pkg.Func` row is only a frame when the indented file:line row follows
+  // it (or preceded it, when the trace continues with the next frame).
+  const frame = entries.map((_, index) => {
+    if (blank[index] || indented[index]) return false;
+    if (!GO_FUNC_LINE_RE.test(trimmed[index])) return false;
+    const after = nextNonBlank[index];
+    const before = prevNonBlank[index];
+    return (after !== -1 && fileLine[after]) || (before !== -1 && fileLine[before]);
+  });
+
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
     const source = `${entry.pod ?? ""}\x00${entry.container}`;
     const lastHead = lastHeadBySource.get(source);
     const explicit = entry.levelSource === "structured" || entry.levelSource === "header";
     const closesTraceback = openTraceback.has(source) && PYTHON_EXCEPTION_LINE_RE.test(entry.content);
-    const continues = isIndented(entry.content) || (!explicit && (closesTraceback || looksLikeUnindentedFrame(entry.content)));
+    const before = prevNonBlank[i];
+    const after = nextNonBlank[i];
+    const insideStack =
+      blank[i] &&
+      ((before !== -1 && (frame[before] || fileLine[before])) ||
+        (after !== -1 && (frame[after] || fileLine[after])));
+    const continues =
+      indented[i] ||
+      (!explicit && (closesTraceback || frame[i] || insideStack || looksLikeUnindentedFrame(trimmed[i])));
     if (lastHead !== undefined && continues) {
       headOf[i] = lastHead;
       effectiveLevel[i] = effectiveLevel[lastHead];
@@ -273,7 +320,7 @@ export interface LogGroup<T extends { id: number }> {
  * the record's first line). A line whose record start is not visible keeps its
  * own row rather than attaching to an unrelated neighbour.
  */
-export function groupContinuations<T extends { id: number }>(
+export function groupContinuations<T extends { id: number; content: string }>(
   visible: readonly T[],
   headIdById: ReadonlyMap<number, number>,
 ): LogGroup<T>[] {
@@ -283,7 +330,9 @@ export function groupContinuations<T extends { id: number }>(
     const headId = headIdById.get(entry.id);
     const headGroup = headId !== undefined ? groupByHeadId.get(headId) : undefined;
     if (headGroup) {
-      headGroup.continuations.push(entry);
+      // Blank separators inside a Go stack are attached to the record but are
+      // not rendered as frames; they would only add empty rows.
+      if (entry.content.trim() !== "") headGroup.continuations.push(entry);
     } else {
       const group: LogGroup<T> = { head: entry, continuations: [] };
       groups.push(group);

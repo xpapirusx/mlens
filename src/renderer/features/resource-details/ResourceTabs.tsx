@@ -39,8 +39,9 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
     >
       <button
         type="button"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
         title="Restore the editor area (⌘⇧B)"
+        aria-label="Restore the editor area"
         onClick={() => restoreDetails(clusterId)}
       >
         <ChevronUp className="h-3 w-3" />
@@ -69,8 +70,9 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
             </button>
             <button
               type="button"
-              className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary group-hover/traytab:opacity-70"
+              className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/traytab:opacity-70"
               title="Close tab"
+              aria-label={`Close ${tab.kind}/${tab.name}`}
               onClick={() => closePaneTab(clusterId, pane.id, tab)}
             >
               <X className="h-2.5 w-2.5" />

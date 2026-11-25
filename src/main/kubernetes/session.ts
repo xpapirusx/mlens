@@ -1,5 +1,5 @@
 import type { KubeConfig } from "@kubernetes/client-node";
-import type { ApiResourceInfo } from "@shared/types";
+import type { ApiResourceInfo, ResourceDiscoveryResult } from "@shared/types";
 import { DiscoveryService } from "./discovery";
 
 export class ResourceCatalog {
@@ -7,14 +7,14 @@ export class ResourceCatalog {
 
   constructor(private readonly discovery: DiscoveryService) {}
 
-  async refresh(force = false, signal?: AbortSignal): Promise<ApiResourceInfo[]> {
-    const resources = await this.discovery.get(force, signal);
+  async refresh(force = false, signal?: AbortSignal): Promise<ResourceDiscoveryResult> {
+    const result = await this.discovery.getDetailed(force, signal);
     this.byKind.clear();
-    for (const resource of resources) {
+    for (const resource of result.resources) {
       this.byKind.set(`${resource.apiVersion}|${resource.kind}`, resource);
       this.byKind.set(`${resource.apiVersion}|${resource.kind.toLowerCase()}`, resource);
     }
-    return resources;
+    return result;
   }
 
   async get(apiVersion: string, kind: string): Promise<ApiResourceInfo> {

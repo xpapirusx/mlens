@@ -2,7 +2,7 @@ import type { KubeObject } from "@shared/types";
 import { ArrowUp, ChevronRight, Database, ExternalLink, FileSliders, Tags, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { formatTimestamp } from "../../lib/format";
-import { DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
+import { DetailSection, Property, PropertyList, AgeProperty, YamlValue } from "./DetailSections";
 import { cn } from "../../lib/cn";
 import { toneClass, type Tone } from "../../lib/status";
 import { Spinner } from "../../design-system/components/Spinner";
@@ -134,6 +134,11 @@ export function DetailsTab({
   const [removing, setRemoving] = useState(false);
   const { levels, loading } = useOwnerChain(clusterId ?? "", object, Boolean(clusterId));
 
+  // Labels and annotations share one list style; labels read inline as
+  // `key=value`, annotations put the (often long) value on its own line.
+  const labelEntries = Object.entries(labels).sort(([left], [right]) => left.localeCompare(right));
+  const annotationEntries = Object.entries(annotations).sort(([left], [right]) => left.localeCompare(right));
+
   const removeMetadata = async () => {
     if (!removeTarget || !clusterId) return;
     setRemoving(true);
@@ -178,7 +183,7 @@ export function DetailsTab({
             <Property
               label="Deleting since"
               value={formatTimestamp(metadata.deletionTimestamp)}
-              className="[&>span:last-child]:text-red-500"
+              className="[&>span:last-child]:text-status-error"
             />
           ) : null}
           {metadata.finalizers?.length ? (
@@ -200,28 +205,11 @@ export function DetailsTab({
           </Button>
         }
       >
-        <div className="flex flex-wrap gap-1">
-          {Object.entries(labels).map(([key, value]) => (
-            <span
-              key={key}
-              className="inline-flex max-w-full items-center gap-1 rounded-md border border-theme-border-subtle bg-theme-elevated py-0.5 pl-1.5 pr-0.5"
-            >
-              <span className="min-w-0 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
-                {key}={value}
-              </span>
-              <button
-                type="button"
-                title={`Remove label ${key}`}
-                aria-label={`Remove label ${key}`}
-                onClick={() => setRemoveTarget({ field: "labels", key, value })}
-                className="rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-          {Object.keys(labels).length === 0 ? <span className="text-xs text-theme-text-tertiary">No labels.</span> : null}
-        </div>
+        <MetadataList
+          kind="label"
+          entries={labelEntries}
+          onRemove={(key, value) => setRemoveTarget({ field: "labels", key, value })}
+        />
       </DetailSection>
 
       <DetailSection
@@ -235,30 +223,11 @@ export function DetailsTab({
           </Button>
         }
       >
-        <div className="space-y-1">
-          {Object.entries(annotations).map(([key, value]) => (
-            <div key={key} className="flex items-start gap-2 rounded border border-theme-border-subtle px-2 py-1">
-              <div className="min-w-0 flex-1">
-                <div className="break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{key}</div>
-                <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
-                  {value}
-                </div>
-              </div>
-              <button
-                type="button"
-                title={`Remove annotation ${key}`}
-                aria-label={`Remove annotation ${key}`}
-                onClick={() => setRemoveTarget({ field: "annotations", key, value })}
-                className="mt-0.5 shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-red-500/10 hover:text-red-500"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-          {Object.keys(annotations).length === 0 ? (
-            <span className="text-xs text-theme-text-tertiary">No annotations.</span>
-          ) : null}
-        </div>
+        <MetadataList
+          kind="annotation"
+          entries={annotationEntries}
+          onRemove={(key, value) => setRemoveTarget({ field: "annotations", key, value })}
+        />
       </DetailSection>
       <DetailSection title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
         {!metadata.ownerReferences?.length ? (
@@ -411,16 +380,74 @@ export function DetailsTab({
   );
 }
 
+/**
+ * One list style for both metadata blocks: hairline-separated rows, monospace
+ * key/value and a remove button. Labels keep `key=value` on one line; the
+ * annotation value starts on the next line so long URLs, JSON and certificates
+ * stay readable without changing the row chrome.
+ */
+function MetadataList({
+  kind,
+  entries,
+  onRemove,
+}: {
+  kind: "label" | "annotation";
+  entries: Array<[string, string]>;
+  onRemove: (key: string, value: string) => void;
+}) {
+  if (entries.length === 0) {
+    return (
+      <span className="text-xs text-theme-text-tertiary">
+        {kind === "label" ? "No labels." : "No annotations."}
+      </span>
+    );
+  }
+
+  return (
+    <div className="divide-y divide-theme-border-subtle">
+      {entries.map(([key, value]) => (
+        <div key={key} className="group flex items-start gap-2 py-1.5 first:pt-0 last:pb-0">
+          <div className="min-w-0 flex-1">
+            {kind === "label" ? (
+              <div className="flex items-baseline gap-1 font-mono text-[calc(11px*var(--font-scale))] leading-5">
+                <span className="min-w-0 break-all text-theme-text-tertiary">{key}</span>
+                <span className="shrink-0 text-theme-text-disabled">=</span>
+                <span className="min-w-0 break-all text-theme-text-primary">{value === "" ? '""' : value}</span>
+              </div>
+            ) : (
+              <>
+                <div className="break-all font-mono text-[calc(10px*var(--font-scale))] leading-4 text-theme-text-tertiary">
+                  {key}
+                </div>
+                <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary">
+                  {value === "" ? '""' : value}
+                </div>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            title={`Remove ${kind} ${key}`}
+            aria-label={`Remove ${kind} ${key}`}
+            onClick={() => onRemove(key, value)}
+            className="mt-0.5 shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-60 transition-all hover:bg-status-error-bg hover:text-status-error group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function StructuredFields({
   value,
   namespace,
   onNavigate,
-  depth = 0,
 }: {
   value: Record<string, unknown>;
   namespace?: string;
   onNavigate?: Navigate;
-  depth?: number;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const entries = Object.entries(value ?? {}).sort(([left], [right]) =>
@@ -552,20 +579,9 @@ function StructuredFields({
               </span>
             </button>
             {open ? (
-              depth < 3 && !isArray ? (
-                <div className="border-t border-theme-border-subtle p-2">
-                  <StructuredFields
-                    value={entry as Record<string, unknown>}
-                    namespace={namespace}
-                    onNavigate={onNavigate}
-                    depth={depth + 1}
-                  />
-                </div>
-              ) : (
-                <pre className="max-h-72 overflow-auto border-t border-theme-border-subtle p-2 font-mono text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
-                  {JSON.stringify(entry, null, 2)}
-                </pre>
-              )
+              <div className="border-t border-theme-border-subtle p-2">
+                <YamlValue value={entry} />
+              </div>
             ) : null}
           </div>
         );

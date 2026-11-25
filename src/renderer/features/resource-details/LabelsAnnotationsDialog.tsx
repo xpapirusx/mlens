@@ -9,23 +9,32 @@ interface Delta {
   remove: string[];
 }
 
+interface ParsedDelta extends Delta {
+  invalid: string[];
+}
+
 /** `key=value` per line; `-key` removes it; `#` comments and blanks are ignored. */
-function parseLines(text: string): Delta {
+function parseLines(text: string): ParsedDelta {
   const set: Record<string, string> = {};
   const remove: string[] = [];
+  const invalid: string[] = [];
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     if (line.startsWith("-")) {
       const key = line.slice(1).trim();
       if (key) remove.push(key);
+      else invalid.push(line);
       continue;
     }
     const separator = line.indexOf("=");
-    if (separator <= 0) continue;
+    if (separator <= 0) {
+      invalid.push(line);
+      continue;
+    }
     set[line.slice(0, separator).trim()] = line.slice(separator + 1);
   }
-  return { set, remove };
+  return { set, remove, invalid };
 }
 
 function toLines(value: Record<string, string> | undefined): string {
@@ -110,13 +119,19 @@ export function LabelsAnnotationsDialog({
 
   if (!object) return null;
 
-  const labelDelta = inferDelta(object.labels, parseLines(labels));
-  const annotationDelta = inferDelta(object.annotations, parseLines(annotations));
+  const labelsParsed = parseLines(labels);
+  const annotationsParsed = parseLines(annotations);
+  const labelDelta = inferDelta(object.labels, labelsParsed);
+  const annotationDelta = inferDelta(object.annotations, annotationsParsed);
   const patch = buildPatch(labelDelta, annotationDelta);
+  const invalidLines = [
+    ...labelsParsed.invalid.map((line) => `Labels: ${line}`),
+    ...annotationsParsed.invalid.map((line) => `Annotations: ${line}`),
+  ];
   const target = `${object.kind}/${object.name}`;
 
   const apply = async () => {
-    if (!patch) return;
+    if (!patch || invalidLines.length > 0) return;
     setBusy(true);
     try {
       await call(
@@ -164,7 +179,7 @@ export function LabelsAnnotationsDialog({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={!patch} onClick={() => setStep("confirm")}>
+            <Button variant="primary" disabled={!patch || invalidLines.length > 0} onClick={() => setStep("confirm")}>
               Apply…
             </Button>
           </>
@@ -191,6 +206,7 @@ export function LabelsAnnotationsDialog({
               value={labels}
               onChange={(event) => setLabels(event.target.value)}
               spellCheck={false}
+              aria-invalid={labelsParsed.invalid.length > 0}
               placeholder={"app=web\n-tier=frontend\n# -legacy-key removes it"}
               className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
@@ -204,10 +220,23 @@ export function LabelsAnnotationsDialog({
               value={annotations}
               onChange={(event) => setAnnotations(event.target.value)}
               spellCheck={false}
+              aria-invalid={annotationsParsed.invalid.length > 0}
               placeholder={"cluster.x-k8s.io/delete-machine=true\niReallyWantDeleteThis=true"}
               className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
           </div>
+          {invalidLines.length > 0 ? (
+            <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-warning">
+              <div className="font-medium">These lines are not valid — fix or remove them before applying:</div>
+              <ul className="mt-1 space-y-0.5 font-mono">
+                {invalidLines.map((line, index) => (
+                  <li key={`${index}-${line}`} className="break-all">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {!patch ? <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">Nothing to change yet.</div> : null}
         </div>
       ) : (

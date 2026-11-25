@@ -268,7 +268,7 @@ export function ServiceAccountRbacSections({
   if (error) {
     return (
       <DetailSection title="Permissions" icon={<Shield />} defaultOpen={false}>
-        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-red-600 dark:text-red-400"}>
+        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden ? "You don't have permission to view RBAC bindings here." : `Could not load RBAC data: ${error}`}
         </div>
       </DetailSection>
@@ -282,7 +282,7 @@ export function ServiceAccountRbacSections({
   return (
     <>
       {blast.length > 0 ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Permissive grant detected</div>
           <ul className="mt-1.5 space-y-1 text-xs">
             {blast.map((reason, index) => (
@@ -345,7 +345,7 @@ export function ServiceAccountRbacSections({
         count={data.flat.length}
       >
         {data.truncated ? (
-          <div className="mb-2 text-[calc(11px*var(--font-scale))] text-orange-600 dark:text-orange-400">
+          <div className="mb-2 text-[calc(11px*var(--font-scale))] text-status-orange">
             The rule list is capped; this is a partial view of the grant.
           </div>
         ) : null}
@@ -410,7 +410,7 @@ export function RoleRbacSections({ object }: { object: AnyObject }) {
   return (
     <>
       {hasWildcard ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Wildcard permissions</div>
           <div className="mt-1 text-xs">
             This role grants at least one <span className="inline-code">*</span> — anything bound to it can act on
@@ -479,7 +479,7 @@ export function RoleBindingsSection({
   if (error) {
     return (
       <DetailSection title="Bindings" icon={<Users />} defaultOpen={false}>
-        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-red-600 dark:text-red-400"}>
+        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden ? "You don't have permission to view bindings." : `Could not load bindings: ${error}`}
         </div>
       </DetailSection>
@@ -538,7 +538,7 @@ export function RoleBindingRbacSections({
   return (
     <>
       {subjects.length === 0 ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">No subjects</div>
           <div className="mt-1 text-xs">
             This binding has no subjects — it has no effect until subjects are added.
@@ -547,7 +547,7 @@ export function RoleBindingRbacSections({
       ) : null}
 
       {wideGroup ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Wide grant: {wideGroup.name}</div>
           <div className="mt-1 text-xs">
             This binding grants {roleRef.kind} “{roleRef.name}” to {WIDE_GROUPS[wideGroup.name ?? ""]}.
@@ -606,7 +606,7 @@ export function RoleBindingRbacSections({
             Access denied reading referenced role “{roleRef.name}”.
           </div>
         ) : error ? (
-          <div className="text-xs text-red-600 dark:text-red-400">Could not resolve referenced role: {error}</div>
+          <div className="text-xs text-status-error">Could not resolve referenced role: {error}</div>
         ) : data?.roleMissing ? (
           <div className="text-xs text-theme-text-tertiary">
             Could not resolve referenced role “{roleRef.name}” — it may not exist (orphan binding) or be unavailable.

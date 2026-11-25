@@ -20,6 +20,8 @@ export interface ResourceListState {
   loadMore: () => Promise<void>;
   /** Follows every continue token so client-side search sees all names. */
   loadAll: () => Promise<void>;
+  /** Re-subscribes the live watches (after a watch failure). */
+  restartWatch: () => void;
 }
 
 function mergeByUid(items: KubeObject[]): KubeObject[] {
@@ -384,6 +386,9 @@ export function useResourceList(options: {
     }
   }, [continueToken, fetchPage]);
 
+  /** A watch that failed is only polled; this re-opens the live stream. */
+  const restartWatch = useCallback(() => setListEpoch((value) => value + 1), []);
+
   useEffect(() => {
     const resourceKey = `${clusterId}|${apiVersion ?? ""}|${kind ?? ""}`;
     const resourceChanged = previousResourceKey.current !== resourceKey;
@@ -527,6 +532,7 @@ export function useResourceList(options: {
     refresh,
     loadMore,
     loadAll,
+    restartWatch,
   };
 }
 

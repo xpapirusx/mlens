@@ -269,13 +269,25 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     const order = pages.map((_, index) => (active + index) % pages.length);
     let changed = false;
     for (const id of unplaced) {
+      let placedId = false;
       for (const index of order) {
         const slot = pages[index].findIndex((entry) => entry === null);
         if (slot >= 0) {
           pages[index][slot] = id;
           changed = true;
+          placedId = true;
           break;
         }
+      }
+      if (!placedId) {
+        // Every existing page is full: add another page instead of hiding the
+        // favourite. The cap still applies; the surplus is reported in the rail.
+        if (pages.length >= MAX_PAGES) break;
+        const page = Array<string | null>(slotCount).fill(null);
+        page[0] = id;
+        pages.push(page);
+        order.push(pages.length - 1);
+        changed = true;
       }
     }
     if (!changed) return;
@@ -287,6 +299,15 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   }, [settings, clusters, updateSettings, slotCount]);
 
   const slots = resolvedPages[pageIndex] ?? padPage([], slotCount);
+  const placedFavorites = new Set(
+    resolvedPages.flatMap((page) => page.map((entry) => entry?.id).filter((id): id is string => Boolean(id))),
+  );
+  const overflowFavorites =
+    resolvedPages.length >= MAX_PAGES && settings
+      ? settings.favorites.filter(
+          (id) => clusters.some((cluster) => cluster.id === id) && !placedFavorites.has(id),
+        ).length
+      : 0;
 
   const writePages = (next: Array<Array<string | null>>, activeIndex = pageIndex) => {
     const index = Math.min(Math.max(0, activeIndex), next.length - 1);
@@ -298,6 +319,25 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       hotbarSlots: ids,
       hotbarOrder: ids.filter((id): id is string => Boolean(id)),
     });
+  };
+
+  const moveToPage = (sourceId: string, targetPage: number) => {
+    if (targetPage < 0 || targetPage >= resolvedPages.length) return;
+    const pages = resolvedPages.map((page) => page.map((entry) => entry?.id ?? null));
+    const sourcePage = pages.findIndex((page) => page.includes(sourceId));
+    if (sourcePage < 0 || sourcePage === targetPage) return;
+    const sourceSlot = pages[sourcePage].indexOf(sourceId);
+    let targetSlot = pages[targetPage].findIndex((id) => id === null);
+    if (targetSlot < 0) {
+      // The target page is full: swap with its first tile so both favourites
+      // stay reachable.
+      targetSlot = 0;
+      pages[sourcePage][sourceSlot] = pages[targetPage][targetSlot];
+    } else {
+      pages[sourcePage][sourceSlot] = null;
+    }
+    pages[targetPage][targetSlot] = sourceId;
+    writePages(pages);
   };
 
   const switchPage = (index: number) => {
@@ -467,11 +507,19 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           const state: string | undefined = cluster
             ? (session?.status ?? health[cluster.id]?.status)
             : undefined;
+          const stateLabel =
+            state === "connected"
+              ? "connected"
+              : state === "connecting"
+                ? "connecting"
+                : state === "error"
+                  ? "connection error"
+                  : "not connected";
           const dot =
             state === "connected"
-              ? "bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.9)]"
+              ? "bg-status-success-fill shadow-[0_0_5px_rgba(16,185,129,0.9)]"
               : state === "error"
-                ? "bg-red-500 shadow-[0_0_5px_rgba(239,68,68,0.8)]"
+                ? "bg-status-error-fill shadow-[0_0_5px_rgba(239,68,68,0.8)]"
                 : state === "disconnected"
                   ? "bg-slate-500"
                   : "bg-theme-text-disabled";
@@ -568,7 +616,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       // narrow rail stays readable.
                       fontSize: `calc(var(--shell-hotbar-tile) * ${letterCount > 2 ? 0.3 : 0.38} * var(--font-scale))`,
                     }}
-                    aria-label={cluster.name}
+                    aria-label={`${cluster.name}, ${stateLabel}`}
                   >
                     {clusterShortName(cluster.name).slice(0, letterCount)}
                     <span
@@ -582,16 +630,18 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
               ) : (
                 <HotbarTooltip
                   side="right"
-                  content={`Empty hotbar slot ${pageIndex + 1}:${slotIndex + 1} — drag a favourite here`}
+                  content={`Empty hotbar slot ${pageIndex + 1}:${slotIndex + 1} — star a cluster in the catalog to pin it here`}
                 >
                   <button
                     type="button"
+                    tabIndex={-1}
+                    aria-hidden="true"
                     onClick={() => {
                       flash(`empty-${pageIndex}-${slotIndex}`);
                       setActiveCluster(null);
                     }}
                     className={cn(
-                      "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-dashed border-theme-border/70 text-theme-text-disabled transition-colors hover:border-theme-border hover:text-theme-text-secondary",
+                      "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-transparent text-transparent transition-colors hover:border-dashed hover:border-theme-border/70 hover:text-theme-text-disabled",
                       pressed === `empty-${pageIndex}-${slotIndex}` && "hotbar-shake",
                     )}
                   >
@@ -603,6 +653,23 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           );
         })}
       </div>
+
+      {overflowFavorites > 0 ? (
+        <Tooltip
+          content={`${overflowFavorites} favourite${overflowFavorites === 1 ? "" : "s"} ${
+            overflowFavorites === 1 ? "does" : "do"
+          } not fit in ${MAX_PAGES} pages; open the catalog to reach them.`}
+          side="top"
+        >
+          <button
+            type="button"
+            className="mt-1 flex h-6 items-center justify-center rounded border border-amber-500/40 bg-status-warning-fill/10 px-1.5 font-mono text-[calc(10px*var(--font-scale))] text-status-warning"
+            onClick={() => setActiveCluster(null)}
+          >
+            +{overflowFavorites}
+          </button>
+        </Tooltip>
+      ) : null}
 
       {/* Freelens-style page selector: ‹ index ›. Below 60px the three controls
           no longer fit; the pages move behind one button with a tooltip and the
@@ -724,8 +791,22 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 Move down
               </MenuItem>
               <MenuSeparator />
+              <MenuLabel>Move to page</MenuLabel>
+              {resolvedPages.map((_, index) => (
+                <MenuItem
+                  key={index}
+                  disabled={index === pageIndex}
+                  onClick={() => {
+                    moveToPage(menu.id, index);
+                    setMenu(null);
+                  }}
+                >
+                  Page {index + 1}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
               <MenuLabel>Color</MenuLabel>
-              <div className="flex flex-wrap gap-1 px-1.5 pb-1">
+              <div className="flex flex-wrap gap-1.5 px-1.5 pb-1">
                 {CLUSTER_COLOR_PALETTE.map((color) => (
                   <button
                     key={color}
@@ -739,7 +820,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       setMenu(null);
                     }}
                     className={cn(
-                      "h-5 w-5 rounded-full border border-black/20 transition-transform hover:scale-110",
+                      "h-6 w-6 rounded-full border border-black/20 transition-transform hover:scale-110",
                       settings?.clusterColors?.[menu.id] === color &&
                         "ring-2 ring-skyhook-400 ring-offset-1 ring-offset-theme-surface",
                     )}

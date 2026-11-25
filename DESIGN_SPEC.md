@@ -25,7 +25,7 @@ Both reference repositories were studied at source level before implementation.
 | Component | Source | Notes |
 |---|---|---|
 | Application shell / window layout | **Freelens** | `packages/core/src/renderer/components/cluster-manager`, `layout/main-layout.tsx` |
-| Top bar | **Freelens** | 40px drag region; home/back/forward on the left, window controls on Win/Linux |
+| Top bar | **Freelens** | 36px drag region; home/back/forward on the left, window controls on Win/Linux |
 | Hotbar (cluster rail) | **Freelens** | 75px, 40px cells with 12px margins; curated cells, not a raw context dump |
 | Cluster catalog | **Freelens** | `Catalog` page with its own menu sidebar and list layout |
 | Welcome screen | **Freelens** | Centered welcome column + actions; mLens merges it into the catalog hero |
@@ -64,7 +64,7 @@ not ship a Go backend.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Top bar · 44px · drag region · home/back · cluster pill · search · ⚙ │
+│ Top bar · 36px · drag region · home/back · cluster pill · search · ⚙ │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Cluster tabs · 36px · open clusters, close = disconnect              │
 ├──────┬───────────────────────────────────────────────────────────────┤
@@ -248,16 +248,16 @@ selected files are still imported. Pasting YAML applies the same check.
   context, overflow menu (favourite, copy context, refresh namespaces, settings,
   catalog, disconnect).
 - Resource filter input.
-- Groups follow Freelens order: **Favorites, Nodes, Workloads, Config, Control,
-  Network, Storage, Namespaces, Events, User Management, Helm, Custom Resources**.
-  Nodes, Namespaces and Events are direct rows without submenus. Config keeps
-  workload configuration (ConfigMap, Secret, HPA/VPA, PDB, PriorityClass,
-  PriorityLevelConfiguration, RuntimeClass, PodTemplate); **Control** holds the
-  cluster machinery Config used to absorb (Lease, APIService, ControllerRevision,
-  CertificateSigningRequest, FlowSchema, ResourceQuota, LimitRange, mutating /
-  validating webhooks and admission policies). A category an update adds appears
-  at its default position, not after everything the user already reordered
-  (`mergeGroupOrder`).
+- Groups follow the desktop order: **Favorites, Nodes, Workloads, Config,
+  Network, Storage, Access, Cluster, Helm, Custom Resources**. Nodes is the only
+  direct top-level row; Namespaces and Events live inside Cluster. Config keeps
+  workload configuration (ConfigMap, Secret, HPA/VPA, PDB, PodTemplate);
+  **Access** holds ServiceAccounts, RBAC and CertificateSigningRequest;
+  **Cluster** holds Namespace, Event, Lease, APIService, ControllerRevision,
+  FlowSchema, ResourceQuota, LimitRange, webhooks and admission policies plus
+  PriorityClass / PriorityLevelConfiguration / RuntimeClass. A category an update
+  adds appears at its default position, not after everything the user already
+  reordered (`mergeGroupOrder`).
 - **Favorites has its own chevron**: pinned kinds start expanded (they were
   pinned on purpose), collapse like any group into `expandedGroups["__favorites"]`,
   and a hairline separates them from the ordered menu below.
@@ -271,11 +271,12 @@ selected files are still imported. Pasting YAML applies the same check.
 - Group rows are collapsible and show the number of kinds; kind rows show icon,
   display name and a server count.
 - **Level-1 alignment**: every top-level header — Favorites, Nodes, Workloads,
-  Config, Control, Network, Storage, Namespaces, Events, User Management, Helm,
-  Custom Resources — lays out `16px icon + name` from `pl-2`, so all names start
-  at the same x as a kind row (32px). The count, the disclosure chevron and the
-  drag grip sit on the **right**, so revealing the grip on hover never nudges
-  the label. Child groups (depth > 0) keep the indented `chevron + name` form.
+  Config, Network, Storage, Access, Cluster, Helm, Custom Resources — lays out
+  `16px icon + name` from `pl-2`, so all names start at the same x as a kind row
+  (32px). The count, the disclosure chevron and the drag grip sit on the
+  **right**, so revealing the grip on hover never nudges the label. Child groups
+  (depth > 0) keep the indented `chevron + name` form. Group headers and kind
+  rows are 28 px.
 - Counts are lower-bound-aware and never invented: unavailable counts are blank;
   the sidebar reports when counts cannot be read.
 - Bottom strip: namespace count + API server host.
@@ -431,13 +432,29 @@ tokens globally:
 - **Vim** — adapted from *Harry-Hopkinson/vim-vscode-theme* (MIT),
   vim-dark-medium (Gruvbox): `#282828` canvas, `#EBDBB2` text, yellow `#FABD2F`,
   green/red/blue Gruvbox ANSI.
+- **T Theme** — light ink-and-signal shell: white canvas, near-black text,
+  crisp grey borders and a high-visibility yellow `#FFDD2D` accent; matching
+  light Monaco and terminal palettes.
+- **T Black** — the same yellow signal on an inverted ink canvas
+  (`#17181A / #1D1E20`), with a dark Monaco and terminal palette.
+- **TG Theme** — light air-blue shell: white canvas, blue-grey borders and an
+  azure `#3390EC` accent; matching light Monaco and terminal palettes.
+- **TG Black** — the azure accent on a cool night canvas
+  (`#0E1621 / #17212B`), with a dark Monaco and terminal palette.
+- **M Theme** — light neutral shell: white canvas, cool grey borders and a red
+  `#EC022E` accent; matching light Monaco and terminal palettes.
+- **M Black** — the same red signal on the neutral night palette
+  (`#1D2023 / #2C3135`), with a dark Monaco and terminal palette.
 - Synthwave '84, Dark Islands, GitHub, Night Owl, Material, One Dark Pro,
-  One Dark, Catppuccin (Mocha), Jellybeans and Adwaita keep their own token
-  blocks, Monaco themes and terminal palettes.
+  One Dark, Catppuccin (Mocha), Jellybeans, Adwaita, Copilot, Min, Aura,
+  Slack Aubergine, Bluloco Dark, Om Theme, T Theme, T Black, TG Theme,
+  TG Black, M Theme and M Black keep their own token blocks, Monaco themes and
+  terminal palettes.
 
 Theme classes live in `design-system/styles/themes.css`; no component-specific
-theme hacks. Every named theme except GitHub Light and White forces dark mode;
-GitHub Light and White force light. Radar follows the Light/Dark/System control.
+theme hacks. Every named theme except GitHub Light, White, T Theme, TG Theme and
+M Theme forces dark mode; those five force light. Radar follows the
+Light/Dark/System control.
 The terminal palette is `settings.terminalTheme`: **Match app theme** (default)
 uses the light ANSI palette on light shells, **Dark** and **Light** force one
 regardless of the shell.
@@ -515,7 +532,7 @@ Rules:
 | table header | 40px | `px-4`, 12px uppercase |
 | badge | 24px | 12px, 0.5px border, 20px line-height |
 | terminal dock tab strip | 34px | compact |
-| top bar / status bar | 44 / 24px | shell chrome |
+| top bar / status bar | 36 / 24px | shell chrome |
 
 Shadows: `shadow-theme-sm/md/lg`, drawer shadow for the details panel. No
 gradients except the catalog hero background and cluster avatar tiles.

@@ -52,12 +52,12 @@ export function defaultSettings(): AppSettings {
     logTheme: "match",
     confirmBeforeDelete: true,
     showSystemNamespaces: false,
-    sidebarWidth: 236,
+    sidebarWidth: 224,
     dockHeight: 340,
     dockFontSize: 13,
     yamlInDock: true,
     logsInDock: true,
-    tableRowHeight: 44,
+    tableRowHeight: 36,
     tableToolbarFontSize: 14,
     tableTextSize: 14,
     tableFilterButtons: false,
@@ -71,6 +71,7 @@ export function defaultSettings(): AppSettings {
     terminalCopyOnSelect: false,
     timeZone: "local",
     collapseCatalogGroups: true,
+    colorfulCatalogIcons: false,
     favoriteKinds: [],
     hiddenClusters: [],
     hotbarOrder: [],
@@ -116,7 +117,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
+function sanitize(input: Partial<AppSettings>, fallbackSlotsPerPage = 10): Partial<AppSettings> {
   const out: Partial<AppSettings> = { ...input };
   if (out.theme && !["light", "dark", "system"].includes(out.theme)) delete out.theme;
   if (
@@ -145,6 +146,12 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
       "om",
       "vim",
       "white",
+      "t-theme",
+      "t-theme-black",
+      "tg-theme",
+      "tg-theme-black",
+      "m-theme",
+      "m-theme-black",
     ].includes(out.colorTheme)
   ) {
     delete out.colorTheme;
@@ -221,10 +228,11 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   }
   if (typeof out.yamlInDock !== "boolean") delete out.yamlInDock;
   if (typeof out.logsInDock !== "boolean") delete out.logsInDock;
+  if (typeof out.colorfulCatalogIcons !== "boolean") delete out.colorfulCatalogIcons;
   if (typeof out.tableRowHeight === "number") {
     out.tableRowHeight = [24, 28, 30, 32, 36, 40, 44, 48, 52].includes(Math.round(out.tableRowHeight))
       ? Math.round(out.tableRowHeight)
-      : 44;
+      : 36;
   }
   if (typeof out.tableToolbarFontSize === "number") {
     out.tableToolbarFontSize = clamp(Math.round(out.tableToolbarFontSize), 10, 22);
@@ -242,6 +250,10 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   if (typeof out.hotbarSlotsPerPage === "number") {
     out.hotbarSlotsPerPage = clamp(Math.round(out.hotbarSlotsPerPage), 4, 20);
   }
+  const pageSlots =
+    typeof out.hotbarSlotsPerPage === "number"
+      ? out.hotbarSlotsPerPage
+      : clamp(Math.round(fallbackSlotsPerPage), 4, 20);
   if (typeof out.fontScale === "number") {
     out.fontScale = clamp(Math.round(out.fontScale * 100) / 100, 0.5, 2);
   }
@@ -306,14 +318,14 @@ function sanitize(input: Partial<AppSettings>): Partial<AppSettings> {
   }
   if (out.hotbarSlots) {
     out.hotbarSlots = out.hotbarSlots
-      .slice(0, 10)
+      .slice(0, pageSlots)
       .map((entry) => (typeof entry === "string" ? entry : null));
   }
   if (out.hotbarPages) {
     out.hotbarPages = (Array.isArray(out.hotbarPages) ? out.hotbarPages : [])
       .slice(0, 12)
       .filter((page) => Array.isArray(page))
-      .map((page) => page.slice(0, 10).map((entry) => (typeof entry === "string" ? entry : null)));
+      .map((page) => page.slice(0, pageSlots).map((entry) => (typeof entry === "string" ? entry : null)));
     if (out.hotbarPages.length === 0) out.hotbarPages = [[]];
   }
   if (typeof out.hotbarPageIndex === "number" && Number.isFinite(out.hotbarPageIndex)) {
@@ -405,7 +417,7 @@ export class SettingsStore {
     const defaults = defaultSettings();
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, "utf8")) as Partial<AppSettings>;
-      const state = { ...defaults, ...sanitize(raw) };
+      const state = { ...defaults, ...sanitize(raw, defaults.hotbarSlotsPerPage) };
       // Existing settings written before the starter rule existed carry an
       // empty list. Seed it once so `*dev*` -> green works out of the box.
       if (state.clusterColorRules.length === 0) {
@@ -414,7 +426,7 @@ export class SettingsStore {
       // Migration: settings written before hotbar pages existed carry a single
       // `hotbarSlots` array — it becomes page one.
       if (!state.hotbarPages.some((page) => page.some(Boolean)) && state.hotbarSlots.length > 0) {
-        state.hotbarPages = [state.hotbarSlots.slice(0, 10)];
+        state.hotbarPages = [state.hotbarSlots.slice(0, state.hotbarSlotsPerPage)];
       }
       if (state.hotbarPages.length === 0) state.hotbarPages = [[]];
       state.hotbarPageIndex = Math.min(
@@ -468,7 +480,7 @@ export class SettingsStore {
   }
 
   update(patch: Partial<AppSettings>): AppSettings {
-    const next = { ...this.state, ...sanitize(patch) };
+    const next = { ...this.state, ...sanitize(patch, this.state.hotbarSlotsPerPage) };
     // Hotbar pages are authoritative; `hotbarSlots` mirrors the visible page
     // so older readers (and the docs) keep working.
     if (next.hotbarPages.length > 0) {

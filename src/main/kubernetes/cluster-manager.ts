@@ -436,7 +436,13 @@ export class ClusterManager {
 
   async podContainers(clusterId: ClusterId, namespace: string, name: string): Promise<PodContainerInfo[]> {
     const pod = await this.get({ clusterId, apiVersion: "v1", kind: "Pod", namespace, name });
-    const specContainers = ((pod.spec?.containers as Array<{ name: string; image: string }> | undefined) ?? []).concat(
+    const appContainers =
+      (pod.spec?.containers as Array<{
+        name: string;
+        image: string;
+        ports?: Array<{ name?: string; containerPort?: number; protocol?: string }>;
+      }> | undefined) ?? [];
+    const specContainers = appContainers.concat(
       (pod.spec?.initContainers as Array<{ name: string; image: string }> | undefined) ?? [],
     );
     const statuses =
@@ -448,6 +454,9 @@ export class ClusterManager {
       const status = statuses.find((candidate) => candidate.name === container.name);
       const state = (status?.state as Record<string, { reason?: string; startedAt?: string }> | undefined) ?? {};
       const stateKey = Object.keys(state)[0] ?? "waiting";
+      // Init containers are not serving ports; only app containers feed the
+      // port-forward picker.
+      const declaredPorts = appContainers.find((candidate) => candidate.name === container.name)?.ports ?? [];
       return {
         name: container.name,
         image: container.image,
@@ -455,6 +464,11 @@ export class ClusterManager {
         restartCount: Number(status?.restartCount ?? 0),
         state: stateKey,
         startedAt: state.running?.startedAt ?? state.terminated?.startedAt,
+        ports: declaredPorts.flatMap((port) => {
+          const containerPort = Number(port.containerPort);
+          if (!Number.isInteger(containerPort) || containerPort <= 0) return [];
+          return [{ name: port.name, containerPort, protocol: port.protocol ?? "TCP" }];
+        }),
       };
     });
   }

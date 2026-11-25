@@ -1,6 +1,6 @@
 {
   "name": "mlens",
-  "version": "v2.5.8",
+  "version": "v2.6.9",
   "description": "mLens — a modern desktop Kubernetes IDE",
   "desktopName": "io.mlens.app.desktop",
   "main": "./out/main/index.js",
@@ -16,13 +16,22 @@
     "debug:app": "electron --remote-debugging-port=9222 .",
     "debug:cdp": "node scripts/debug-cdp.mjs",
     "smoke:fake-kube": "node scripts/smoke-fake-kube.mjs",
+    "test:cluster:up": "bash tests/cluster/up.sh",
+    "test:cluster:down": "bash tests/cluster/down.sh",
     "build": "pnpm typecheck && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "pnpm build && electron-builder",
     "dist:mac": "pnpm build && electron-builder --mac",
     "dist:win": "pnpm build && electron-builder --win",
     "dist:linux": "pnpm build && electron-builder --linux",
-    "postinstall": "node scripts/postinstall.cjs && electron-builder install-app-deps"
+    "postinstall": "node scripts/postinstall.cjs && electron-builder install-app-deps",
+    "test:unit": "vitest run",
+    "test:e2e": "pnpm build && playwright test",
+    "test:e2e:local": "pnpm build && playwright test tests/e2e/local.spec.ts",
+    "coverage:unit": "node -e \"require('fs').mkdirSync('test-results',{recursive:true})\" && vitest run --coverage --reporter=default --reporter=junit --outputFile=coverage/unit/junit.xml",
+    "coverage:e2e": "pnpm build && node scripts/coverage.mjs",
+    "coverage": "pnpm coverage:unit && pnpm coverage:e2e && node scripts/sonar-test-report.mjs",
+    "test": "pnpm test:unit && pnpm test:e2e"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",
@@ -57,6 +66,9 @@
     "electron-vite": "^6.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "@playwright/test": "1.65.1",
+    "@vitest/coverage-v8": "5.1.1",
+    "vitest": "5.1.1"
   }
 }

@@ -29,15 +29,19 @@ export function ExecDialog({
   clusterId,
   namespace,
   pod,
+  mode = "exec",
 }: {
   open: boolean;
   onClose: () => void;
   clusterId: string;
   namespace: string;
   pod: string;
+  /** Attach to the running process instead of starting a shell. */
+  mode?: "exec" | "attach";
 }) {
   const openTerminal = useSessionStore((state) => state.openTerminal);
   const cluster = useCatalogStore((state) => state.clusters.find((entry) => entry.id === clusterId));
+  const isAttach = mode === "attach";
   const [containers, setContainers] = useState<PodContainerInfo[]>([]);
   const [container, setContainer] = useState("");
   const [shell, setShell] = useState(DEFAULT_POD_COMMAND);
@@ -82,9 +86,13 @@ export function ExecDialog({
       namespace,
       pod,
       container,
-      // The field may carry arguments (`sh -c "…"`); argv is parsed when the
-      // terminal starts so a pasted kubectl-style command works.
-      shell: shell.trim() || DEFAULT_POD_COMMAND,
+      ...(isAttach
+        ? { mode: "attach" as const }
+        : {
+            // The field may carry arguments (`sh -c "…"`); argv is parsed when
+            // the terminal starts so a pasted kubectl-style command works.
+            shell: shell.trim() || DEFAULT_POD_COMMAND,
+          }),
     });
     onClose();
   };
@@ -94,17 +102,28 @@ export function ExecDialog({
   // omitted so the template ends at `--` and can be extended by hand.
   const context = cluster?.context ?? cluster?.name ?? clusterId;
   const customCommand = shell.trim() !== DEFAULT_POD_COMMAND ? shell.trim() : "";
-  const kubectlCommand = [
-    "kubectl",
-    `--context=${shellArg(context)}`,
-    "-n",
-    shellArg(namespace),
-    "exec",
-    shellArg(pod),
-    ...(container ? ["-c", shellArg(container)] : []),
-    "--",
-    ...(customCommand ? [customCommand] : []),
-  ].join(" ");
+  const kubectlCommand = isAttach
+    ? [
+        "kubectl",
+        `--context=${shellArg(context)}`,
+        "-n",
+        shellArg(namespace),
+        "attach",
+        "-it",
+        shellArg(pod),
+        ...(container ? ["-c", shellArg(container)] : []),
+      ].join(" ")
+    : [
+        "kubectl",
+        `--context=${shellArg(context)}`,
+        "-n",
+        shellArg(namespace),
+        "exec",
+        shellArg(pod),
+        ...(container ? ["-c", shellArg(container)] : []),
+        "--",
+        ...(customCommand ? [customCommand] : []),
+      ].join(" ");
 
   const copyKubectl = async () => {
     try {
@@ -121,7 +140,7 @@ export function ExecDialog({
       open={open}
       onClose={onClose}
       width={720}
-      title="Exec into pod"
+      title={isAttach ? "Attach to pod" : "Exec into pod"}
       subtitle={`${namespace}/${pod}`}
       footer={
         <>
@@ -129,12 +148,12 @@ export function ExecDialog({
             Cancel
           </Button>
           <Button variant="secondary" disabled={loading || Boolean(error)} onClick={() => void copyKubectl()}>
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy kubectl"}
           </Button>
           <Button variant="primary" disabled={loading || Boolean(error) || !container} onClick={start}>
             <SquareTerminal className="h-3.5 w-3.5" />
-            Open terminal
+            {isAttach ? "Attach" : "Open terminal"}
           </Button>
         </>
       }
@@ -144,7 +163,7 @@ export function ExecDialog({
           <Spinner label="Reading containers…" />
         </div>
       ) : error ? (
-        <div className="rounded-md border border-red-500/30 bg-red-500/10 p-2 text-[calc(11px*var(--font-scale))] text-red-600 dark:text-red-400">
+        <div className="rounded-md border border-status-error-border bg-status-error-bg p-2 text-[calc(11px*var(--font-scale))] text-status-error">
           {error}
         </div>
       ) : (
@@ -165,28 +184,36 @@ export function ExecDialog({
               ))}
             </select>
           </label>
-          <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
-            Command
-            <input
-              value={shell}
-              list="mlens-exec-shells"
-              onChange={(event) => setShell(event.target.value)}
-              spellCheck={false}
-              className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
-              placeholder={DEFAULT_POD_COMMAND}
-            />
-            <datalist id="mlens-exec-shells">
-              {SHELLS.map((entry) => (
-                <option key={entry} value={entry} />
-              ))}
-            </datalist>
-            <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
-              Arguments are supported, e.g. sh -c "clear; (bash || ash || sh)" or powershell for Windows pods.
-            </span>
-          </label>
+          {isAttach ? (
+            <p className="rounded-md border border-theme-border bg-theme-elevated px-2.5 py-2 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              Attaches to the running process in the selected container; no new process is started.
+              Use <span className="font-mono">Exec</span> if you need a shell.
+            </p>
+          ) : (
+            <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+              Command
+              <input
+                value={shell}
+                list="mlens-exec-shells"
+                onChange={(event) => setShell(event.target.value)}
+                spellCheck={false}
+                className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+                placeholder={DEFAULT_POD_COMMAND}
+              />
+              <datalist id="mlens-exec-shells">
+                {SHELLS.map((entry) => (
+                  <option key={entry} value={entry} />
+                ))}
+              </datalist>
+              <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+                Arguments are supported, e.g. sh -c "clear; (bash || ash || sh)" or powershell for Windows pods.
+              </span>
+            </label>
+          )}
           <p className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-            The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl,
-            no local binary.
+            {isAttach
+              ? "The attach stream runs through the Kubernetes WebSocket in the bottom dock — no kubectl, no local binary."
+              : "The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl, no local binary."}
           </p>
           <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-elevated">
             <div className="border-b border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-tertiary">
@@ -196,8 +223,9 @@ export function ExecDialog({
               {kubectlCommand}
             </pre>
             <div className="border-t border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-              Copies a command with <span className="font-mono">--context</span> pinned to this cluster.
-              Paste it into an external terminal and append your command after <span className="font-mono">--</span>.
+              {isAttach
+                ? "Copies an attach command with --context pinned to this cluster."
+                : "Copies a command with --context pinned to this cluster. Paste it into an external terminal and append your command after --."}
             </div>
           </div>
         </div>

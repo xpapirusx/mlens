@@ -19,6 +19,8 @@ import { cn } from "../lib/cn";
 import { uiFontStack } from "../lib/fonts";
 import { setTimeZonePreference } from "../lib/format";
 import { useSmoothWheelScroll } from "../lib/smooth-wheel";
+import { hasOverlay } from "../lib/overlay";
+import { COLOR_THEMES, resolveDarkMode } from "../lib/theme";
 
 const EMPTY_RESOURCES: never[] = [];
 
@@ -106,6 +108,7 @@ export function AppShell() {
       if (event.repeat || event.altKey) return;
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
       if (event.code !== "KeyB" && event.key.toLowerCase() !== "b") return;
+      if (hasOverlay()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (activeClusterId) useSessionStore.getState().toggleDetails(activeClusterId);
@@ -117,6 +120,7 @@ export function AppShell() {
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      if (hasOverlay()) return;
       const target = event.target as HTMLElement | null;
       // Keep the editor open while interacting with itself, the restore tray,
       // a resource row (which opens a resource instead), dialogs and menus.
@@ -142,40 +146,11 @@ export function AppShell() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
       const themeName = settings.colorTheme ?? "radar";
-      const themed = [
-        "dracula",
-        "freelens",
-        "proton",
-        "synthwave",
-        "islands",
-        "github",
-        "night-owl",
-        "material",
-        "one-dark-pro",
-        "one-dark",
-        "catppuccin",
-        "jellybeans",
-        "adwaita",
-        "copilot",
-        "min",
-        "aura",
-        "slack",
-        "bluloco",
-        "github-light",
-        "om",
-        "vim",
-        "white",
-      ] as const;
-      for (const name of themed) {
+      for (const name of COLOR_THEMES) {
+        if (name === "radar") continue;
         document.documentElement.classList.toggle(`theme-${name}`, themeName === name);
       }
-      const forcedLight = themeName === "github-light" || themeName === "white";
-      const forcedDark = themeName !== "radar" && !forcedLight;
-      const dark =
-        !forcedLight &&
-        (forcedDark ||
-          settings.theme === "dark" ||
-          (settings.theme === "system" && media.matches));
+      const dark = resolveDarkMode(themeName, settings.theme, media.matches);
       document.documentElement.classList.toggle("dark", dark);
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
       // CSS var consumed by the font-size calc()s; spacing stays rem-anchored and unscaled.
@@ -206,8 +181,23 @@ export function AppShell() {
         target?.isContentEditable;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "k") {
+        // The palette may close itself with ⌘K; no other layer steals the key.
         event.preventDefault();
+        if (hasOverlay() && !paletteOpen) return;
         setPaletteOpen((open) => !open);
+        return;
+      }
+      // A dialog, menu, popover or the palette owns the keyboard while it is
+      // open. Global navigation must not run underneath it — and the native
+      // window/menu actions for these combos must not fire either.
+      if (hasOverlay()) {
+        if (
+          (mod && [",", "w", "n", "t", "b"].includes(event.key.toLowerCase())) ||
+          (mod && event.shiftKey && (event.code === "BracketLeft" || event.code === "BracketRight")) ||
+          (event.ctrlKey && !event.metaKey && event.key === "Tab")
+        ) {
+          event.preventDefault();
+        }
         return;
       }
       if (mod && event.key === ",") {
@@ -261,7 +251,6 @@ export function AppShell() {
         openTerminal(activeClusterId, { type: "local" });
         return;
       }
-      if (!mod && !typing && (paletteOpen || shortcutsOpen)) return;
       if (!mod && !typing && event.key === "?") {
         event.preventDefault();
         setShortcutsOpen(true);
@@ -323,7 +312,6 @@ export function AppShell() {
     selectKind,
     activeResources,
     paletteOpen,
-    shortcutsOpen,
     setActiveCluster,
     updateSettings,
   ]);

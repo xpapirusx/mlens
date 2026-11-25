@@ -52,9 +52,9 @@ function Banner({
 }) {
   const palette =
     tone === "error"
-      ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+      ? "border-status-error-border bg-status-error-bg text-status-error"
       : tone === "warning"
-        ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+        ? "border-status-warning-border bg-status-warning-bg text-status-warning"
         : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
   return (
     <div className={`rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))] leading-relaxed ${palette}`}>
@@ -364,7 +364,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
             {usageRows.map((row) => {
               const percent = row.allocatable > 0 && row.used !== undefined ? (row.used / row.allocatable) * 100 : 0;
               const bar =
-                percent > 85 ? "bg-red-500" : percent > 60 ? "bg-amber-500" : "bg-emerald-500";
+                percent > 85 ? "bg-status-error-fill" : percent > 60 ? "bg-status-warning-fill" : "bg-status-success-fill";
               return (
                 <div key={row.key} className="card-inner-lg">
                   <div className="mb-1.5 flex items-baseline justify-between text-xs">

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, CircleExclamationPoint, LoaderCircle } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleExclamationPoint, LoaderCircle } from "lucide-react";
 import type { AppInfo, AppMetrics } from "@shared/types";
 import { useCatalogStore } from "../stores/catalog-store";
 import { useSessionStore } from "../stores/session-store";
 import { api } from "../lib/api";
 import { formatBytes } from "../lib/format";
+import { kindLabel } from "../lib/icons";
 import { cn } from "../lib/cn";
 import { ChangelogDialog } from "./ChangelogDialog";
 
@@ -20,6 +21,17 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   const activeContext = useSessionStore(
     (state) => (activeClusterId ? state.sessions[activeClusterId]?.info?.context : undefined),
   );
+  const selectedNamespaces = useSessionStore(
+    (state) => (activeClusterId ? state.sessions[activeClusterId]?.selectedNamespaces : undefined),
+  );
+  const selectedKind = useSessionStore(
+    (state) => (activeClusterId ? state.sessions[activeClusterId]?.selectedKind : null),
+  );
+  const locationLabel = selectedKind
+    ? selectedKind.kind === "__overview__"
+      ? "Overview"
+      : kindLabel(selectedKind.kind)
+    : null;
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
@@ -57,36 +69,67 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
 
   return (
     <>
-      <footer className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <footer
+        aria-label="Application status"
+        className="flex h-[var(--shell-statusbar-height)] shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary"
+      >
       <span className="flex items-center gap-1">
         {connected ? (
-          <CircleCheck className="h-2.5 w-2.5 text-emerald-500" />
+          <CircleCheck aria-hidden="true" className="h-2.5 w-2.5 text-status-success" />
         ) : clusterHealth?.status === "error" ? (
-          <CircleExclamationPoint className="h-2.5 w-2.5 text-red-500" />
+          <CircleExclamationPoint aria-hidden="true" className="h-2.5 w-2.5 text-status-error" />
         ) : activeClusterId ? (
-          <LoaderCircle className="h-2.5 w-2.5 animate-spin" />
+          <LoaderCircle aria-label="Connecting" className="h-2.5 w-2.5 animate-spin" />
         ) : (
           <span className="h-1.5 w-1.5 rounded-full bg-theme-text-disabled" />
         )}
         {activeCluster ? activeCluster.name : "No active cluster"}
+        {locationLabel ? (
+          <span className="flex min-w-0 items-center gap-0.5">
+            <ChevronRight aria-hidden="true" className="h-2.5 w-2.5 shrink-0 text-theme-text-disabled" />
+            <span className="max-w-[10rem] truncate text-theme-text-secondary">{locationLabel}</span>
+          </span>
+        ) : null}
         {connected && clusterHealth?.latencyMs ? (
           <span className="font-mono text-theme-text-disabled">{clusterHealth.latencyMs}ms</span>
         ) : null}
       </span>
       <span className="text-theme-text-disabled">·</span>
       <span>
-        {clusters.length} contexts · {sources.length} kubeconfig{sources.length === 1 ? "" : "s"}
+        {clusters.length} cluster{clusters.length === 1 ? "" : "s"} · {sources.length} kubeconfig source
+        {sources.length === 1 ? "" : "s"}
       </span>
       {settings && settings.refreshIntervalSeconds === 0 ? (
         <>
           <span className="text-theme-text-disabled">·</span>
-          <span className="text-amber-600 dark:text-amber-400">Auto-refresh off</span>
+          <span className="text-status-warning">Auto-refresh off</span>
         </>
       ) : null}
 
       <span className="ml-auto hidden items-center gap-2 sm:flex">
         {activeContext ? (
-          <span className="max-w-[16rem] truncate font-mono text-theme-text-disabled">{activeContext}</span>
+          <span className="max-w-[16rem] truncate font-mono text-theme-text-disabled" title={activeContext}>
+            {activeContext}
+          </span>
+        ) : null}
+        {activeClusterId && connected ? (
+          <span
+            className="flex items-center gap-1 rounded border border-theme-border/70 px-1 font-mono text-theme-text-tertiary"
+            title={
+              selectedNamespaces && selectedNamespaces.length > 0
+                ? `Namespace scope: ${selectedNamespaces.join(", ")}`
+                : "Namespace scope: all namespaces"
+            }
+          >
+            <span className="text-theme-text-disabled">ns</span>
+            <span className="max-w-[12rem] truncate">
+              {selectedNamespaces && selectedNamespaces.length > 0
+                ? selectedNamespaces.length === 1
+                  ? selectedNamespaces[0]
+                  : `${selectedNamespaces.length} selected`
+                : "all"}
+            </span>
+          </span>
         ) : null}
         {metrics ? (
           <span className="whitespace-nowrap font-mono text-theme-text-tertiary" title="Total CPU and memory across mLens processes">
@@ -102,7 +145,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
           className="-mx-1 rounded px-1 text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
           title="View changelog"
         >
-          mLens {info?.version ?? "v2.2.9"}
+          mLens {info?.version ?? "—"}
         </button>
       </span>
       </footer>

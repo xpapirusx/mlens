@@ -79,8 +79,11 @@ export function NamespacePicker({
         <button
           type="button"
           onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`Namespace scope: ${label}`}
           className={cn(
-            "flex h-8 max-w-[14rem] items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2.5 text-xs font-medium text-theme-text-primary transition-colors hover:bg-theme-hover",
+            "flex h-8 max-w-[14rem] items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2.5 text-xs font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
             open && "ring-1 ring-skyhook-500/50",
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
           )}
@@ -142,6 +145,7 @@ export function NamespacePicker({
             <button
               type="button"
               className="rounded px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+              aria-pressed={showSystemNamespaces}
               onClick={() => onShowSystemNamespacesChange(!showSystemNamespaces)}
             >
               {showSystemNamespaces ? "Hide system namespaces" : "Show system namespaces"}
@@ -167,6 +171,7 @@ export function ColumnPicker({
   onChange,
   onMove,
   onTogglePin,
+  onReset,
 }: {
   columns: ColumnDef[];
   hidden: Set<string>;
@@ -174,7 +179,15 @@ export function ColumnPicker({
   onChange: (hidden: string[]) => void;
   onMove: (key: string, direction: "up" | "down") => void;
   onTogglePin?: (key: string) => void;
+  /** Full reset: visibility, order and pins. Falls back to showing all. */
+  onReset?: () => void;
 }) {
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const visibleColumns = term
+    ? columns.filter((column) => column.label.toLowerCase().includes(term))
+    : columns;
+  const visibleCount = columns.filter((column) => !hidden.has(column.key)).length;
   return (
     <Menu
       width={240}
@@ -194,6 +207,8 @@ export function ColumnPicker({
             onClick={toggle}
             className={cn("shell-icon-button", open && "bg-theme-hover text-theme-text-primary")}
             aria-label="Choose columns"
+            aria-haspopup="menu"
+            aria-expanded={open}
           >
             <Columns3 className="h-4 w-4" />
           </button>
@@ -203,17 +218,32 @@ export function ColumnPicker({
       {({ close }) => (
         <>
           <div className="flex items-center justify-between px-2 py-1">
-            <MenuLabel>Columns</MenuLabel>
+            <MenuLabel>
+              Columns · {visibleCount}/{columns.length}
+            </MenuLabel>
             <button
               type="button"
               className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
-              onClick={() => onChange([])}
+              title="Reset column visibility, order and pins"
+              onClick={() => (onReset ? onReset() : onChange([]))}
             >
               Reset
             </button>
           </div>
+          {columns.length > 6 ? (
+            <div className="relative px-1 pb-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-theme-text-tertiary" />
+              <input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Filter columns…"
+                aria-label="Filter columns"
+                className="h-6 w-full rounded border border-theme-border bg-theme-elevated pl-7 pr-2 text-xs text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+              />
+            </div>
+          ) : null}
           <div className="max-h-80 overflow-y-auto">
-            {columns.map((column) => {
+            {visibleColumns.map((column) => {
               const disabled = column.key === "name";
               const checked = !hidden.has(column.key);
               return (
@@ -276,6 +306,9 @@ export function ColumnPicker({
                 </div>
               );
             })}
+            {visibleColumns.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-theme-text-disabled">No matching columns.</div>
+            ) : null}
           </div>
           <div className="mt-1 border-t border-theme-border pt-1">
             <button

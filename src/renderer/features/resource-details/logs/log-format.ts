@@ -251,17 +251,71 @@ export function ansiToHtml(text: string): string {
 }
 
 /**
- * Split an RFC3339 timestamp from a Kubernetes log line. Lines without one
- * (timestamps disabled in the stream, or plain output) keep all their text.
+ * Split an RFC3339 timestamp from a Kubernetes log line. Kubelet separates the
+ * timestamp with a space; copied zap console output sometimes uses a tab.
+ * Lines without one (timestamps disabled in the stream, or plain output) keep
+ * all their text.
  */
 export function parseLogLine(line: string): { timestamp: string; content: string } {
-  if (line.length > 30 && line[4] === "-" && line[7] === "-" && line[10] === "T") {
-    const spaceIdx = line.indexOf(" ");
-    if (spaceIdx > 20 && spaceIdx < 40) {
-      return { timestamp: line.slice(0, spaceIdx), content: line.slice(spaceIdx + 1) };
-    }
+  if (line.length > 20 && line[4] === "-" && line[7] === "-" && line[10] === "T") {
+    const match = /^(\S{20,40})[ \t]/.exec(line);
+    if (match) return { timestamp: match[1], content: line.slice(match[0].length) };
   }
   return { timestamp: "", content: line };
+}
+
+/** Levels zap's console encoder writes as the first tab-separated column. */
+const ZAP_LEVEL_RE =
+  /^(?:TRACE|TRC|DEBUG|DBG|DEBG|VERBOSE|INFO|INF|LOG|NOTICE|WARN|WARNING|WRN|ERROR|ERR|FATAL|FTL|PANIC|PNC|DPANIC|CRITICAL|CRIT|ALERT|EMERG|EMERGENCY|SEVERE|LEVEL\(-\d+\))$/i;
+
+export interface ZapConsoleRecord {
+  /** Raw level token as written (`INFO`, `ERROR`, `DEBUG`, …). */
+  level: string;
+  /** Logger name (`controller-runtime.cache`); empty when zap has no name. */
+  logger: string;
+  message: string;
+  /** Trailing JSON field object, when the line carries one. */
+  fields: Record<string, unknown> | null;
+}
+
+/**
+ * Parse zap's console (development) encoder, which controller-runtime and most
+ * Go operators use:
+ *
+ *     LEVEL<TAB>logger<TAB>message<TAB>{"key": value}
+ *
+ * The logger column is optional (`LEVEL<TAB>message<TAB>{…}`), and the field
+ * object is optional too. Anything that is not tab-separated zap output
+ * returns null so the line keeps its raw rendering.
+ */
+export function parseZapConsole(content: string): ZapConsoleRecord | null {
+  if (!content.includes("\t")) return null;
+  const parts = content.split("\t");
+  const level = parts[0].trim();
+  if (!ZAP_LEVEL_RE.test(level)) return null;
+  const rest = parts.slice(1);
+  if (rest.length === 0) return null;
+
+  let fields: Record<string, unknown> | null = null;
+  if (rest.length >= 2) {
+    const tail = rest[rest.length - 1].trim();
+    if (tail.startsWith("{") && tail.endsWith("}")) {
+      try {
+        const parsed: unknown = JSON.parse(tail);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          fields = parsed as Record<string, unknown>;
+          rest.pop();
+        }
+      } catch {
+        // Not a JSON field object; keep the text as part of the message.
+      }
+    }
+  }
+
+  const logger = rest.length >= 2 ? rest[0].trim() : "";
+  const message = (rest.length >= 2 ? rest.slice(1) : rest).join("\t").trim();
+  if (!message && !fields) return null;
+  return { level, logger, message, fields };
 }
 
 export interface JsonToken {

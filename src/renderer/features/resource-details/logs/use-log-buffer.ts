@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { isLogfmt } from "./log-format";
+import { isLogfmt, parseZapConsole } from "./log-format";
 import { detectLevel } from "./log-level";
 import type { LogEntry } from "./log-types";
 
@@ -14,7 +14,7 @@ function isJsonContent(content: string): boolean {
   return trimmed[0] === "{" && trimmed[trimmed.length - 1] === "}";
 }
 
-type RawLogEntry = Omit<LogEntry, "id" | "level" | "levelSource" | "isJson" | "isLogfmt">;
+type RawLogEntry = Omit<LogEntry, "id" | "level" | "levelSource" | "isJson" | "isLogfmt" | "isZap">;
 
 export interface LogBuffer {
   entries: LogEntry[];
@@ -45,13 +45,15 @@ export function useLogBuffer(): LogBuffer {
   const enrichEntry = useCallback((raw: RawLogEntry): LogEntry => {
     const isJson = isJsonContent(raw.content);
     const detected = detectLevel(raw.content);
+    const isZap = !isJson && parseZapConsole(raw.content) !== null;
     return {
       ...raw,
       id: idCounter.current++,
       level: detected.level,
       levelSource: detected.source,
       isJson,
-      isLogfmt: !isJson && isLogfmt(raw.content),
+      isLogfmt: !isJson && !isZap && isLogfmt(raw.content),
+      isZap,
     };
   }, []);
 

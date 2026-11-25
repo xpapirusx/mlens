@@ -10,6 +10,8 @@
 
   /* Text scale follows the fontScale setting (Tailwind's default values, wrapped
      in calc) so text-* utilities scale without touching the rem-anchored layout. */
+  --text-2xs: calc(0.625rem * var(--font-scale, 1));
+  --text-2xs--line-height: calc(0.875rem * var(--font-scale, 1));
   --text-xs: calc(0.75rem * var(--font-scale, 1));
   --text-xs--line-height: calc(1rem * var(--font-scale, 1));
   --text-sm: calc(0.875rem * var(--font-scale, 1));
@@ -51,17 +53,17 @@
   --color-accent-muted: var(--accent-muted);
   --color-accent-text: var(--accent-text);
 
-  --color-skyhook: #5088cc;
-  --color-skyhook-50: #ebf2fa;
-  --color-skyhook-100: #d2e2f4;
-  --color-skyhook-200: #a8c7e8;
-  --color-skyhook-300: #7eacdc;
-  --color-skyhook-400: #6a9fe0;
-  --color-skyhook-500: #5088cc;
-  --color-skyhook-600: #4a7cc9;
-  --color-skyhook-700: #3b66a8;
-  --color-skyhook-800: #2d4e82;
-  --color-skyhook-900: #1f365c;
+  --color-skyhook: var(--color-brand);
+  --color-skyhook-50: #eef1ff;
+  --color-skyhook-100: #dde3ff;
+  --color-skyhook-200: #c3cdff;
+  --color-skyhook-300: #a3b3ff;
+  --color-skyhook-400: #8a9dff;
+  --color-skyhook-500: var(--color-brand);
+  --color-skyhook-600: var(--color-brand-light);
+  --color-skyhook-700: #2f4bc4;
+  --color-skyhook-800: #263a9e;
+  --color-skyhook-900: #1d2c78;
 
   /* Semantic status */
   --color-semantic-success: var(--color-success);
@@ -70,27 +72,62 @@
   --color-semantic-info: var(--color-info);
   --color-semantic-alert: var(--color-alert);
 
-  /* K8s resource identity colors */
-  --color-k8s-internet: #5088cc;
-  --color-k8s-ingress: #8b5cf6;
-  --color-k8s-service: #3b82f6;
-  --color-k8s-deployment: #10b981;
-  --color-k8s-daemonset: #14b8a6;
-  --color-k8s-statefulset: #06b6d4;
-  --color-k8s-replicaset: #22c55e;
-  --color-k8s-pod: #84cc16;
-  --color-k8s-configmap: #f59e0b;
-  --color-k8s-secret: #ef4444;
-  --color-k8s-hpa: #ec4899;
-  --color-k8s-job: #a855f7;
-  --color-k8s-cronjob: #d946ef;
+  /* Status/destructive contract (see tokens.css). `text-status-success`,
+     `bg-status-error-bg`, `border-status-warning-border`, `text-danger`. */
+  --color-status-success: var(--status-success-text);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-warning: var(--status-warning-text);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-error: var(--status-error-text);
+  --color-status-error-bg: var(--status-error-bg);
+  --color-status-error-border: var(--status-error-border);
+  --color-status-info: var(--status-info-text);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-border: var(--status-info-border);
+  --color-status-cyan: var(--status-cyan-text);
+  --color-status-cyan-bg: var(--status-cyan-bg);
+  --color-status-cyan-border: var(--status-cyan-border);
+  --color-status-violet: var(--status-violet-text);
+  --color-status-violet-bg: var(--status-violet-bg);
+  --color-status-violet-border: var(--status-violet-border);
+  --color-status-orange: var(--status-orange-text);
+  --color-status-orange-bg: var(--status-orange-bg);
+  --color-status-orange-border: var(--status-orange-border);
+  --color-status-neutral: var(--status-neutral-text);
+  --color-status-neutral-bg: var(--status-neutral-bg);
+  --color-status-neutral-border: var(--status-neutral-border);
+  --color-status-success-fill: var(--status-success-fill);
+  --color-status-warning-fill: var(--status-warning-fill);
+  --color-status-error-fill: var(--status-error-fill);
+  --color-status-info-fill: var(--status-info-fill);
+  --color-danger: var(--danger-text);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
 
-  /* Radii */
-  --radius: 0.375rem;
+  /* K8s resource identity colors — light/dark pairs keep icons readable on
+     both the light Radar surfaces and the dark chrome. */
+  --color-k8s-internet: light-dark(#3b66a8, #8bb5ea);
+  --color-k8s-ingress: light-dark(#7c3aed, #a78bfa);
+  --color-k8s-service: light-dark(#2563eb, #60a5fa);
+  --color-k8s-deployment: light-dark(#059669, #34d399);
+  --color-k8s-daemonset: light-dark(#0d9488, #2dd4bf);
+  --color-k8s-statefulset: light-dark(#0891b2, #22d3ee);
+  --color-k8s-replicaset: light-dark(#16a34a, #4ade80);
+  --color-k8s-pod: light-dark(#4d7c0f, #a3e635);
+  --color-k8s-configmap: light-dark(#b45309, #fbbf24);
+  --color-k8s-secret: light-dark(#dc2626, #f87171);
+  --color-k8s-hpa: light-dark(#db2777, #f472b6);
+  --color-k8s-job: light-dark(#9333ea, #c084fc);
+  --color-k8s-cronjob: light-dark(#c026d3, #e879f9);
+
+  /* Radii — Paper/Graphite scale: 4 control, 6 input, 8 panel, 12 dialog. */
+  --radius: 0.25rem;
   --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
 
   /* Elevation */
   --shadow-theme-sm: var(--shadow-sm);

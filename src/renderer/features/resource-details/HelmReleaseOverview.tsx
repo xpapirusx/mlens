@@ -45,7 +45,7 @@ const ROW_BUTTON =
 const VIEW_BUTTON =
   "border-theme-border-light bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary";
 const ROLLBACK_BUTTON =
-  "border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300";
+  "border-status-warning-border bg-status-warning-bg text-status-warning hover:bg-status-warning-bg/70";
 const COMPARE_SELECTED =
   "border-skyhook-500/50 bg-skyhook-500/15 text-accent-text";
 
@@ -56,7 +56,7 @@ function CopyAction({ copied, onClick }: { copied: boolean; onClick: () => void 
       className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
       onClick={onClick}
     >
-      {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+      {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
       {copied ? "Copied" : "Copy"}
     </button>
   );
@@ -83,6 +83,10 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
 
   const revisions = (object.revisions ?? []) as HelmReleaseDetail["revisions"];
   const resources = (object.resources ?? []) as HelmReleaseDetail["resources"];
+  const orderedResources = [...resources].sort(
+    (left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name),
+  );
+  const visibleResources = orderedResources.slice(0, 60);
   const currentRevision = Number(spec.revision ?? 1);
 
   const [viewed, setViewed] = useState<HelmReleaseDetail | null>(null);
@@ -256,7 +260,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
                 className={cn(
                   "relative rounded-lg border p-3 transition-colors",
                   isCurrent
-                    ? "border-emerald-500/50 bg-emerald-500/5"
+                    ? "border-status-success-border bg-status-success-bg"
                     : isComparePick
                       ? "border-skyhook-500/50 bg-skyhook-500/10"
                       : isViewing
@@ -269,7 +273,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
                     className={cn(
                       "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold",
                       isCurrent
-                        ? "bg-emerald-500 text-white"
+                        ? "border border-status-success-border bg-status-success-bg text-status-success"
                         : "bg-theme-elevated text-theme-text-secondary",
                     )}
                   >
@@ -341,44 +345,39 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       {resources.length > 0 ? (
         <DetailSection title="Resources" icon={<Box />} count={resources.length}>
           <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
-            {resources
-              .slice()
-              .sort((left, right) => left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name))
-              .map((entry) => (
-                <button
-                  key={`${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`}
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-theme-hover"
-                  onClick={() => onNavigate(entry.kind, entry.name, entry.namespace, entry.apiVersion)}
-                  title={`Open ${entry.kind}/${entry.name}`}
-                >
-                  <span className="badge-sm status-violet shrink-0">{entry.kind}</span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
-                    {entry.name}
-                  </span>
-                  {entry.namespace && entry.namespace !== namespace ? (
-                    <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{entry.namespace}</span>
-                  ) : null}
-                </button>
-              ))}
+            {visibleResources.map((entry) => (
+              <button
+                key={`${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-theme-hover"
+                onClick={() => onNavigate(entry.kind, entry.name, entry.namespace, entry.apiVersion)}
+                title={`Open ${entry.kind}/${entry.name}`}
+              >
+                <span className="badge-sm status-violet shrink-0">{entry.kind}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                  {entry.name}
+                </span>
+                {entry.namespace && entry.namespace !== namespace ? (
+                  <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{entry.namespace}</span>
+                ) : null}
+              </button>
+            ))}
           </div>
-          {resources.length > 60 ? (
+          {orderedResources.length > visibleResources.length ? (
             <div className="mt-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-              Showing the first {resources.length} objects of this manifest.
+              Showing the first {visibleResources.length} of {orderedResources.length} objects in this manifest.
             </div>
           ) : null}
         </DetailSection>
       ) : null}
 
-      {notes ? (
-        <DetailSection
-          title={`Release notes · revision ${shownRevision}`}
-          icon={<FileText />}
-          actions={<CopyAction copied={copied === "notes"} onClick={() => copy("notes", notes)} />}
-        >
-          <TextBlock text={notes} empty="This revision has no release notes." />
-        </DetailSection>
-      ) : null}
+      <DetailSection
+        title={`Release notes · revision ${shownRevision}`}
+        icon={<FileText />}
+        actions={notes ? <CopyAction copied={copied === "notes"} onClick={() => copy("notes", notes)} /> : undefined}
+      >
+        <TextBlock text={notes} empty="This revision has no release notes." />
+      </DetailSection>
 
       {hooks.length > 0 ? (
         <DetailSection title={`Hooks (${hooks.length})`} icon={<GitBranch />} count={hooks.length}>

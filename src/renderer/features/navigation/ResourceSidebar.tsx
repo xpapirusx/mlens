@@ -15,6 +15,7 @@ import {
   Settings,
   SlidersHorizontal,
   Star,
+  TriangleExclamationPoint,
 } from "lucide-react";
 import type { ApiResourceInfo, ClusterSummary } from "@shared/types";
 import { useCatalogStore } from "../../stores/catalog-store";
@@ -24,7 +25,6 @@ import { kindColor, kindLabel, getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { CountBadge } from "../../design-system/components/Badge";
 import { SearchInput } from "../../design-system/components/SearchInput";
-import { Tooltip } from "../../design-system/components/Tooltip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { Spinner } from "../../design-system/components/Spinner";
 import { countFor, useResourceCounts } from "./useResourceCounts";
@@ -40,6 +40,7 @@ const EMPTY_GROUPS: Record<string, boolean> = {};
 const EMPTY_HIDDEN: string[] = [];
 const EMPTY_PINNED: string[] = [];
 const EMPTY_MOVES: Record<string, string> = {};
+const EMPTY_WARNINGS: string[] = [];
 
 export function ResourceSidebar({
   cluster,
@@ -66,6 +67,9 @@ export function ResourceSidebar({
   const info = useSessionStore((state) => state.sessions[clusterId]?.info) ?? null;
   const discoveryError = useSessionStore((state) => state.sessions[clusterId]?.discoveryError);
   const discovering = useSessionStore((state) => state.sessions[clusterId]?.discovering ?? false);
+  const discoveryWarnings =
+    useSessionStore((state) => state.sessions[clusterId]?.discoveryWarnings) ?? EMPTY_WARNINGS;
+  const refreshDiscovery = useSessionStore((state) => state.refreshDiscovery);
   const selectKind = useSessionStore((state) => state.selectKind);
   const toggleGroup = useSessionStore((state) => state.toggleGroup);
   const refreshNamespaces = useSessionStore((state) => state.refreshNamespaces);
@@ -387,7 +391,6 @@ export function ResourceSidebar({
     const pinned = favoriteKeys.includes(keyFor(resource));
     const indent = depth === 0 ? "pl-2" : depth === 1 ? "pl-6" : "pl-10";
     const itemKey = `${resource.apiVersion}|${resource.kind}`;
-    const moved = Boolean(catalogMoves[catalogKindKey(resource)]);
     return (
       <div
         key={`${resource.apiVersion}/${resource.kind}`}
@@ -410,7 +413,7 @@ export function ResourceSidebar({
           "group relative flex w-full items-center rounded-md pr-1.5 text-[calc(13px*var(--font-scale))] transition-colors",
           indent,
           active
-            ? "selection-strong selection-text"
+            ? "selection-strong selection-text shadow-[inset_2px_0_0_var(--accent)]"
             : "text-theme-text-secondary hover:bg-theme-hover/70 hover:text-theme-text-primary",
           draggingItem === itemKey && "opacity-40",
         )}
@@ -419,15 +422,19 @@ export function ResourceSidebar({
           type="button"
           onClick={() => selectKind(clusterId, { apiVersion: resource.apiVersion, kind: resource.kind })}
           title={`${resource.apiVersion} ${resource.kind}${resource.isCrd ? " (CRD)" : ""}`}
-          className="flex min-w-0 flex-1 items-center gap-2 py-[5px] text-left"
+          aria-current={active ? "page" : undefined}
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 py-1 text-left"
         >
-          <Icon className={cn("h-4 w-4 shrink-0", active ? "text-current" : kindColor(resource.kind))} />
-          {moved ? (
-            <span
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-skyhook-500/50"
-              title="Moved from another group"
-            />
-          ) : null}
+          <Icon
+            className={cn(
+              "h-4 w-4 shrink-0",
+              active
+                ? "text-current"
+                : settings?.colorfulCatalogIcons
+                  ? kindColor(resource.kind)
+                  : "text-theme-text-tertiary",
+            )}
+          />
           {resource.isCrd ? (
             <span className="min-w-0 flex-1 truncate text-[calc(12px*var(--font-scale))]">{resource.kind}</span>
           ) : (
@@ -545,6 +552,7 @@ export function ResourceSidebar({
             toggleGroup(clusterId, group.id, expanded);
             rememberGroup(group.id, !expanded);
           }}
+          aria-expanded={expanded}
           className={cn(
             "group flex h-8 w-full items-center rounded-md pr-2 font-semibold text-theme-text-tertiary transition-colors hover:bg-theme-hover/60 hover:text-theme-text-secondary",
             // Level 1 mirrors a kind row exactly (pl-2 + 16px icon + gap-2), so
@@ -557,14 +565,16 @@ export function ResourceSidebar({
         >
           {depth === 0 ? <GroupIcon className="h-4 w-4 shrink-0" /> : null}
           <span className="truncate">{group.title}</span>
-          {depth > 0 && catalogMoves[catalogGroupKey(group.id)] ? (
-            <span
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-skyhook-500/50"
-              title="Moved from another group"
-            />
-          ) : null}
-          <span className="ml-auto shrink-0 font-mono text-[calc(9px*var(--font-scale))] font-normal text-theme-text-disabled">
-            {expanded ? (aggregate ?? kindCount) : kindCount}
+          <span
+            className="ml-auto shrink-0 font-mono text-[calc(10px*var(--font-scale))] font-normal tabular-nums text-theme-text-disabled"
+            title={
+              aggregate !== null
+                ? `${kindCount} kind${kindCount === 1 ? "" : "s"} · ${aggregate} resource${aggregate === 1 ? "" : "s"} counted`
+                : `${kindCount} kind${kindCount === 1 ? "" : "s"}`
+            }
+          >
+            {kindCount}
+            <span className="sr-only">{kindCount === 1 ? " kind" : " kinds"}</span>
           </span>
           {expanded ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
           {depth === 0 ? (
@@ -603,11 +613,14 @@ export function ResourceSidebar({
           <span
             className={cn(
               "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-theme-sidebar",
-              status === "connected" ? "bg-emerald-500" : status === "error" ? "bg-red-500" : "bg-amber-500",
+              status === "connected" ? "bg-status-success-fill" : status === "error" ? "bg-status-error-fill" : "bg-status-warning-fill",
             )}
           />
         </div>
-        <div className="min-w-0 flex-1">
+        <div
+          className="min-w-0 flex-1"
+          title={`${info?.namespaces.length ?? 0} namespaces${info?.server ? `\n${info.server}` : ""}`}
+        >
           <div className="truncate text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary" title={cluster?.name}>
             {cluster?.name ?? "Cluster"}
           </div>
@@ -635,6 +648,9 @@ export function ResourceSidebar({
               onClick={toggle}
               className={cn("shell-icon-button h-6 w-6", open && "bg-theme-hover text-theme-text-primary")}
               title="Cluster actions"
+              aria-label="Cluster actions"
+              aria-haspopup="menu"
+              aria-expanded={open}
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
@@ -703,9 +719,17 @@ export function ResourceSidebar({
           size="sm"
           shortcut=""
           placeholder="Filter resources…"
+          aria-label="Filter resources"
           autoFocus={false}
         />
       </div>
+
+      <DiscoveryNotice
+        discovering={discovering}
+        error={discoveryError}
+        warnings={discoveryWarnings}
+        onRetry={() => void refreshDiscovery(clusterId)}
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-3">
         {!searching ? (
@@ -713,7 +737,7 @@ export function ResourceSidebar({
             type="button"
             onClick={() => selectKind(clusterId, { apiVersion: "", kind: "__overview__" })}
             className={cn(
-              "mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[calc(13px*var(--font-scale))] transition-colors",
+              "mb-1 flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-[calc(13px*var(--font-scale))] transition-colors",
               selected?.kind === "__overview__"
                 ? "selection-strong selection-text"
                 : "text-theme-text-secondary hover:bg-theme-hover/70 hover:text-theme-text-primary",
@@ -724,12 +748,6 @@ export function ResourceSidebar({
           </button>
         ) : null}
 
-        {discovering ? (
-          <div className="flex items-center gap-2 px-2 py-3">
-            <Spinner label="Discovering API resources…" />
-          </div>
-        ) : null}
-
         {!searching && favoriteResources.length > 0 ? (
           <div className="mb-1">
             <button
@@ -738,12 +756,13 @@ export function ResourceSidebar({
                 toggleGroup(clusterId, "__favorites", favoritesExpanded);
                 rememberGroup("__favorites", !favoritesExpanded);
               }}
+              aria-expanded={favoritesExpanded}
               className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-theme-hover/60 hover:text-theme-text-secondary"
               title={favoritesExpanded ? "Collapse favorites" : "Expand favorites"}
             >
               <Star className="h-4 w-4 shrink-0 fill-current" />
               <span className="truncate">Favorites</span>
-              <span className="ml-auto shrink-0 font-mono text-[calc(9px*var(--font-scale))] font-normal text-theme-text-disabled">
+              <span className="ml-auto shrink-0 font-mono text-[calc(10px*var(--font-scale))] font-normal tabular-nums text-theme-text-disabled">
                 {favoriteResources.length}
               </span>
               {favoritesExpanded ? (
@@ -764,16 +783,19 @@ export function ResourceSidebar({
 
         {filtered.map((group) => renderGroup(group))}
 
-        {discoveryError ? (
-          <div className="mx-1 mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-amber-700 dark:text-amber-300">
-            API discovery is partial: {discoveryError}
-          </div>
-        ) : null}
         {counts.error ? (
-          <div className="mx-1 mt-2 flex items-center gap-1 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
-            <RefreshCw className="h-2.5 w-2.5" />
-            Counts unavailable
-          </div>
+          <button
+            type="button"
+            title={counts.error}
+            aria-label={`Counts unavailable: ${counts.error}. Retry`}
+            onClick={() => counts.refresh()}
+            className="mx-1 mt-2 flex w-[calc(100%-0.5rem)] items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-2 py-1 text-left text-[calc(10px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+          >
+            <RefreshCw className={cn("h-2.5 w-2.5 shrink-0", counts.loading && "animate-spin")} />
+            <span className="min-w-0 flex-1 truncate">
+              {counts.partial ? "Some counts unavailable — retry" : "Counts unavailable — retry"}
+            </span>
+          </button>
         ) : null}
       </div>
       <div className="flex shrink-0 items-center justify-center px-1 pb-1.5">
@@ -787,31 +809,86 @@ export function ResourceSidebar({
           <PanelLeftClose className="h-4 w-4" />
         </button>
       </div>
-      <div className="flex shrink-0 items-center gap-2 border-t border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
-        <Tooltip content={`${info?.namespaces.length ?? 0} namespaces`} side="bottom" delay={140}>
-          <span className="shrink-0">{info?.namespaces.length ?? 0} namespaces</span>
-        </Tooltip>
-        <Tooltip
-          content={info?.server ?? ""}
-          side="bottom"
-          delay={140}
-          wrapperClassName="flex min-w-0 flex-1 justify-end"
-        >
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-            <span className="min-w-0 truncate">
-              {info?.server ? info.server.replace(/^https?:\/\//, "") : ""}
-            </span>
-          </span>
-        </Tooltip>
-      </div>
-
       <CatalogCustomizeDialog
         open={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
         groups={movedGroups}
       />
     </aside>
+  );
+}
+
+function DiscoveryNotice({
+  discovering,
+  error,
+  warnings,
+  onRetry,
+}: {
+  discovering: boolean;
+  error?: string | null;
+  warnings: string[];
+  onRetry: () => void;
+}) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  if (discovering) {
+    return (
+      <div className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-theme-border bg-theme-elevated px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+        <Spinner label="Discovering API resources…" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mx-2 mb-2 rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-error">
+        <div className="flex items-center gap-1.5 font-medium">
+          <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
+          API discovery failed
+        </div>
+        <div className="mt-1 max-h-24 overflow-y-auto break-words font-mono text-[calc(10px*var(--font-scale))] leading-relaxed opacity-80">
+          {error}
+        </div>
+        <button type="button" className="mt-1.5 font-medium underline hover:no-underline" onClick={onRetry}>
+          Retry discovery
+        </button>
+      </div>
+    );
+  }
+
+  if (warnings.length === 0) return null;
+
+  return (
+    <div className="mx-2 mb-2 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-warning">
+      <div className="flex items-center gap-1.5 font-medium">
+        <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
+        API discovery is partial
+      </div>
+      <div className="mt-0.5 leading-relaxed">
+        {warnings.length} API discovery request{warnings.length === 1 ? "" : "s"} failed; some kinds may be missing.
+      </div>
+      <div className="mt-1.5 flex items-center gap-3">
+        <button type="button" className="font-medium underline hover:no-underline" onClick={onRetry}>
+          Retry discovery
+        </button>
+        <button
+          type="button"
+          className="text-theme-text-secondary underline hover:no-underline"
+          onClick={() => setDetailsOpen((value) => !value)}
+        >
+          {detailsOpen ? "Hide details" : "Show details"}
+        </button>
+      </div>
+      {detailsOpen ? (
+        <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto border-t border-amber-500/20 pt-1.5 font-mono text-[calc(10px*var(--font-scale))] leading-relaxed opacity-80">
+          {warnings.map((warning, index) => (
+            <li key={`${index}-${warning}`} className="break-words">
+              {warning}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

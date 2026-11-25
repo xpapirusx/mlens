@@ -5,14 +5,38 @@
 
 @layer components {
   /* ── Buttons ─────────────────────────────────────────────── */
+  .btn-brand,
+  .btn-brand-muted,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-danger,
+  .btn-subtle {
+    outline: none;
+  }
+  .btn-brand:focus-visible,
+  .btn-brand-muted:focus-visible,
+  .btn-secondary:focus-visible,
+  .btn-ghost:focus-visible,
+  .btn-danger:focus-visible,
+  .btn-subtle:focus-visible {
+    box-shadow:
+      0 0 0 var(--focus-ring-width) var(--bg-surface),
+      0 0 0 calc(var(--focus-ring-width) + 2px) var(--focus-ring-strong);
+  }
+
   .btn-brand {
     background-color: var(--color-brand);
-    color: white;
-    border-radius: 0.625rem;
-    transition: background-color 0.15s ease;
+    color: var(--brand-contrast);
+    border-radius: 0.375rem;
+    transition:
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
   .btn-brand:hover {
     background-color: var(--color-brand-light);
+  }
+  .btn-brand:active {
+    background-color: light-dark(var(--color-brand-light), var(--color-brand));
   }
   .btn-brand:disabled {
     opacity: 0.5;
@@ -21,8 +45,8 @@
 
   .btn-brand-muted {
     background-color: light-dark(var(--color-brand-light), color-mix(in srgb, var(--color-brand) 60%, black));
-    color: white;
-    border-radius: 0.625rem;
+    color: var(--brand-contrast);
+    border-radius: 0.375rem;
     transition: background-color 0.15s ease;
   }
   .btn-brand-muted:hover {
@@ -33,11 +57,14 @@
     border: 1px solid var(--border-default);
     background-color: var(--bg-surface);
     color: var(--text-primary);
-    border-radius: 0.625rem;
-    transition: background-color 0.15s ease;
+    border-radius: 0.375rem;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
   }
   .btn-secondary:hover {
     background-color: var(--bg-hover);
+    border-color: var(--border-light);
   }
   .btn-secondary:disabled {
     opacity: 0.5;
@@ -46,7 +73,7 @@
 
   .btn-ghost {
     color: var(--text-secondary);
-    border-radius: 0.5rem;
+    border-radius: 0.375rem;
     transition:
       background-color 0.12s ease,
       color 0.12s ease;
@@ -57,6 +84,42 @@
   }
   .btn-ghost:disabled {
     color: var(--text-disabled);
+    pointer-events: none;
+  }
+
+  .btn-subtle {
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    border-radius: 0.375rem;
+    transition:
+      background-color 0.12s ease,
+      color 0.12s ease;
+  }
+  .btn-subtle:hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .btn-subtle:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .btn-danger {
+    color: var(--danger-text);
+    border: 1px solid var(--danger-border);
+    background-color: var(--danger-bg);
+    border-radius: 0.375rem;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+  }
+  .btn-danger:hover {
+    background-color: var(--danger-bg-hover);
+    border-color: var(--status-error-text);
+  }
+  .btn-danger:disabled {
+    opacity: 0.5;
     pointer-events: none;
   }
 
@@ -78,7 +141,7 @@
   .dialog {
     background-color: var(--bg-surface);
     border: 0.5px solid var(--border-default);
-    border-radius: 0.875rem;
+    border-radius: 0.75rem;
     box-shadow: var(--shadow-lg);
   }
 
@@ -120,7 +183,7 @@
     gap: 0.25rem;
     padding: 0.0625rem 0.375rem;
     font-size: calc(0.6875rem * var(--font-scale, 1));
-    border-radius: 0.375rem;
+    border-radius: 0.25rem;
     border-width: 0.5px;
     border-style: solid;
     border-color: transparent;
@@ -135,17 +198,33 @@
   }
 
   /* ── Inner cards ─────────────────────────────────────────── */
+  /* Document-style sub-section: a hairline, not a card inside a card. */
   .card-inner {
-    background: var(--bg-base);
-    border-radius: 0.375rem;
-    border: 1px solid var(--border-subtle);
-    padding: 0.5rem;
+    background: transparent;
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    padding: 0.5rem 0;
   }
   .card-inner-lg {
-    background: var(--bg-base);
-    border-radius: 0.625rem;
-    border: 1px solid var(--border-subtle);
-    padding: 0.75rem;
+    background: transparent;
+    border-radius: 0;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    padding: 0.75rem 0;
+  }
+
+  /* Sticky data cells must be opaque: the table scrolls underneath them.
+     The selected/hover background is mixed with the surface so the three-dot
+     actions cell never lets row content show through. */
+  .row-sticky-cell {
+    background-color: var(--bg-surface);
+  }
+  [data-resource-row="true"]:hover .row-sticky-cell:not([data-selected="true"]) {
+    background-color: color-mix(in srgb, var(--bg-hover) 60%, var(--bg-surface));
+  }
+  .row-sticky-cell[data-selected="true"] {
+    background-color: color-mix(in srgb, var(--color-brand) 16%, var(--bg-surface));
   }
 
   /* ── Hairlines ───────────────────────────────────────────── */
@@ -169,74 +248,97 @@
 
   /* ── Status badges ───────────────────────────────────────── */
   .status-healthy {
-    background-color: light-dark(#d1fae5, rgba(6, 78, 59, 0.5));
-    color: light-dark(#047857, #6ee7b7);
-    border-color: light-dark(#6ee7b7, rgba(6, 78, 59, 0.4));
+    background-color: var(--status-success-bg);
+    color: var(--status-success-text);
+    border-color: var(--status-success-border);
   }
   .status-degraded {
-    background-color: light-dark(#fef3c7, rgba(120, 53, 15, 0.5));
-    color: light-dark(#92400e, #fcd34d);
-    border-color: light-dark(#fcd34d, rgba(120, 53, 15, 0.4));
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning-text);
+    border-color: var(--status-warning-border);
   }
   .status-alert {
-    background-color: light-dark(#ffedd5, rgba(124, 45, 18, 0.5));
-    color: light-dark(#c2410c, #fdba74);
-    border-color: light-dark(#fdba74, rgba(124, 45, 18, 0.4));
+    background-color: var(--status-orange-bg);
+    color: var(--status-orange-text);
+    border-color: var(--status-orange-border);
   }
   .status-unhealthy {
-    background-color: light-dark(#fee2e2, rgba(127, 29, 29, 0.5));
-    color: light-dark(#b91c1c, #fca5a5);
-    border-color: light-dark(#fca5a5, rgba(127, 29, 29, 0.4));
+    background-color: var(--status-error-bg);
+    color: var(--status-error-text);
+    border-color: var(--status-error-border);
   }
   .status-neutral {
-    background-color: light-dark(#e0f2fe, rgba(12, 74, 110, 0.5));
-    color: light-dark(#0369a1, #7dd3fc);
-    border-color: light-dark(#7dd3fc, rgba(12, 74, 110, 0.4));
+    background-color: var(--status-info-bg);
+    color: var(--status-info-text);
+    border-color: var(--status-info-border);
   }
   .status-unknown {
-    background-color: var(--bg-elevated);
-    color: var(--text-secondary);
-    border-color: var(--border-default);
+    background-color: var(--status-neutral-bg);
+    color: var(--status-neutral-text);
+    border-color: var(--status-neutral-border);
   }
   .status-violet {
-    background-color: light-dark(rgba(139, 92, 246, 0.15), rgba(139, 92, 246, 0.2));
-    color: light-dark(#7c3aed, #a78bfa);
-    border-color: transparent;
+    background-color: var(--status-violet-bg);
+    color: var(--status-violet-text);
+    border-color: var(--status-violet-border);
   }
   .status-purple {
-    background-color: light-dark(rgba(168, 85, 247, 0.15), rgba(168, 85, 247, 0.2));
+    background-color: light-dark(rgba(168, 85, 247, 0.12), rgba(168, 85, 247, 0.2));
     color: light-dark(#9333ea, #c084fc);
     border-color: transparent;
   }
   .status-orange {
-    background-color: light-dark(rgba(249, 115, 22, 0.15), rgba(249, 115, 22, 0.2));
-    color: light-dark(#ea580c, #fb923c);
-    border-color: transparent;
+    background-color: var(--status-orange-bg);
+    color: var(--status-orange-text);
+    border-color: var(--status-orange-border);
   }
   .status-green {
-    background-color: light-dark(rgba(34, 197, 94, 0.15), rgba(34, 197, 94, 0.2));
-    color: light-dark(#15803d, #4ade80);
-    border-color: transparent;
+    background-color: var(--status-success-bg);
+    color: var(--status-success-text);
+    border-color: var(--status-success-border);
   }
   .status-red {
-    background-color: light-dark(rgba(239, 68, 68, 0.15), rgba(239, 68, 68, 0.2));
-    color: light-dark(#b91c1c, #f87171);
-    border-color: transparent;
+    background-color: var(--status-error-bg);
+    color: var(--status-error-text);
+    border-color: var(--status-error-border);
   }
   .status-amber {
-    background-color: light-dark(rgba(234, 179, 8, 0.15), rgba(234, 179, 8, 0.2));
-    color: light-dark(#a16207, #facc15);
-    border-color: transparent;
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning-text);
+    border-color: var(--status-warning-border);
   }
   .status-blue {
-    background-color: light-dark(rgba(59, 130, 246, 0.15), rgba(59, 130, 246, 0.2));
-    color: light-dark(#2563eb, #60a5fa);
-    border-color: transparent;
+    background-color: var(--status-info-bg);
+    color: var(--status-info-text);
+    border-color: var(--status-info-border);
   }
   .status-cyan {
-    background-color: light-dark(rgba(6, 182, 212, 0.15), rgba(6, 182, 212, 0.2));
-    color: light-dark(#0891b2, #22d3ee);
-    border-color: transparent;
+    background-color: var(--status-cyan-bg);
+    color: var(--status-cyan-text);
+    border-color: var(--status-cyan-border);
+  }
+
+  /* Text-only status tones — used by table cells and detail properties. */
+  .status-text-healthy {
+    color: var(--status-success-text);
+  }
+  .status-text-warning {
+    color: var(--status-warning-text);
+  }
+  .status-text-error {
+    color: var(--status-error-text);
+  }
+  .status-text-info {
+    color: var(--status-info-text);
+  }
+  .status-text-neutral {
+    color: var(--status-neutral-text);
+  }
+  .status-text-violet {
+    color: var(--status-violet-text);
+  }
+  .status-text-orange {
+    color: var(--status-orange-text);
   }
 
   /* Kind outline pill — colored label, no fill (Radar drawer header). */
@@ -258,8 +360,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--control-sm);
+    height: var(--control-sm);
     border-radius: 0.375rem;
     color: var(--text-secondary);
     transition:
@@ -269,6 +371,10 @@
   .shell-icon-button:hover {
     background-color: var(--bg-hover);
     color: var(--text-primary);
+  }
+  .shell-icon-button:focus-visible {
+    outline: var(--focus-ring-width) solid var(--border-focus);
+    outline-offset: var(--focus-ring-offset);
   }
   .shell-icon-button:disabled {
     color: var(--text-disabled);
@@ -282,13 +388,13 @@
   .shell-panel {
     background-color: var(--bg-surface);
     border: 1px solid var(--border-default);
-    border-radius: 0.625rem;
+    border-radius: 0.5rem;
   }
 
   .menu-surface {
     background-color: var(--bg-surface);
     border: 0.5px solid var(--border-default);
-    border-radius: 0.625rem;
+    border-radius: 0.5rem;
     box-shadow: var(--shadow-lg);
   }
 
@@ -308,6 +414,13 @@
     background-color: var(--bg-elevated);
     color: var(--text-primary);
     outline: none;
+  }
+  .menu-item:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--focus-ring-strong);
+  }
+  .menu-item:disabled {
+    cursor: default;
+    opacity: 0.4;
   }
   .menu-item[data-danger="true"] {
     color: light-dark(#b91c1c, #f87171);
@@ -367,7 +480,7 @@
     gap: 0.5rem;
     max-width: 18rem;
     padding: 0.375rem 0.625rem;
-    border-radius: 0.5rem;
+    border-radius: 0.375rem;
     font-size: calc(13px * var(--font-scale, 1));
     color: var(--text-tertiary);
     border: 0.5px solid transparent;
@@ -377,9 +490,13 @@
     background-color: color-mix(in srgb, var(--bg-elevated) 60%, transparent);
     color: var(--text-secondary);
   }
+  .dock-tab:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 1px;
+  }
   .dock-tab[data-active="true"] {
-    background-color: color-mix(in srgb, var(--color-brand) 14%, var(--bg-surface));
-    border-color: color-mix(in srgb, var(--color-brand) 38%, var(--border-default));
+    background-color: transparent;
+    border-color: transparent;
     color: var(--text-primary);
     box-shadow: inset 0 -2px 0 var(--color-brand);
   }

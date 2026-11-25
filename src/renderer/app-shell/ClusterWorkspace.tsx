@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApiResourceInfo } from "@shared/types";
 import { Check, Copy, LoaderCircle, Server, ServerCrash } from "lucide-react";
 import { useCatalogStore } from "../stores/catalog-store";
 import {
@@ -7,7 +6,6 @@ import {
   useSessionStore,
 } from "../stores/session-store";
 import { ResourceSidebar } from "../features/navigation/ResourceSidebar";
-import { PageTabs } from "../features/resource-browser/PageTabs";
 import { EditorTray } from "../features/resource-details/ResourceTabs";
 import { EditorArea } from "../features/editor/EditorArea";
 import { ResourceBrowser } from "../features/resource-browser/ResourceBrowser";
@@ -21,9 +19,6 @@ const CONNECT_STEPS = [
   { key: "discovery", label: "Discovering API resources" },
 ] as const;
 
-// Stable fallback: selector results must keep their identity (React #185).
-const EMPTY_RESOURCES: ApiResourceInfo[] = [];
-
 export function ClusterWorkspace({ clusterId, active }: { clusterId: string; active: boolean }) {
   // A14: field-level session selectors — dock/drawer/kindState writes from
   // other components no longer re-render the whole workspace subtree.
@@ -32,7 +27,6 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   const connectPercent = useSessionStore((state) => state.sessions[clusterId]?.connectPercent);
   const connectError = useSessionStore((state) => state.sessions[clusterId]?.error);
   const sidebarWidth = useSessionStore((state) => state.sessions[clusterId]?.sidebarWidth);
-  const resources = useSessionStore((state) => state.sessions[clusterId]?.resources) ?? EMPTY_RESOURCES;
   const editorMinimized = useSessionStore(
     (state) => state.sessions[clusterId]?.editor.minimized ?? false,
   );
@@ -108,7 +102,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
     };
   }, [resizing, clusterId, setSidebarWidth, updateSettings]);
 
-  const width = sidebarWidth ?? settings?.sidebarWidth ?? 236;
+  const width = sidebarWidth ?? settings?.sidebarWidth ?? 224;
   const sidebarCollapsed = settings?.sidebarCollapsed ?? false;
   const cluster = clusters.find((entry) => entry.id === clusterId);
   const stage = connectStage ?? "api";
@@ -147,7 +141,17 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
               style={{ width: `${percent}%` }}
             />
           </div>
-          <div className="w-full space-y-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div
+            role="progressbar"
+            aria-label="Connection progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="sr-only"
+          >
+            {percent}%
+          </div>
+          <div aria-live="polite" className="w-full space-y-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
             {CONNECT_STEPS.map((step, index) => {
               const done = index < stepIndex;
               const current = index === stepIndex && stage !== "done";
@@ -155,9 +159,9 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
                 <div key={step.key} className="flex items-center gap-2">
                   <span className="flex h-3 w-3 shrink-0 items-center justify-center">
                     {done ? (
-                      <Check className="h-3 w-3 text-emerald-500" />
+                      <Check aria-hidden="true" className="h-3 w-3 text-status-success" />
                     ) : current ? (
-                      <LoaderCircle className="h-3 w-3 animate-spin text-skyhook-500" />
+                      <LoaderCircle aria-hidden="true" className="h-3 w-3 animate-spin text-skyhook-500" />
                     ) : (
                       <span className="h-1.5 w-1.5 rounded-full bg-theme-text-disabled/40" />
                     )}
@@ -174,7 +178,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
                     {step.label}
                   </span>
                   {done ? (
-                    <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-emerald-500">done</span>
+                    <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-status-success">done</span>
                   ) : current ? (
                     <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">loading…</span>
                   ) : null}
@@ -208,8 +212,8 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
       <div className="flex flex-1 items-center justify-center bg-theme-base p-6">
         <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-theme-border bg-theme-surface shadow-theme-md">
           <div className="flex items-start gap-3 border-b border-theme-border px-5 py-4">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-500">
-              <ServerCrash className="h-4 w-4" />
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-status-error-border bg-status-error-bg text-status-error">
+              <ServerCrash className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
@@ -228,7 +232,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-theme-border bg-theme-base/60 px-5 py-3">
             <Button variant="ghost" size="sm" onClick={() => void copyError()}>
-              {errorCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+              {errorCopied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}
               {errorCopied ? "Copied" : "Copy error"}
             </Button>
             <div className="ml-auto flex gap-2">
@@ -267,7 +271,6 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <PageTabs clusterId={clusterId} resources={resources} />
         <ResourceBrowser
           clusterId={clusterId}
           active={active}

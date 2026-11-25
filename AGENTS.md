@@ -20,6 +20,10 @@ code. The product decisions live in `DESIGN_SPEC.md`; the technical contract in
    `RESOURCE_TABLE_PERFORMANCE_PROPOSALS.md` before touching lists, watches,
    tables or metrics.
 5. `CHANGELOG.md` for the current version and recent user-facing batches.
+6. `FRONTEND_AUDIT.md` for the design-system contract, accessibility baseline,
+   status-colour tokens and the remaining frontend backlog.
+7. `FRONTEND_IMPROVEMENTS_RU.md` for the Russian, prioritised UX/UI proposal
+   backlog (what to do next, not what is already done).
 
 Do not re-derive the architecture from scratch; the repository is deliberately
 documented for repeat agent runs.
@@ -201,8 +205,9 @@ Important:
 - Counts use `limit=1` + `remainingItemCount`. Fetch counts only for the
   **resource page currently open** in the browser, plus **Nodes** and **CRD
   definitions**; never for expanded/collapsed sidebar groups, favorites or
-  search results. Group headers show a resource total only when every listable
-  kind in the group has been counted, otherwise the kind count. Poll at ≥120s.
+  search results. Group headers always show the number of **kinds** (announced
+  as such); the tooltip adds the resource total when every listable kind in the
+  group has been counted. Poll at ≥120s.
 - Metrics (`metrics.k8s.io`) are optional. Missing metrics must render `–`, never
   zero or invented values. Table metrics are fetched only when CPU/Memory columns
   are visible, at ≥60s. The Metrics tab's mini charts read
@@ -234,7 +239,10 @@ Important:
   client strips it and does not send a port prefix. Do not replace this with a
   shell-out to kubectl. Starting a forward opens `http://127.0.0.1:<port>` in
   the system browser when `settings.portForwardOpenBrowser` is on (default);
-  the start dialog exposes the checkbox.
+  the start dialog exposes the checkbox. The dialog defaults the local port to
+  a random free port (`portForward.suggest`, reroll with the shuffle button;
+  `0` still lets main pick one) and, when the pod declares more than one
+  container port, offers them in a `container · name · port/protocol` picker.
 - Terminal shells get a generated, context-pinned kubeconfig (0600) via
   `KUBECONFIG`; never modify the user's kubeconfig.
 - Kubeconfig import accepts **any file** (the picker defaults to *All files*,
@@ -322,9 +330,10 @@ Important:
   the tab on ~30k DOM rows. While the focused pane shows the Logs tab,
   `⌘F`/`Ctrl+F` opens **Find in logs** (the table search yields that shortcut);
   Enter/Shift+Enter walk the matches. The viewer is Radar's: level chips with
-  counts, structured JSON/logfmt summaries, ANSI, timestamp formats, stack
-  grouping, and a frozen reading window when the user scrolls away from live
-  output.
+  counts, structured JSON/logfmt/zap-console summaries (level, logger, message,
+  expandable JSON fields), ANSI, timestamp formats, stack grouping (including
+  blank-line-separated Go frames), and a frozen reading window when the user
+  scrolls away from live output.
 - The namespace scope picker lists **All namespaces** first, then the currently
   selected namespaces (after a separator), then the rest alphabetically. Search
   and the system-namespace toggle filter both groups; **Enter** selects the exact
@@ -336,6 +345,10 @@ Important:
   only a kind/cluster change or the first load shows the loading state.
 - Status: semantic tone only (`success/warning/error/info/neutral`). Use
   `resourceStatus` and `StatusBadge`; do not invent status strings ad hoc.
+  Status colour comes from the `--status-*` tokens in `tokens.css` (text, badge
+  background/border, and chart `*-fill`); never use raw `emerald`/`red`/`amber`
+  Tailwind values for a Kubernetes state. The full contract is in
+  `FRONTEND_AUDIT.md`.
   Workloads say **Updating** (warning) while `observedGeneration` lags or
   replicas are still being replaced, **Not ready/Failed** (error) when nothing
   is serving or a condition failed; Pods expose the real blocker — Pending /
@@ -360,13 +373,15 @@ Important:
   control offers open/status, name, recent and kubeconfig source; the choice is
   persisted as `settings.catalogSort`, and the Recent view always orders by
   `recentClusters`.
-- Sidebar order (Freelens): Favorites, Nodes, Workloads, Config, Control, Network,
-  Storage, Namespaces, Events, User Management, Helm, Custom Resources. Nodes/Namespaces/Events
-  are direct rows. Config = workload configuration (ConfigMap/Secret/HPA/VPA/PDB/
-  PriorityClass/PriorityLevelConfiguration/RuntimeClass/PodTemplate); Control =
-  cluster machinery (Lease, APIService, ControllerRevision, CSR, FlowSchema,
-  ResourceQuota, LimitRange, webhooks, admission policies). Custom Resources
-  contains Definitions + one child per API group.
+- Sidebar order (Freelens): Favorites, Nodes, Workloads, Config, Network, Storage,
+  Access, Cluster, Helm, Custom Resources. Nodes is the only direct top-level row;
+  Namespaces and Events live inside **Cluster**. Config = workload configuration
+  (ConfigMap/Secret/HPA/VPA/PDB/PodTemplate); Access = ServiceAccounts, RBAC and
+  CSR; Cluster = Namespace, Event, Lease, APIService, ControllerRevision,
+  FlowSchema, ResourceQuota, LimitRange, webhooks, admission policies and
+  Priority/RuntimeClass. Custom Resources contains Definitions + one child per
+  API group. Group headers and kind rows are 28 px; counters are 10 px mono with
+  tabular-nums.
 - **Helm releases are synthetic**: the sidebar group carries
   `HELM_RELEASES_RESOURCE`, and the browser/drawer read them through
   `kube:helm-list` / `kube:helm-get` (release Secrets parsed in main). Never
@@ -408,10 +423,18 @@ Important:
   offers Clear. The dialog takes two `ResourceKey`s, so the sides may come from
   different clusters and be of different kinds.
 - Details → **Labels / Annotations** entries each have a remove (X) button with a
-  confirmation dialog; it sends a merge patch with `null` for just that key. The
+  confirmation dialog; it sends a merge patch with `null` for just that key. Both
+  blocks use one hairline-separated list (sorted by key): labels read inline as
+  `key=value`, annotations put the value on the next line so long URLs/JSON stay
+  readable. The
   `LabelsAnnotationsDialog` infers deletion when a line is removed from the
   textarea (a key present on the object but absent from the edited text becomes
   `key: null`); do not require the old explicit `-key` syntax only.
+- Details → **Specification / Status** flat fields stay a property list; expanding
+  a nested object/array renders `YamlValue` (the `yaml` serializer, `lineWidth:
+  0`), not a JSON pre or a recursive ad-hoc tree. Generic CR Overview omits the
+  old "Status details"/"Specification details" sections and points nested values
+  to Details/YAML instead.
 - The details **YAML tab** hides server-managed metadata by default behind an
   "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
   `resourceVersion`, `generation`, `creationTimestamp`, `managedFields`,
@@ -495,9 +518,11 @@ Important:
   narrow rail still identifies the cluster. `settings.hotbarSlotsPerPage`
   (4–20, default 10) sets the page capacity — `slotCount` is derived in the
   component, and pages are trimmed/padded to it when favourites are re-slotted,
-  so shrinking the page must not silently drop a favourite. The tile tooltip
-  repeats the status as a dot plus Connected / Connecting… / Connection error /
-  Not connected.
+  so shrinking the page must not silently drop a favourite. The main settings
+  sanitizer must slice `hotbarPages`/`hotbarSlots` to this configured capacity
+  (never a hard-coded 10), or contexts beyond ten can never be persisted. The
+  tile tooltip repeats the status as a dot plus Connected / Connecting… /
+  Connection error / Not connected.
   Tiles are painted by `resolveClusterColor`: a manual colour from the hotbar
   context menu (`settings.clusterColors`) wins, then the first matching regex
   rule (`settings.clusterColorRules`, tested against name + context), then the
@@ -572,10 +597,13 @@ Important:
 - Proton — `html.theme-proton`, slate/blue palette.
 - Synthwave '84, Dark Islands, GitHub, GitHub Light, White, Night Owl, Material,
   One Dark Pro, One Dark, Catppuccin (Mocha), Jellybeans, Adwaita, Copilot, Min,
-  Aura, Slack Aubergine, Bluloco Dark, Om Theme and Vim — `html.theme-*` blocks
+  Aura, Slack Aubergine, Bluloco Dark, Om Theme, Vim, **T Theme**,
+  **T Black**, **TG Theme**, **TG Black**, **M Theme** and **M Black** —
+  `html.theme-*` blocks
   in `styles/themes.css`, each with its own `mlens-*` Monaco theme and terminal
-  ANSI palette. Every theme except Radar, **GitHub Light** and **White** forces
-  dark mode; GitHub Light and White force light.
+  ANSI palette. Every theme except Radar, **GitHub Light**, **White**,
+  **T Theme**, **TG Theme** and **M Theme** forces
+  dark mode; those five force light.
 - Fonts: UI family is `settings.uiFontFamily` and accepts any listed family
   (DM Sans, Ubuntu, Noto Sans, Noto Serif, DejaVu Sans, Liberation Sans,
   FreeSans, Tinos, DM Mono, Ubuntu Mono, Noto Sans Mono, DejaVu Sans Mono,
@@ -601,6 +629,16 @@ Important:
 pnpm install         # postinstall heals node-pty +x and missing Electron runtime
 pnpm typecheck       # tsc main+preload+shared and renderer
 pnpm build           # typecheck + production build into out/
+pnpm test:unit     # Vitest pure utility tests
+pnpm test:e2e      # Playwright Electron (local + cluster when configured)
+pnpm test:e2e:local
+pnpm test:cluster:up # minikube (Docker) + fixtures + tests/.tmp/kubeconfig
+pnpm test:cluster:down
+make test-unit       # Vitest
+make test-e2e        # Playwright (cluster when tests/.tmp/kubeconfig exists)
+make test-all        # unit + E2E
+make coverage        # Vitest + main-process V8 -> coverage/lcov.info + coverage/unit/lcov.info
+make sonar           # coverage + sonar-scanner, if installed
 pnpm dev             # electron-vite dev server + Electron window (HMR)
 pnpm start           # runs the already built out/ via electron-vite preview
 pnpm dist:mac        # DMG + zip
@@ -608,13 +646,22 @@ pnpm dist:win        # NSIS
 pnpm dist:linux      # AppImage + deb
 ```
 
-There is **no automated unit/e2e test suite** in this repository. Do not invent
-`pnpm test`. The required verification is:
+There is **no complete unit/e2e suite** in this repository. A Playwright/Vitest
+suite under `tests/` covers the critical API path against a real minikube
+cluster and pure utility units; it does not cover every UI gesture. Full recipe,
+reports/coverage, manual gaps and future work: `tests/README.md` and
+`tests/TEST_BACKLOG.md`. Do not invent a different `test` command.
+
+Required verification is:
 
 1. `pnpm typecheck` after every change.
 2. `pnpm build` before declaring work done (it reruns typecheck).
-3. The manual smoke checklist in `PROJECT_CONTEXT.md` §9 for anything that
-   touches Kubernetes, IPC, sessions, terminal, logs, settings or the shell.
+3. `pnpm test:unit` and `pnpm test:e2e` when the change touches Kubernetes, IPC,
+   sessions, terminal, logs, settings or the shell. The E2E cluster suite needs
+   `MLENS_TEST_KUBECONFIG` (see `tests/README.md`); without it local Playwright
+   tests and unit tests still run.
+4. The manual smoke checklist in `PROJECT_CONTEXT.md` §9 for UI-only paths that
+   the harness deliberately leaves manual.
 
 ### Packaging notes
 

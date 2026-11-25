@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { useMenuLayer } from "../../lib/overlay";
 
 export interface MenuRenderProps {
   close: () => void;
@@ -32,6 +33,10 @@ export function Menu({ trigger, children, align = "start", side = "bottom", widt
     setOpen(false);
     setPosition(null);
   }, []);
+
+  // Arrow/Home/End/type-ahead, Escape and focus return for every menu built
+  // from this component (including custom popovers with role="menu" content).
+  useMenuLayer(open, panelRef, close);
 
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) return;
@@ -58,16 +63,11 @@ export function Menu({ trigger, children, align = "start", side = "bottom", widt
       if (anchorRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       close();
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
     const onResize = () => close();
     window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
     };
   }, [open, close]);
@@ -82,7 +82,8 @@ export function Menu({ trigger, children, align = "start", side = "bottom", widt
           <div
             ref={panelRef}
             role="menu"
-            className={cn("menu-surface fixed z-[90] p-1", className)}
+            tabIndex={-1}
+            className={cn("menu-surface fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none", className)}
             style={{ left: position?.left ?? -9999, top: position?.top ?? -9999, width }}
           >
             {typeof children === "function" ? children({ close }) : children}

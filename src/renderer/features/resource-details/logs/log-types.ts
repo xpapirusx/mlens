@@ -19,4 +19,6 @@ export interface LogEntry {
   levelSource: LevelSource;
   isJson: boolean;
   isLogfmt: boolean;
+  /** zap console encoder (`LEVEL\tlogger\tmessage\t{…}`). */
+  isZap: boolean;
 }

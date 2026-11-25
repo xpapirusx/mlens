@@ -1,18 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  Activity,
   Ban,
   Box,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
-  FileCode,
-  FileText,
-  Layers,
   Maximize2,
   Minimize2,
-  Network,
+  MoreHorizontal,
   Pause,
   Pencil,
   Play,
@@ -33,7 +29,7 @@ import { getKindIcon, kindColor, kindLabel } from "../../lib/icons";
 import { resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
-import { formatAge } from "../../lib/format";
+import { formatAge, formatTimestamp } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { Spinner } from "../../design-system/components/Spinner";
 import { InlineError } from "../../design-system/components/EmptyState";
@@ -47,6 +43,7 @@ import { SetImageDialog } from "./SetImageDialog";
 import { NodeDrainDialog } from "./NodeDrainDialog";
 import { NodeDebugDialog } from "./NodeDebugDialog";
 import { Tabs } from "../../design-system/components/Tabs";
+import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import {
@@ -139,6 +136,9 @@ export function ResourceDetails({
   const settings = useCatalogStore((state) => state.settings);
   const yamlInDock = settings?.yamlInDock ?? true;
   const logsInDock = settings?.logsInDock ?? true;
+  const focusedPane = useSessionStore(
+    (state) => state.sessions[clusterId]?.editor.activePaneId === paneId,
+  );
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
@@ -146,6 +146,16 @@ export function ResourceDetails({
   const refreshSeconds = settings?.refreshIntervalSeconds ?? 30;
   const data = useResourceObject(clusterId, refKey, Math.min(15, refreshSeconds || 15), active);
   const object = data.object;
+  const suggestedPort = (() => {
+    const containers =
+      (object?.spec?.containers as Array<{ ports?: Array<{ containerPort?: number }> }> | undefined) ?? [];
+    for (const container of containers) {
+      for (const port of container.ports ?? []) {
+        if (typeof port.containerPort === "number" && port.containerPort > 0) return port.containerPort;
+      }
+    }
+    return 8080;
+  })();
 
   const resource: ApiResourceInfo | undefined = useMemo(
     () =>
@@ -165,6 +175,7 @@ export function ResourceDetails({
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [forwardPort, setForwardPort] = useState<number | null>(null);
   const [editDataOpen, setEditDataOpen] = useState(false);
   const [scaleOpen, setScaleOpen] = useState(false);
@@ -236,6 +247,7 @@ export function ResourceDetails({
 
   const deleteResource = async () => {
     if (!object) return;
+    setDialogError(null);
     setDeleting(true);
     try {
       await call(
@@ -252,7 +264,7 @@ export function ResourceDetails({
       setConfirmDelete(false);
       closePaneTab(clusterId, paneId, refKey);
     } catch (error) {
-      toast.error("Delete failed", errorText(error));
+      setDialogError(errorText(error));
     } finally {
       setDeleting(false);
     }
@@ -307,6 +319,7 @@ export function ResourceDetails({
   };
 
   const applyRestart = async () => {
+    setDialogError(null);
     setActionBusy("restart");
     try {
       await restartWorkload(actionTarget());
@@ -314,7 +327,7 @@ export function ResourceDetails({
       setRestartConfirm(false);
       await data.refresh();
     } catch (error) {
-      toast.error("Restart failed", errorText(error));
+      setDialogError(errorText(error));
     } finally {
       setActionBusy(null);
     }
@@ -364,8 +377,8 @@ export function ResourceDetails({
     }
   };
 
-  const toggleCordon = async () => {
-    if (!object) return;
+  const toggleCordon = async (): Promise<string | null> => {
+    if (!object) return "The node is not loaded.";
     const cordoned = object.spec?.unschedulable === true;
     setActionBusy("cordon");
     try {
@@ -381,8 +394,9 @@ export function ResourceDetails({
       );
       toast.success(cordoned ? "Node uncordoned" : "Node cordoned", details.ref.name);
       await data.refresh();
+      return null;
     } catch (error) {
-      toast.error(cordoned ? "Uncordon failed" : "Cordon failed", errorText(error));
+      return errorText(error);
     } finally {
       setActionBusy(null);
     }
@@ -391,11 +405,16 @@ export function ResourceDetails({
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface"
+      role="region"
       aria-label="Resource details"
     >
       <div className="shrink-0 border-b border-theme-border">
+        {/* Row 1: kind, status, apiVersion and the top utility controls. */}
         <div className="flex items-center gap-1.5 px-3 pt-2.5">
-          <span className={cn("kind-outline", kindColor(details.ref.kind))}>
+          <span
+            className={cn("kind-outline", kindColor(details.ref.kind))}
+            title={`${details.ref.apiVersion} ${details.ref.kind}`}
+          >
             <Icon className="h-3.5 w-3.5" />
             {kindLabel(details.ref.kind, resource?.plural)}
           </span>
@@ -403,26 +422,30 @@ export function ResourceDetails({
           {object?.metadata?.deletionTimestamp ? (
             <span className="badge-sm status-degraded">Terminating</span>
           ) : null}
-          <span className="ml-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{details.ref.apiVersion}</span>
+          <span className="ml-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+            {details.ref.apiVersion}
+          </span>
 
           <div className="ml-auto flex items-center gap-0.5">
             <button
               type="button"
-              className="shell-icon-button h-[34px] w-[34px] disabled:opacity-30"
+              className="shell-icon-button h-8 w-8 disabled:opacity-30"
               onClick={() => switchResource(-1)}
               disabled={paneTabs.length < 2}
               title="Previous open resource"
+              aria-label="Previous open resource"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
-              className="shell-icon-button h-[34px] w-[34px] disabled:opacity-30"
+              className="shell-icon-button h-8 w-8 disabled:opacity-30"
               onClick={() => switchResource(1)}
               disabled={paneTabs.length < 2}
               title="Next open resource"
+              aria-label="Next open resource"
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight className="h-4 w-4" />
             </button>
             <DetailIcon
               icon={<RotateCw />}
@@ -430,9 +453,9 @@ export function ResourceDetails({
               disabled={data.loading}
               onClick={() => void data.refresh()}
             />
-            <button
-              type="button"
-              className="shell-icon-button h-[34px] w-[34px]"
+            <DetailIcon
+              icon={<Pencil />}
+              title="Edit YAML"
               onClick={() => {
                 if (yamlInDock) {
                   openYamlTab(clusterId, refKey, true);
@@ -441,171 +464,124 @@ export function ResourceDetails({
                 setPaneTab(clusterId, paneId, "yaml");
                 setRequestYamlEdit(true);
               }}
-              title="Edit YAML"
-            >
-              <Pencil className="h-5 w-5" />
-            </button>
+            />
+            {caps.imageEditable ? (
+              <Menu
+                width={230}
+                align="end"
+                trigger={({ open, toggle }) => (
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    aria-label="More resource actions"
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    title="More resource actions"
+                    className={cn(
+                      "shell-icon-button h-8 w-8",
+                      open && "bg-theme-hover text-theme-text-primary",
+                    )}
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                )}
+              >
+                {({ close }) => (
+                  <>
+                    <MenuLabel>
+                      {details.ref.kind}/{details.ref.name}
+                    </MenuLabel>
+                    <MenuItem
+                      icon={<Box className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setSetImageOpen(true);
+                        close();
+                      }}
+                    >
+                      Set image…
+                    </MenuItem>
+                  </>
+                )}
+              </Menu>
+            ) : null}
             {isHelmRelease ? null : (
               <DetailIcon
                 icon={<Trash2 />}
                 title="Delete resource"
                 danger
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => {
+                  setDialogError(null);
+                  setConfirmDelete(true);
+                }}
               />
             )}
             <div className="ml-1 flex items-center gap-0.5 rounded-md border border-theme-border bg-theme-base/40 p-0.5">
-              <button
-                type="button"
-                className="shell-icon-button h-[34px] w-[34px]"
-                onClick={onToggleExpanded}
+              <DetailIcon
+                icon={expanded ? <Minimize2 /> : <Maximize2 />}
                 title={expanded ? "Restore editor area" : "Expand editor area"}
-              >
-                {expanded ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
-              </button>
-              <button
-                type="button"
-                className="shell-icon-button h-[34px] w-[34px]"
+                onClick={onToggleExpanded}
+              />
+              <DetailIcon
+                icon={<ChevronDown />}
+                title="Minimize editor area"
                 onClick={() => minimizeDetails(clusterId)}
-                title="Minimize the editor area (open tabs stay) — ⌘⇧B"
-              >
-                <ChevronDown className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                className="shell-icon-button h-[34px] w-[34px]"
-                onClick={() => closePaneTab(clusterId, paneId, refKey)}
+              />
+              <DetailIcon
+                icon={<X />}
                 title="Close tab"
-              >
-                <X className="h-5 w-5" />
-              </button>
+                onClick={() => closePaneTab(clusterId, paneId, refKey)}
+              />
             </div>
           </div>
         </div>
 
+        {/* Row 2: resource name and context. */}
         <div className="flex items-center gap-2 px-3 pb-2 pt-1">
-          <h2 className="min-w-0 truncate text-[calc(16px*var(--font-scale))] font-semibold text-theme-text-primary" title={details.ref.name}>
-            {details.ref.name}
-          </h2>
-          <button
-            type="button"
-            title="Copy name"
-            className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-            onClick={() => void navigator.clipboard.writeText(details.ref.name)}
-          >
-            <Copy className="h-3 w-3" />
-          </button>
+          <div className="group/name flex min-w-0 items-center gap-0.5">
+            <h2
+              className="min-w-0 truncate text-[calc(16px*var(--font-scale))] font-semibold text-theme-text-primary"
+              title={details.ref.name}
+            >
+              {details.ref.name}
+            </h2>
+            <button
+              type="button"
+              title="Copy name"
+              aria-label="Copy resource name"
+              className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/name:opacity-100"
+              onClick={() =>
+                void navigator.clipboard.writeText(details.ref.name).then(
+                  () => toast.success("Name copied", details.ref.name),
+                  () => toast.error("Cannot access the clipboard"),
+                )
+              }
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+          </div>
           {details.ref.namespace ? (
-            <span className="shrink-0 rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+            <span
+              className="shrink-0 rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary"
+              title={`Namespace ${details.ref.namespace}`}
+            >
               {details.ref.namespace}
             </span>
           ) : null}
           {object ? (
-            <span className="ml-auto shrink-0 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+            <span
+              className="ml-auto shrink-0 text-[calc(10px*var(--font-scale))] text-theme-text-disabled"
+              title={formatTimestamp(object.metadata?.creationTimestamp)}
+            >
               {formatAge(object.metadata?.creationTimestamp)} old
             </span>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1 px-3 pb-1.5">
-          {isPod ? (
-            <>
-              <DetailAction
-                icon={<ScrollText />}
-                label="Logs"
-                onClick={() =>
-                  logsInDock ? openLogsTab(clusterId, refKey) : setPaneTab(clusterId, paneId, "logs")
-                }
-              />
-              <DetailAction icon={<SquareTerminal />} label="Exec" onClick={() => void openShell()} />
-              <DetailAction icon={<Plug />} label="Forward" onClick={() => setForwardPort(8080)} />
-            </>
-          ) : null}
-
-          {caps.scalable ? (
-            <DetailAction
-              icon={<Scale />}
-              label="Scale"
-              busy={actionBusy === "scale"}
-              onClick={() => void openScaleDialog()}
-            />
-          ) : null}
-
-          {caps.restartable ? (
-            <DetailAction
-              icon={<RotateCcw />}
-              label="Restart"
-              busy={actionBusy === "restart"}
-              onClick={() => {
-                if (isDeploymentPaused(object)) {
-                  toast.error("Rollout is paused", "Resume the rollout before restarting it.");
-                  return;
-                }
-                setRestartConfirm(true);
-              }}
-            />
-          ) : null}
-
-          {caps.pausable ? (
-            <DetailAction
-              icon={isDeploymentPaused(object) ? <Play /> : <Pause />}
-              label={isDeploymentPaused(object) ? "Resume rollout" : "Pause rollout"}
-              busy={actionBusy === "pause"}
-              onClick={() => void togglePause()}
-            />
-          ) : null}
-
-          {caps.suspendable ? (
-            <DetailAction
-              icon={isSuspended(object) ? <Play /> : <Pause />}
-              label={isSuspended(object) ? "Resume" : "Suspend"}
-              busy={actionBusy === "suspend"}
-              onClick={() => void toggleSuspend()}
-            />
-          ) : null}
-
-          {caps.imageEditable ? (
-            <DetailAction icon={<Box />} label="Set image" onClick={() => setSetImageOpen(true)} />
-          ) : null}
-
-          {caps.triggerable ? (
-            <DetailAction
-              icon={<Play />}
-              label="Trigger"
-              busy={actionBusy === "trigger"}
-              onClick={() => void trigger()}
-            />
-          ) : null}
-
-          {isNode ? (
-            <DetailAction
-              icon={<Ban />}
-              label={object?.spec?.unschedulable ? "Uncordon" : "Cordon"}
-              busy={actionBusy === "cordon"}
-              onClick={() => setCordonConfirm(true)}
-            />
-          ) : null}
-
-          {isNode ? (
-            <DetailAction
-              icon={<Server />}
-              label="Drain"
-              busy={actionBusy === "drain"}
-              onClick={() => setDrainOpen(true)}
-            />
-          ) : null}
-
-          {isNode ? (
-            <DetailAction
-              icon={<SquareTerminal />}
-              label="Debug shell"
-              onClick={() => setDebugOpen(true)}
-            />
-          ) : null}
-        </div>
-
-        <div className="px-1.5">
+        {/* Row 3: details tabs, with the kind actions as a separate group. */}
+        <div className="flex items-end gap-2 px-1.5">
           <Tabs<DetailTab>
-            className="w-fit rounded-lg border border-theme-border bg-theme-base p-0.5"
+            variant="underline"
+            className="min-w-0 flex-1 px-2"
             value={tab}
             onChange={(next) => {
               if (next === "yaml" && yamlInDock) {
@@ -615,14 +591,13 @@ export function ResourceDetails({
               setPaneTab(clusterId, paneId, next);
             }}
             tabs={((isHelmRelease ? [
-              { id: "overview", label: "Overview", icon: <Layers /> },
+              { id: "overview", label: "Overview" },
             ] : [
-              { id: "overview", label: "Overview", icon: <Layers /> },
-              { id: "details", label: "Details", icon: <FileText /> },
+              { id: "overview", label: "Overview" },
+              { id: "details", label: "Details" },
               {
                 id: "events",
                 label: "Events",
-                icon: <Activity />,
                 badge: events.events.length ? (
                   <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-tertiary">
                     {events.events.length}
@@ -632,24 +607,120 @@ export function ResourceDetails({
               {
                 id: "related",
                 label: "Related",
-                icon: <Network />,
                 badge: related.groups.length ? (
                   <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-tertiary">
                     {related.groups.reduce((sum, group) => sum + group.items.length, 0)}
                   </span>
                 ) : null,
               },
-
               ...(isPod && !logsInDock
-                ? [{ id: "logs" as const, label: "Logs", icon: <SquareTerminal /> }]
+                ? [{ id: "logs" as const, label: "Logs" }]
                 : []),
-              ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics", icon: <Activity /> }] : []),
-              { id: "yaml", label: "YAML", icon: <FileCode /> },
+              ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
+              { id: "yaml", label: "YAML" },
             ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>).filter((entry) => !(yamlInDock && entry.id === "yaml"))}
           />
+
+          <div className="mb-1 flex shrink-0 items-center gap-1 border-l border-theme-border pl-2">
+            {isPod ? (
+              <>
+                <DetailAction
+                  icon={<ScrollText />}
+                  label="Logs"
+                  onClick={() =>
+                    logsInDock ? openLogsTab(clusterId, refKey) : setPaneTab(clusterId, paneId, "logs")
+                  }
+                />
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-theme-border" />
+                <DetailAction icon={<SquareTerminal />} label="Exec" onClick={() => void openShell()} />
+                <DetailAction icon={<Plug />} label="Forward" onClick={() => setForwardPort(suggestedPort)} />
+              </>
+            ) : null}
+
+            {isNode ? (
+              <>
+                <DetailAction
+                  icon={<SquareTerminal />}
+                  label="Debug shell"
+                  onClick={() => setDebugOpen(true)}
+                />
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-theme-border" />
+                <DetailAction
+                  icon={<Ban />}
+                  label={object?.spec?.unschedulable ? "Uncordon" : "Cordon"}
+                  busy={actionBusy === "cordon"}
+                  onClick={() => {
+                    setDialogError(null);
+                    setCordonConfirm(true);
+                  }}
+                />
+                <DetailAction
+                  icon={<Server />}
+                  label="Drain"
+                  busy={actionBusy === "drain"}
+                  onClick={() => setDrainOpen(true)}
+                />
+              </>
+            ) : null}
+
+            {!isPod && !isNode ? (
+              <>
+                {caps.scalable ? (
+                  <DetailAction
+                    icon={<Scale />}
+                    label="Scale"
+                    busy={actionBusy === "scale"}
+                    onClick={() => void openScaleDialog()}
+                  />
+                ) : null}
+
+                {caps.restartable ? (
+                  <DetailAction
+                    icon={<RotateCcw />}
+                    label="Restart"
+                    busy={actionBusy === "restart"}
+                    onClick={() => {
+                      if (isDeploymentPaused(object)) {
+                        toast.error("Rollout is paused", "Resume the rollout before restarting it.");
+                        return;
+                      }
+                      setDialogError(null);
+                      setRestartConfirm(true);
+                    }}
+                  />
+                ) : null}
+
+                {caps.pausable ? (
+                  <DetailAction
+                    icon={isDeploymentPaused(object) ? <Play /> : <Pause />}
+                    label={isDeploymentPaused(object) ? "Resume rollout" : "Pause rollout"}
+                    busy={actionBusy === "pause"}
+                    onClick={() => void togglePause()}
+                  />
+                ) : null}
+
+                {caps.suspendable ? (
+                  <DetailAction
+                    icon={isSuspended(object) ? <Play /> : <Pause />}
+                    label={isSuspended(object) ? "Resume" : "Suspend"}
+                    busy={actionBusy === "suspend"}
+                    onClick={() => void toggleSuspend()}
+                  />
+                ) : null}
+
+                {caps.triggerable ? (
+                  <DetailAction
+                    icon={<Play />}
+                    label="Trigger"
+                    busy={actionBusy === "trigger"}
+                    onClick={() => void trigger()}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       </div>
-
       <div className={cn("min-h-0 flex-1", fullHeightTab ? "overflow-hidden" : "overflow-y-auto")}>
         {!object ? (
           data.error ? (
@@ -685,7 +756,10 @@ export function ResourceDetails({
                 onScale={() => void openScaleDialog()}
                 onTogglePause={() => void togglePause()}
                 onToggleSuspend={() => void toggleSuspend()}
-                onToggleCordon={() => setCordonConfirm(true)}
+                onToggleCordon={() => {
+                  setDialogError(null);
+                  setCordonConfirm(true);
+                }}
                 onRefresh={() => void data.refresh()}
                 clusterId={clusterId}
               />
@@ -708,7 +782,12 @@ export function ResourceDetails({
               />
             ) : null}
             {tab === "events" ? (
-              <EventsTab events={events.events} loading={events.loading} error={events.error} />
+              <EventsTab
+                events={events.events}
+                loading={events.loading}
+                error={events.error}
+                onRetry={events.refresh}
+              />
             ) : null}
             {tab === "related" ? (
               <RelatedTab
@@ -717,9 +796,16 @@ export function ResourceDetails({
                 error={related.error}
                 warnings={related.warnings}
                 onNavigate={navigate}
+                onRetry={related.refresh}
               />
             ) : null}
-            {tab === "logs" && isPod ? <LogsTab clusterId={clusterId} object={object} /> : null}
+            {tab === "logs" && isPod ? (
+              <LogsTab
+                clusterId={clusterId}
+                object={object}
+                active={active && focusedPane && !logsInDock}
+              />
+            ) : null}
             {tab === "metrics" && (isPod || isNode) ? (
               <MetricsTab
                 clusterId={clusterId}
@@ -734,7 +820,26 @@ export function ResourceDetails({
       <div className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
         <ChevronLeft className="h-2.5 w-2.5" />
         <span className="font-mono">{resource?.plural ?? details.ref.kind}</span>
-        <span className="ml-auto">{data.loading ? "Refreshing…" : "Live data"}</span>
+        <span
+          className="ml-auto min-w-0 truncate"
+          title={
+            data.lastUpdated ? `Last successful refresh: ${formatTimestamp(new Date(data.lastUpdated).toISOString())}` : undefined
+          }
+        >
+          {data.error ? (
+            <span className="text-status-warning">
+              {data.lastUpdated
+                ? `Stale · last updated ${formatTimestamp(new Date(data.lastUpdated).toISOString())}`
+                : "Refresh failed"}
+            </span>
+          ) : data.loading ? (
+            "Refreshing…"
+          ) : data.lastUpdated ? (
+            `Updated ${formatTimestamp(new Date(data.lastUpdated).toISOString())}`
+          ) : (
+            "Live data"
+          )}
+        </span>
       </div>
 
       <EditDataDialog
@@ -782,6 +887,7 @@ export function ResourceDetails({
         title={`Restart ${details.ref.kind}`}
         confirmLabel="Restart"
         busy={actionBusy === "restart"}
+        error={dialogError}
         description={
           <p>
             Patch <span className="inline-code">spec.template.metadata.annotations</span> on{" "}
@@ -806,13 +912,17 @@ export function ResourceDetails({
           open={cordonConfirm}
           onClose={() => setCordonConfirm(false)}
           onConfirm={() => {
-            setCordonConfirm(false);
-            void toggleCordon();
+            setDialogError(null);
+            void toggleCordon().then((message) => {
+              if (message) setDialogError(message);
+              else setCordonConfirm(false);
+            });
           }}
           title={object?.spec?.unschedulable ? "Uncordon this node?" : "Cordon this node?"}
           confirmLabel={object?.spec?.unschedulable ? "Uncordon node" : "Cordon node"}
           danger
           busy={actionBusy === "cordon"}
+          error={dialogError}
           description={
             <p>
               {object?.spec?.unschedulable
@@ -852,6 +962,7 @@ export function ResourceDetails({
         confirmLabel="Delete resource"
         danger
         busy={deleting}
+        error={dialogError}
         description={
           <>
             <p>
@@ -885,7 +996,7 @@ function DetailAction({
       disabled={busy}
       onClick={onClick}
       className={cn(
-        "flex h-6 items-center gap-1 rounded-full border px-2 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5",
+        "flex h-6 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
         actionToneFor(label),
       )}
     >
@@ -895,34 +1006,31 @@ function DetailAction({
   );
 }
 
-/** Colour-coded action pills: Logs/Exec/Forward and the kind actions read at a glance. */
+/** Quiet action row: the tone lives in the icon/label, not in a filled pill. */
 function actionToneFor(label: string): string {
   switch (label) {
     case "Logs":
-      return "border-sky-500/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300";
+    case "Set image":
+      return "text-status-info hover:bg-status-info-bg";
     case "Exec":
     case "Debug shell":
-      return "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300";
-    case "Forward":
-      return "border-violet-500/35 bg-violet-500/10 text-violet-700 hover:bg-violet-500/20 dark:text-violet-300";
-    case "Scale":
-      return "border-amber-500/35 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300";
-    case "Restart":
-      return "border-orange-500/35 bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300";
-    case "Set image":
-      return "border-cyan-500/35 bg-cyan-500/10 text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300";
     case "Trigger":
-      return "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300";
+      return "text-status-success hover:bg-status-success-bg";
+    case "Forward":
+      return "text-status-cyan hover:bg-status-cyan-bg";
+    case "Restart":
+      return "text-status-violet hover:bg-status-violet-bg";
+    case "Scale":
     case "Cordon":
     case "Uncordon":
-      return "border-orange-500/35 bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 dark:text-orange-300";
+      return "text-status-warning hover:bg-status-warning-bg";
     case "Drain":
-      return "border-red-500/35 bg-red-500/10 text-red-700 hover:bg-red-500/20 dark:text-red-300";
+      return "text-status-error hover:bg-status-error-bg";
     default:
       if (label.startsWith("Resume") || label.startsWith("Pause") || label === "Suspend") {
-        return "border-amber-500/35 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300";
+        return "text-status-warning hover:bg-status-warning-bg";
       }
-      return "border-theme-border bg-theme-elevated/50 text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary";
+      return "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary";
   }
 }
 
@@ -947,8 +1055,8 @@ function DetailIcon({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-[34px] w-[34px] items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-5 [&>svg]:w-5",
-        danger && "text-red-400 hover:bg-red-500/10 hover:text-red-300",
+        "flex h-7 w-7 items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+        danger && "text-danger hover:bg-danger-bg hover:text-danger",
       )}
     >
       {icon}

@@ -13,10 +13,72 @@
 :root {
   color-scheme: light;
 
-  /* Brand */
-  --color-brand: light-dark(#4a7cc9, #6a9fe0);
-  --color-brand-light: light-dark(#3b66a8, #8bb5ea);
-  --brand-rgb: light-dark(74 124 201, 106 159 224);
+  /* Brand — Paper/Graphite cobalt, deliberately distinct from info azure. */
+  --color-brand: light-dark(#3b5bdb, #7c93ff);
+  --color-brand-light: light-dark(#2f4bc4, #9aacff);
+  --brand-rgb: light-dark(59 91 219, 124 147 255);
+  /* Text on a filled brand control; themes with a light brand override it. */
+  --brand-contrast: #ffffff;
+
+  /* Type scale -------------------------------------------------------------
+     The UI uses one geometric sans (DM Sans) and one mono face (DM Mono).
+     Sizes are expressed against the global --font-scale so text-only zoom
+     never changes layout geometry. Keep new sizes on this ramp:
+     10 detail/meta · 11 chrome · 12 table header · 13 UI · 14 body · 16 title. */
+  --type-meta: calc(10px * var(--font-scale, 1));
+  --type-chrome: calc(11px * var(--font-scale, 1));
+  --type-label: calc(12px * var(--font-scale, 1));
+  --type-ui: calc(13px * var(--font-scale, 1));
+  --type-body: calc(14px * var(--font-scale, 1));
+  --type-title: calc(16px * var(--font-scale, 1));
+  --type-title-lg: calc(20px * var(--font-scale, 1));
+  --type-display: calc(24px * var(--font-scale, 1));
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+  --leading-relaxed: 1.6;
+  --tracking-label: 0.04em;
+
+  /* Control geometry -------------------------------------------------------
+     One 2px step between sizes. Icon buttons should not invent 33/34px. */
+  --control-xs: 1.5rem;    /* 24px */
+  --control-sm: 1.75rem;   /* 28px */
+  --control-md: 2rem;      /* 32px */
+  --control-lg: 2.25rem;   /* 36px */
+  --icon-xs: 0.75rem;      /* 12px */
+  --icon-sm: 0.875rem;     /* 14px */
+  --icon-md: 1rem;         /* 16px */
+  --icon-lg: 1.125rem;     /* 18px */
+
+  /* Spacing scale (4px base) ----------------------------------------------
+     Use for new component padding/gaps; existing Tailwind spacing remains
+     valid. These variables keep one-off pixel values out of shared CSS. */
+  --space-0: 0;
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
+  --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Layer order ------------------------------------------------------------
+     Keep stacking intent in one place: menus sit below dialogs, toasts above
+     everything. Components should use these instead of raw z-[…] values. */
+  --z-sticky: 10;
+  --z-raised: 20;
+  --z-dropdown: 90;
+  --z-popover: 93;
+  --z-modal: 95;
+  --z-toast: 110;
+  --z-tooltip: 120;
 
   /* Semantic status (theme independent) */
   --color-success: #22c55e;
@@ -28,51 +90,100 @@
   --color-error: #ef4444;
   --color-error-light: #f87171;
   --color-error-dark: #dc2626;
-  --color-info: #3b82f6;
+  --color-info: #0a6fa8;
   --color-alert: #f97316;
   --color-alert-light: #fb923c;
   --color-alert-dark: #ea580c;
 
-  /* Surfaces — sidebar is the deepest chrome layer, base the content floor. */
-  --bg-sidebar: light-dark(#e7ecf5, #080b16);
-  --bg-base: light-dark(#f0f3f9, #0b0f1e);
-  --bg-surface: light-dark(#f8fbfe, #14192a);
-  --bg-elevated: light-dark(#e6ecf5, #1e2338);
-  --bg-hover: light-dark(#dde5f2, #282e48);
-  --bg-active: light-dark(#d3dcec, #1c2840);
+  /* Status contract --------------------------------------------------------
+     The only source of truth for Kubernetes status colour. Text tones are
+     chosen for AA contrast on their own background in light and dark themes
+     (success green, warning amber, error red, info blue). Components must not
+     reach for raw emerald/red/amber Tailwind values. */
+  --status-success-text: light-dark(#047857, #6ee7b7);
+  --status-success-bg: light-dark(#ecfdf5, rgba(6, 78, 59, 0.38));
+  --status-success-border: light-dark(#a7f3d0, rgba(6, 78, 59, 0.55));
+  --status-warning-text: light-dark(#92400e, #fcd34d);
+  --status-warning-bg: light-dark(#fffbeb, rgba(120, 53, 15, 0.38));
+  --status-warning-border: light-dark(#fde68a, rgba(120, 53, 15, 0.55));
+  --status-error-text: light-dark(#b91c1c, #fca5a5);
+  --status-error-bg: light-dark(#fef2f2, rgba(127, 29, 29, 0.38));
+  --status-error-border: light-dark(#fecaca, rgba(127, 29, 29, 0.55));
+  --status-info-text: light-dark(#0a6fa8, #7dd3fc);
+  --status-info-bg: light-dark(#eff8fd, rgba(11, 125, 191, 0.24));
+  --status-info-border: light-dark(#b7dff2, rgba(11, 125, 191, 0.45));
+  --status-neutral-text: var(--text-secondary);
+  --status-neutral-bg: var(--bg-elevated);
+  --status-neutral-border: var(--border-default);
+  --status-violet-text: light-dark(#6d28d9, #c4b5fd);
+  --status-violet-bg: light-dark(rgba(139, 92, 246, 0.12), rgba(139, 92, 246, 0.2));
+  --status-violet-border: light-dark(rgba(139, 92, 246, 0.28), rgba(139, 92, 246, 0.35));
+  --status-cyan-text: light-dark(#0e7490, #67e8f9);
+  --status-cyan-bg: light-dark(rgba(6, 182, 212, 0.12), rgba(6, 182, 212, 0.2));
+  --status-cyan-border: light-dark(rgba(6, 182, 212, 0.3), rgba(6, 182, 212, 0.4));
+  --status-orange-text: light-dark(#c2410c, #fdba74);
+  --status-orange-bg: light-dark(rgba(249, 115, 22, 0.12), rgba(249, 115, 22, 0.2));
+  --status-orange-border: light-dark(rgba(249, 115, 22, 0.28), rgba(249, 115, 22, 0.35));
+  /* Saturated fills for charts, bars and LEDs (text tones are darker/lighter
+     than the fill colour on purpose). */
+  --status-success-fill: light-dark(#16a34a, #22c55e);
+  --status-warning-fill: light-dark(#d97706, #f59e0b);
+  --status-error-fill: light-dark(#dc2626, #ef4444);
+  --status-info-fill: light-dark(#0b7dbf, #38bdf8);
+  /* Destructive affordance: stronger than the error text tone so a danger
+     button reads as an action, not a status label. */
+  --danger-text: light-dark(#b91c1c, #fca5a5);
+  --danger-bg: light-dark(rgba(239, 68, 68, 0.08), rgba(239, 68, 68, 0.14));
+  --danger-bg-hover: light-dark(rgba(239, 68, 68, 0.14), rgba(239, 68, 68, 0.22));
+  --danger-border: light-dark(rgba(239, 68, 68, 0.32), rgba(239, 68, 68, 0.4));
+
+  /* Focus ring — derived from the active theme brand so every theme gets a
+     matching halo instead of a leftover cobalt ring. */
+  --focus-ring: color-mix(in srgb, var(--color-brand) 35%, transparent);
+  --focus-ring-strong: color-mix(in srgb, var(--color-brand) 55%, transparent);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 1px;
+
+  /* Surfaces — Paper: sidebar is the deepest chrome layer, surface the page. */
+  --bg-sidebar: light-dark(#e6ebf2, #0a0d11);
+  --bg-base: light-dark(#f3f5f8, #0c0f13);
+  --bg-surface: light-dark(#ffffff, #14181e);
+  --bg-elevated: light-dark(#f7f9fc, #1b2129);
+  --bg-hover: light-dark(#e6ebf2, #222a34);
+  --bg-active: light-dark(#dde4ee, #2a3441);
 
   /* Text */
-  --text-primary: light-dark(#1a1c20, #f5f6f8);
-  --text-secondary: light-dark(#555860, #d8dae0);
-  --text-tertiary: light-dark(#6b7080, #b0b5c0);
-  --text-disabled: light-dark(#a0a4ac, #6a7080);
+  --text-primary: light-dark(#12161c, #f2f4f7);
+  --text-secondary: light-dark(#4c5665, #c2c9d4);
+  --text-tertiary: light-dark(#5f6b7c, #939ead);
+  --text-disabled: light-dark(#a3adbb, #5c6673);
   --warning-text: light-dark(#92400e, #fbbf24);
 
   /* Borders */
-  --border-default: light-dark(#d8e0ee, #222840);
-  --border-light: light-dark(#cdd6e8, #2c324a);
-  --border-subtle: light-dark(rgba(74, 100, 180, 0.07), rgba(255, 255, 255, 0.04));
-  --border-emphasis: light-dark(#96a8ca, rgba(255, 255, 255, 0.22));
+  --border-default: light-dark(#d7dee8, #28313d);
+  --border-light: light-dark(#e1e7ef, #323b48);
+  --border-subtle: light-dark(rgba(18, 22, 28, 0.06), rgba(255, 255, 255, 0.05));
+  --border-emphasis: light-dark(#aeb9c8, rgba(255, 255, 255, 0.2));
   --border-focus: var(--color-brand);
 
   /* Accent */
   --accent: var(--color-brand);
   --accent-light: var(--color-brand-light);
-  --accent-muted: light-dark(rgba(74, 124, 201, 0.12), rgba(106, 159, 224, 0.18));
-  --accent-text: light-dark(#3b66a8, #8bb5ea);
+  --accent-muted: color-mix(in srgb, var(--color-brand) 10%, transparent);
+  --accent-text: light-dark(#2f4bc4, #9aacff);
 
-  /* Metrics mini charts — Radar's CPU blue / memory violet, tuned per theme. */
-  --chart-cpu: light-dark(#3b82f6, #60a5fa);
+  /* Metrics mini charts — CPU azure / memory violet, tuned per theme. */
+  --chart-cpu: light-dark(#0b7dbf, #38bdf8);
   --chart-memory: light-dark(#8b5cf6, #a78bfa);
 
   /* Selection */
-  --selection-bg: light-dark(rgba(74, 124, 201, 0.1), rgba(106, 159, 224, 0.15));
-  --selection-bg-strong: light-dark(rgba(74, 124, 201, 0.2), rgba(106, 159, 224, 0.25));
-  --selection-text: light-dark(#3b66a8, #8bb5ea);
-  --selection-border: light-dark(rgba(74, 124, 201, 0.3), rgba(106, 159, 224, 0.3));
+  --selection-bg: color-mix(in srgb, var(--color-brand) 8%, transparent);
+  --selection-bg-strong: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  --selection-text: var(--accent-text);
+  --selection-border: color-mix(in srgb, var(--color-brand) 28%, transparent);
 
   /* Glow */
-  --glow-brand: light-dark(rgba(74, 124, 201, 0.2), rgba(106, 159, 224, 0.25));
+  --glow-brand: color-mix(in srgb, var(--color-brand) 18%, transparent);
   --glow-brand-sm: 0 0 8px var(--glow-brand);
   --glow-brand-md: 0 0 16px var(--glow-brand);
 
@@ -108,22 +219,25 @@
   --ansi-bright-white: light-dark(#e5e5e5, #e5e5e5);
 
   /* Scrollbar */
-  --scrollbar-track: light-dark(#e6ecf5, #0f1322);
-  --scrollbar-thumb: light-dark(#cdd6e8, #2c324a);
-  --scrollbar-thumb-hover: light-dark(#aabacf, #484c55);
+  --scrollbar-track: light-dark(#e9edf3, #0e1218);
+  --scrollbar-thumb: light-dark(#c9d2df, #2b3542);
+  --scrollbar-thumb-hover: light-dark(#aeb9c8, #3b4858);
 
-  /* Shell metrics (Freelens-inspired desktop chrome, Radar scale) */
-  --shell-topbar-height: 44px;
+  /* Shell metrics (Freelens-inspired desktop chrome, Paper/Graphite scale) */
+  --shell-topbar-height: 36px;
   --shell-hotbar-width: 75px;
   --shell-hotbar-icon: 40px;
   /* Tiles never outgrow the rail: at a 30px rail the strip is an icon strip. */
   --shell-hotbar-tile: min(var(--shell-hotbar-icon), calc(var(--shell-hotbar-width) - 12px));
-  --shell-sidebar-width: 236px;
-  --shell-tabstrip-height: 36px;
-  --shell-statusbar-height: 24px;
+  --shell-sidebar-width: 224px;
+  --shell-tabstrip-height: 32px;
+  --shell-toolbar-height: 40px;
+  --shell-table-header-height: 36px;
+  --shell-row-height: 36px;
+  --shell-statusbar-height: 22px;
   --shell-dock-default-height: 340px;
   --shell-dock-min-height: 160px;
-  --shell-dock-collapsed-height: 36px;
+  --shell-dock-collapsed-height: 32px;
 
   /* Motion */
   --ease-shell: cubic-bezier(0.32, 0.72, 0, 1);

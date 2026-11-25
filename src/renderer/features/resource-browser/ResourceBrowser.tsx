@@ -4,12 +4,14 @@ import {
   Ban,
   Box,
   ChevronDown,
+  Check,
   CircleCheck,
   Copy,
   Diff,
   FileCode,
   ListFilter,
   LoaderCircle,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -36,14 +38,16 @@ import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
-import { MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { ContextMenu } from "../../design-system/components/ContextMenu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { useDebouncedValue, useResourceList } from "./useResourceList";
+import { hasOverlay } from "../../lib/overlay";
 import { useResourceMetrics } from "./useResourceMetrics";
 import { ResourceTable } from "./ResourceTable";
 import { NamespacePicker, ColumnPicker } from "./TableControls";
+import { SiblingSwitcher } from "./PageTabs";
 import { buildFilterOptions, FilterPopover } from "./FilterPopover";
 import { ConfirmActionDialog, ScaleDialog } from "./ResourceDialogs";
 import { SetImageDialog } from "../resource-details/SetImageDialog";
@@ -73,7 +77,6 @@ interface DialogState {
     | "cordon"
     | "debug"
     | "labels"
-    | "presets"
     | "copy-names"
     | "diff"
     | "bulk-metadata";
@@ -81,8 +84,6 @@ interface DialogState {
   force?: boolean;
   /** bulk-metadata: which metadata field the dialog edits. */
   applyField?: "labels" | "annotations";
-  /** presets: which saved list to edit. */
-  presetField?: "labels" | "annotations";
   /** diff: the exact pair to compare (same or different clusters). */
   diffLeft?: ResourceKey;
   diffRight?: ResourceKey;
@@ -90,6 +91,10 @@ interface DialogState {
 
 function rowKey(object: KubeObject): string {
   return object.metadata?.uid ?? `${object.metadata?.namespace}/${object.metadata?.name}`;
+}
+
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 // Stable fallbacks: selector results must keep their identity between store
@@ -118,6 +123,24 @@ export function ResourceBrowser({
     const pane = session?.editor.panes.find((entry) => entry.id === session.editor.activePaneId);
     return pane?.active ?? null;
   });
+  const selectedKey = selectedRef
+    ? `${selectedRef.apiVersion}|${selectedRef.kind}|${selectedRef.namespace ?? ""}|${selectedRef.name}`
+    : null;
+  const [detailAnnouncement, setDetailAnnouncement] = useState("");
+  const previousSelectedKey = useRef<string | null>(null);
+  // A screen reader should hear the panel change even though the row keeps
+  // focus. Only open/close transitions are announced, not every refresh.
+  useEffect(() => {
+    const previous = previousSelectedKey.current;
+    if (selectedKey && selectedKey !== previous) {
+      setDetailAnnouncement(
+        `${selectedRef?.kind ?? "Resource"} ${selectedRef?.name ?? ""} opened in details`.trim(),
+      );
+    } else if (!selectedKey && previous) {
+      setDetailAnnouncement("Resource details closed");
+    }
+    previousSelectedKey.current = selectedKey;
+  }, [selectedKey, selectedRef?.kind, selectedRef?.name]);
   const resources = useSessionStore((state) => state.sessions[clusterId]?.resources) ?? EMPTY_RESOURCES;
   const selectedKind = useSessionStore((state) => state.sessions[clusterId]?.selectedKind) ?? null;
   const selectedNamespaces =
@@ -136,7 +159,6 @@ export function ResourceBrowser({
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const closeDetails = useSessionStore((state) => state.closeDetails);
   const setDetailsTab = useSessionStore((state) => state.setDetailsTab);
-  const openTerminal = useSessionStore((state) => state.openTerminal);
 
   const resource = useMemo(() => {
     const selected = selectedKind;
@@ -499,9 +521,13 @@ export function ResourceBrowser({
   const [menu, setMenu] = useState<{ object: KubeObject; x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [execTarget, setExecTarget] = useState<{ namespace: string; pod: string } | null>(null);
+  const [attachTarget, setAttachTarget] = useState<{ namespace: string; pod: string } | null>(null);
+  const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
 
   // A20: filter option lists are built only while the popover is open, from
   // the current rows — closing it costs nothing on later list changes.
@@ -513,7 +539,8 @@ export function ResourceBrowser({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
+      if (hasOverlay()) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       const typing = target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
       const mod = event.metaKey || event.ctrlKey;
       // ⌘F focuses the table search too, except while Monaco's own find has
@@ -522,8 +549,17 @@ export function ResourceBrowser({
       const inTerminal = Boolean(target?.closest?.(".xterm"));
       // Logs own ⌘F while the focused pane shows the Logs tab ("find in logs").
       const session = useSessionStore.getState().sessions[clusterId];
+      const logsInDock = useCatalogStore.getState().settings?.logsInDock ?? true;
       const logsActive = Boolean(
-        session && !session.editor.minimized && activePaneOf(session)?.tab === "logs",
+        !logsInDock && session && !session.editor.minimized && activePaneOf(session)?.tab === "logs",
+      );
+      // Logs in the bottom dock own ⌘F too; otherwise this handler would focus
+      // the table search while the visible log viewer opened its own find bar.
+      const dockLogsActive = Boolean(
+        session?.dock.open &&
+          session.dock.tabs.some(
+            (tab) => tab.kind === "logs" && tab.id === session.dock.activeTabId,
+          ),
       );
       const find =
         mod &&
@@ -531,7 +567,8 @@ export function ResourceBrowser({
         event.key.toLowerCase() === "f" &&
         !inMonaco &&
         !inTerminal &&
-        !logsActive;
+        !logsActive &&
+        !dockLogsActive;
       if ((event.key === "/" && !typing && !mod) || find) {
         event.preventDefault();
         searchRef.current?.focus();
@@ -551,6 +588,10 @@ export function ResourceBrowser({
     setSelectedKeys(new Set());
     setProblemsOnly(false);
   }, [kindStateKey, selectedNamespaces.join(",")]);
+
+  useEffect(() => {
+    setDialogError(null);
+  }, [dialog?.type]);
 
   // Search and column filters run client-side over loaded rows. Pull the
   // remaining pages, so a name in page 2/3 (4000+ inventories) is still found.
@@ -592,6 +633,8 @@ export function ResourceBrowser({
       label: columns.find((column) => column.key === key)?.label ?? key,
       values,
     }));
+  const filterCount = activeFilterChips.length;
+  const filterableColumns = columns.filter((column) => filterableKeys.has(column.key));
 
   const openFilter = (column: ColumnDef, event: React.MouseEvent) => {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -617,25 +660,11 @@ export function ResourceBrowser({
     setExecTarget({ namespace: podNamespace, pod: podName });
   };
 
-  const openAttach = async (object: KubeObject) => {
+  const openAttachDialog = (object: KubeObject) => {
     const podNamespace = object.metadata?.namespace;
     const podName = object.metadata?.name;
     if (!podNamespace || !podName) return;
-    try {
-      const containers = await call(api.pods.containers(clusterId, podNamespace, podName));
-      const container = containers[0]?.name;
-      if (!container) throw new Error("Pod has no containers");
-      openTerminal(clusterId, {
-        type: "pod",
-        clusterId,
-        namespace: podNamespace,
-        pod: podName,
-        container,
-        mode: "attach",
-      });
-    } catch (error) {
-      toast.error("Cannot attach to pod", errorText(error));
-    }
+    setAttachTarget({ namespace: podNamespace, pod: podName });
   };
 
   const toggleRowSelection = (object: KubeObject) => {
@@ -784,6 +813,7 @@ export function ResourceBrowser({
 
   const deleteObject = async () => {
     if (!resource || !dialog?.object) return;
+    setDialogError(null);
     setBusy(true);
     try {
       await call(
@@ -801,7 +831,7 @@ export function ResourceBrowser({
       setDialog(null);
       await list.refresh(true);
     } catch (error) {
-      toast.error(dialog.force ? "Force delete failed" : "Delete failed", errorText(error));
+      setDialogError(errorText(error));
     } finally {
       setBusy(false);
     }
@@ -809,6 +839,7 @@ export function ResourceBrowser({
 
   const restartObject = async () => {
     if (!resource || !dialog?.object) return;
+    setDialogError(null);
     setBusy(true);
     try {
       await restartWorkload({
@@ -822,7 +853,7 @@ export function ResourceBrowser({
       setDialog(null);
       await list.refresh(true);
     } catch (error) {
-      toast.error("Restart failed", errorText(error));
+      setDialogError(errorText(error));
     } finally {
       setBusy(false);
     }
@@ -880,8 +911,8 @@ export function ResourceBrowser({
   const isPod = !isCustom && lowerKind === "pod";
   const isNode = !isCustom && lowerKind === "node";
 
-  const toggleCordon = async (object: KubeObject) => {
-    if (!resource) return;
+  const toggleCordon = async (object: KubeObject): Promise<string | null> => {
+    if (!resource) return "Resource is not available.";
     const cordoned = Boolean(object.spec?.unschedulable);
     try {
       await call(
@@ -896,8 +927,9 @@ export function ResourceBrowser({
       );
       toast.success(cordoned ? "Node uncordoned" : "Node cordoned", object.metadata?.name);
       await list.refresh(true);
+      return null;
     } catch (error) {
-      toast.error(cordoned ? "Uncordon failed" : "Cordon failed", errorText(error));
+      return errorText(error);
     }
   };
 
@@ -957,10 +989,44 @@ export function ResourceBrowser({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface">
+      <span className="sr-only" role="status" aria-atomic="true">
+        {detailAnnouncement}
+      </span>
       <div
-        className="flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
+        role="toolbar"
+        aria-label="Resource browser toolbar"
+        className="flex h-[var(--shell-toolbar-height)] min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
         style={{ "--font-scale": String(toolbarFontScale) } as CSSProperties}
       >
+        {selectedKeys.size > 0 ? (
+          <BulkToolbar
+            count={selectedKeys.size}
+            allVisibleSelected={
+              sorted.length > 0 && sorted.every((row) => selectedKeys.has(rowKey(row)))
+            }
+            onToggleVisible={toggleAllSelection}
+            onClear={() => setSelectedKeys(new Set())}
+            onLabels={() => setDialog({ type: "bulk-metadata", applyField: "labels" })}
+            onAnnotate={() => setDialog({ type: "bulk-metadata", applyField: "annotations" })}
+            onCopy={() => setDialog({ type: "copy-names" })}
+            onDiff={() =>
+              setDialog({
+                type: "diff",
+                diffLeft: diffTarget(diffPair[0]) ?? undefined,
+                diffRight: diffTarget(diffPair[1]) ?? undefined,
+              })
+            }
+            onDelete={() => setDialog({ type: "bulk-delete" })}
+            diffEnabled={diffPair.length === 2}
+            showDiff={resource?.kind !== "HelmRelease"}
+            diffTitle={
+              diffPair.length === 2
+                ? `Diff ${diffPair[0].metadata?.name} ↔ ${diffPair[1].metadata?.name}`
+                : "Select exactly two resources to compare their YAML"
+            }
+          />
+        ) : (
+          <>
         <Icon className="h-4 w-4 shrink-0 text-accent-text" />
         <div className="flex min-w-0 items-baseline gap-2">
           <h1 className="truncate text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
@@ -971,14 +1037,9 @@ export function ResourceBrowser({
             {list.total ?? list.items.length}
           </span>
         </div>
-        <Freshness
-          loading={list.loading}
-          watchState={list.watchState}
-          lastUpdated={list.lastUpdated}
-          refreshSeconds={refreshSeconds}
-        />
+        <SiblingSwitcher clusterId={clusterId} resources={resources} />
 
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
           {resource.namespaced ? (
             <NamespacePicker
               namespaces={namespaces}
@@ -989,7 +1050,7 @@ export function ResourceBrowser({
             />
           ) : null}
 
-          <div className="w-56 min-w-40 shrink">
+          <div className="w-64 min-w-40 shrink xl:w-80">
             <SearchInput
               ref={searchRef}
               value={kindState.search}
@@ -1034,31 +1095,96 @@ export function ResourceBrowser({
                   );
                 })
             : null}
-          <Tooltip
-            side="bottom"
-            content={
-              <>
-                <span className="block font-medium text-theme-text-primary">Problems</span>
-                <span className="mt-0.5 block">
-                  Show only resources with warning or error status
-                  {problemCount > 0 ? ` (${problemCount})` : ""}.
-                </span>
-              </>
-            }
+          <Menu
+            width={250}
+            align="end"
+            trigger={({ open, toggle }) => (
+              <button
+                ref={filtersButtonRef}
+                type="button"
+                onClick={toggle}
+                aria-label="Filters"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                className={cn(
+                  "flex h-7 items-center gap-1.5 rounded-md border px-2 text-[calc(11px*var(--font-scale))] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                  filterCount > 0 || problemsOnly
+                    ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
+                    : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
+                  open && "bg-theme-hover",
+                )}
+              >
+                <ListFilter className="h-3.5 w-3.5" />
+                {filterCount > 0 ? (
+                  <span className="rounded bg-skyhook-500/20 px-1 font-mono text-[calc(10px*var(--font-scale))]">
+                    {filterCount}
+                  </span>
+                ) : null}
+                {problemsOnly ? (
+                  <span className="rounded bg-status-warning-bg px-1 font-mono text-[calc(10px*var(--font-scale))] text-status-warning">
+                    !
+                  </span>
+                ) : null}
+              </button>
+            )}
           >
-            <button
-              type="button"
-              onClick={() => setProblemsOnly((value) => !value)}
-              aria-label="Problems"
-              aria-pressed={problemsOnly}
-              className={cn(
-                "shell-icon-button",
-                problemsOnly && "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-              )}
-            >
-              <TriangleExclamationPoint className="h-4 w-4" />
-            </button>
-          </Tooltip>
+            {({ close }) => (
+              <>
+                <MenuLabel>Quick filters</MenuLabel>
+                <MenuItem
+                  icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
+                  shortcut={problemsOnly ? "✓" : undefined}
+                  onClick={() => {
+                    setProblemsOnly((value) => !value);
+                    close();
+                  }}
+                >
+                  Problems only{problemCount > 0 ? ` (${problemCount})` : ""}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuLabel>Column filters</MenuLabel>
+                {filterableColumns.length === 0 ? (
+                  <MenuItem disabled>No filterable columns</MenuItem>
+                ) : (
+                  filterableColumns.map((column) => {
+                    const count = kindState.filters[column.key]?.length ?? 0;
+                    return (
+                      <MenuItem
+                        key={column.key}
+                        icon={<ListFilter className="h-3.5 w-3.5" />}
+                        shortcut={count > 0 ? String(count) : undefined}
+                        onClick={() => {
+                          const rect = filtersButtonRef.current?.getBoundingClientRect();
+                          if (rect) {
+                            setFilterPanel({
+                              key: column.key,
+                              x: Math.max(8, rect.right - 260),
+                              y: rect.bottom + 4,
+                            });
+                          }
+                          close();
+                        }}
+                      >
+                        {column.label}
+                      </MenuItem>
+                    );
+                  })
+                )}
+                <MenuSeparator />
+                <MenuItem
+                  icon={<X className="h-3.5 w-3.5" />}
+                  disabled={filterCount === 0 && !problemsOnly}
+                  onClick={() => {
+                    clearFilters();
+                    setProblemsOnly(false);
+                    close();
+                  }}
+                >
+                  Clear all filters
+                </MenuItem>
+              </>
+            )}
+          </Menu>
           <ColumnPicker
             columns={columns}
             hidden={hidden}
@@ -1071,6 +1197,13 @@ export function ResourceBrowser({
               })
             }
             onChange={(next) => setKindPatch({ hiddenColumns: next })}
+            onReset={() => {
+              setKindPatch({ hiddenColumns: [], pinnedColumns: [] });
+              if (!columnOrderKey) return;
+              const next = { ...(settings?.tableColumnOrder ?? {}) };
+              delete next[columnOrderKey];
+              void updateSettings({ tableColumnOrder: next });
+            }}
             onMove={(key, direction) => {
               if (!resource) return;
               const keys = columns.map((column) => column.key);
@@ -1087,27 +1220,66 @@ export function ResourceBrowser({
             }}
           />
 
-          <Tooltip
-            side="bottom"
-            content={
-              <>
-                <span className="block font-medium text-theme-text-primary">Reload data</span>
-                <span className="mt-0.5 block">
-                  Refresh visible resources now and reset the auto-refresh timer.
-                </span>
-              </>
-            }
-          >
-            <button
-              type="button"
-              onClick={() => void list.refresh(false, true)}
-              className="shell-icon-button"
-              aria-label="Reload data"
-              disabled={list.loading}
+          <div className="hidden lg:flex">
+            <Tooltip
+              side="bottom"
+              content={
+                <>
+                  <span className="block font-medium text-theme-text-primary">Reload data</span>
+                  <span className="mt-0.5 block">
+                    Refresh visible resources now and reset the auto-refresh timer.
+                  </span>
+                </>
+              }
             >
-              <RotateCw className={cn("h-4 w-4", list.loading && "animate-spin")} />
-            </button>
-          </Tooltip>
+              <button
+                type="button"
+                onClick={() => {
+                  void list.refresh(false, true);
+                  if (list.watchState === "error") list.restartWatch();
+                }}
+                className="shell-icon-button"
+                aria-label="Reload data"
+                disabled={list.loading}
+              >
+                <RotateCw className={cn("h-4 w-4", list.loading && "animate-spin")} />
+              </button>
+            </Tooltip>
+          </div>
+
+          <Menu
+            width={220}
+            align="end"
+            trigger={({ open, toggle }) => (
+              <button
+                type="button"
+                onClick={toggle}
+                className={cn("shell-icon-button lg:hidden", open && "bg-theme-hover text-theme-text-primary")}
+                title="More table actions"
+                aria-label="More table actions"
+                aria-haspopup="menu"
+                aria-expanded={open}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            )}
+          >
+            {({ close }) => (
+              <>
+                <MenuLabel>Table</MenuLabel>
+                <MenuItem
+                  icon={<RotateCw className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    void list.refresh(false, true);
+                    if (list.watchState === "error") list.restartWatch();
+                    close();
+                  }}
+                >
+                  Reload data
+                </MenuItem>
+              </>
+            )}
+          </Menu>
 
           {resource?.kind === "HelmRelease" ? null : (
             <Button
@@ -1117,17 +1289,37 @@ export function ResourceBrowser({
               onClick={() => openYamlTab(clusterId)}
             >
               <Plus className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">Create</span>
-              <span className="xl:hidden">YAML</span>
+              <span className="hidden lg:inline">Create</span>
+              <span className="lg:hidden">YAML</span>
             </Button>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Toolbar above spans the full width; the table and the editor area
           share this row, so the editor starts under Create/Search/live. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {list.watchState === "error" ? (
+        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[calc(11px*var(--font-scale))] text-status-warning">
+          <Pause className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">
+            Live updates stopped
+            {refreshSeconds ? ` — polling every ${refreshSeconds}s` : " — showing the last loaded data"}
+            .
+          </span>
+          <button
+            type="button"
+            className="ml-auto shrink-0 underline hover:no-underline"
+            onClick={() => list.restartWatch()}
+          >
+            Reconnect watch
+          </button>
+        </div>
+      ) : null}
+
       {compareSelection ? (
         <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-skyhook-500/10 px-3 text-[calc(11px*var(--font-scale))]">
           <ArrowLeftRight className="h-3 w-3 shrink-0 text-accent-text" />
@@ -1153,8 +1345,8 @@ export function ResourceBrowser({
       ) : null}
 
       {problemsOnly ? (
-        <div className="flex h-7 shrink-0 items-center gap-2 border-b border-theme-border bg-amber-500/5 px-3 text-[calc(11px*var(--font-scale))] text-amber-700 dark:text-amber-300">
-          <TriangleExclamationPoint className="h-3 w-3" />
+        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[calc(11px*var(--font-scale))] text-status-warning">
+          <TriangleExclamationPoint className="h-3 w-3" aria-hidden="true" />
           Showing {problemCount} resource{problemCount === 1 ? "" : "s"} with warning/error status
           <button type="button" className="ml-auto underline" onClick={() => setProblemsOnly(false)}>
             clear
@@ -1174,7 +1366,9 @@ export function ResourceBrowser({
               <span className="max-w-[16rem] truncate">{chip.values.join(", ")}</span>
               <button
                 type="button"
-                className="rounded p-0.5 hover:bg-skyhook-500/20"
+                className="rounded p-0.5 hover:bg-skyhook-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+                title={`Remove ${chip.label} filter`}
+                aria-label={`Remove ${chip.label} filter`}
                 onClick={() => {
                   const next = { ...kindState.filters };
                   delete next[chip.key];
@@ -1201,7 +1395,14 @@ export function ResourceBrowser({
             title={`Cannot list ${resource.kind}`}
             message={list.error}
             action={
-              <Button size="sm" variant="secondary" onClick={() => void list.refresh(false, true)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void list.refresh(false, true);
+                  if (list.watchState === "error") list.restartWatch();
+                }}
+              >
                 Retry
               </Button>
             }
@@ -1250,7 +1451,7 @@ export function ResourceBrowser({
             void updateSettings({ tableColumnWidths: next });
           }}
           filterableKeys={filterableKeys}
-          rowHeight={settings?.tableRowHeight ?? 44}
+          rowHeight={settings?.tableRowHeight ?? 36}
           tableTextSize={settings?.tableTextSize ?? 14}
           fontScale={settings?.fontScale ?? 1}
           borders={settings?.tableBorders ?? true}
@@ -1274,91 +1475,36 @@ export function ResourceBrowser({
           emptyState={
             <EmptyState
               icon={<CircleCheck />}
-              title={kindState.search || activeFilterChips.length ? "No matching resources" : `No ${kindLabel(resource.kind, resource.plural)}`}
+              title={
+                problemsOnly
+                  ? "No problem resources"
+                  : kindState.search || activeFilterChips.length
+                    ? "No matching resources"
+                    : `No ${kindLabel(resource.kind, resource.plural)}`
+              }
               description={
-                kindState.search || activeFilterChips.length
-                  ? "Adjust the search or clear the filters."
-                  : "Nothing exists in this scope. Create one with YAML or switch namespaces."
+                problemsOnly
+                  ? "No loaded resource has a warning or error status. Turn off Problems to see every resource in this scope."
+                  : kindState.search || activeFilterChips.length
+                    ? "Adjust the search or clear the filters."
+                    : "Nothing exists in this scope. Create one with YAML or switch namespaces."
+              }
+              action={
+                problemsOnly ? (
+                  <Button size="sm" variant="secondary" onClick={() => setProblemsOnly(false)}>
+                    Turn off Problems
+                  </Button>
+                ) : kindState.search || activeFilterChips.length ? (
+                  <Button size="sm" variant="secondary" onClick={clearFilters}>
+                    Clear search and filters
+                  </Button>
+                ) : undefined
               }
             />
           }
         />
       )}
 
-      {selectedKeys.size > 0 ? (
-        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-skyhook-500/10 px-3 text-[calc(11px*var(--font-scale))]">
-          <span className="font-medium text-accent-text">{selectedKeys.size} selected</span>
-          <button
-            type="button"
-            className="rounded px-1.5 py-0.5 text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
-            onClick={toggleAllSelection}
-          >
-            {sorted.length > 0 && sorted.every((row) => selectedKeys.has(rowKey(row))) ? "Clear visible" : "Select visible"}
-          </button>
-          <button
-            type="button"
-            className="rounded px-1.5 py-0.5 text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
-            onClick={() => setSelectedKeys(new Set())}
-          >
-            Clear
-          </button>
-          <div className="ml-auto flex items-center gap-1.5">
-            <Button
-              variant="secondary"
-              size="xs"
-              title="Apply saved labels to the selected resources"
-              onClick={() => setDialog({ type: "bulk-metadata", applyField: "labels" })}
-            >
-              <Tags className="h-3 w-3" />
-              Labels
-            </Button>
-            <Button
-              variant="secondary"
-              size="xs"
-              title="Apply saved annotations to the selected resources"
-              onClick={() => setDialog({ type: "bulk-metadata", applyField: "annotations" })}
-            >
-              <Tags className="h-3 w-3" />
-              Annotate
-            </Button>
-            <Button
-              variant="secondary"
-              size="xs"
-              title="Copy the selected resource names"
-              onClick={() => setDialog({ type: "copy-names" })}
-            >
-              <Copy className="h-3 w-3" />
-              <span className="hidden xl:inline">Copy names</span>
-            </Button>
-            {resource?.kind === "HelmRelease" ? null : (
-              <Button
-                variant="secondary"
-                size="xs"
-                disabled={diffPair.length !== 2}
-                title={
-                  diffPair.length === 2
-                    ? `Diff ${diffPair[0].metadata?.name} ↔ ${diffPair[1].metadata?.name}`
-                    : "Select exactly two resources to compare their YAML"
-                }
-                onClick={() =>
-                  setDialog({
-                    type: "diff",
-                    diffLeft: diffTarget(diffPair[0]) ?? undefined,
-                    diffRight: diffTarget(diffPair[1]) ?? undefined,
-                  })
-                }
-              >
-                <Diff className="h-3 w-3" />
-                <span className="hidden xl:inline">Diff</span>
-              </Button>
-            )}
-            <Button variant="danger" size="xs" onClick={() => setDialog({ type: "bulk-delete" })}>
-              <Trash2 className="h-3 w-3" />
-              Delete selected
-            </Button>
-          </div>
-        </div>
-      ) : null}
 
       <div className="flex h-7 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
         <span>
@@ -1369,6 +1515,12 @@ export function ResourceBrowser({
         <span className="font-mono">{resource.apiVersion}/{resource.kind}</span>
         <span className="text-theme-text-disabled">·</span>
         <span>{resource.isCrd ? "Custom resource" : "Built-in resource"}</span>
+        <Freshness
+          loading={list.loading}
+          watchState={list.watchState}
+          lastUpdated={list.lastUpdated}
+          refreshSeconds={refreshSeconds}
+        />
         {list.loadingAll || list.loadingMore ? (
           <LoadProgress
             label={list.loadingAll ? "Fetching all pages" : "Loading more"}
@@ -1497,11 +1649,11 @@ export function ResourceBrowser({
           <MenuItem
             icon={<SquareTerminal className="h-3.5 w-3.5" />}
             onClick={() => {
-              if (contextObject) void openAttach(contextObject);
+              if (contextObject) openAttachDialog(contextObject);
               setMenu(null);
             }}
           >
-            Attach
+            Attach…
           </MenuItem>
         ) : null}
         {isPod ? (
@@ -1625,10 +1777,15 @@ export function ResourceBrowser({
           icon={<Copy className="h-3.5 w-3.5" />}
           onClick={() => {
             if (contextObject) {
-              const namespaceFlag =
-                contextObject.metadata?.namespace ? ` -n ${contextObject.metadata.namespace}` : "";
+              const target =
+                resource.isCrd && resource.group ? `${resource.plural}.${resource.group}` : resource.plural;
+              const namespaceFlag = contextObject.metadata?.namespace
+                ? ` -n ${shellArg(contextObject.metadata.namespace)}`
+                : "";
               void navigator.clipboard.writeText(
-                `kubectl get ${resource.plural} ${contextObject.metadata?.name}${namespaceFlag} --context ${sessionInfo?.context ?? ""}`,
+                `kubectl get ${target} ${shellArg(contextObject.metadata?.name ?? "")}${namespaceFlag} --context ${shellArg(
+                  sessionInfo?.context ?? "",
+                )}`,
               );
               toast.success("kubectl command copied");
             }
@@ -1695,17 +1852,34 @@ export function ResourceBrowser({
         pod={execTarget?.pod ?? ""}
       />
 
+      <ExecDialog
+        mode="attach"
+        open={attachTarget !== null}
+        onClose={() => setAttachTarget(null)}
+        clusterId={clusterId}
+        namespace={attachTarget?.namespace ?? ""}
+        pod={attachTarget?.pod ?? ""}
+      />
+
       <ConfirmActionDialog
         open={dialog?.type === "cordon"}
         onClose={() => setDialog(null)}
         onConfirm={() => {
           const target = dialog?.object;
-          setDialog(null);
-          if (target) void toggleCordon(target);
+          if (!target) return;
+          setDialogError(null);
+          setBusy(true);
+          void toggleCordon(target).then((message) => {
+            setBusy(false);
+            if (message) setDialogError(message);
+            else setDialog(null);
+          });
         }}
         title={dialog?.object?.spec?.unschedulable ? "Uncordon this node?" : "Cordon this node?"}
         confirmLabel={dialog?.object?.spec?.unschedulable ? "Uncordon node" : "Cordon node"}
         danger
+        busy={busy}
+        error={dialogError}
         description={
           <p>
             {dialog?.object?.spec?.unschedulable
@@ -1749,6 +1923,7 @@ export function ResourceBrowser({
         confirmLabel={dialog?.force ? "Force delete" : "Delete resource"}
         danger
         busy={busy}
+        error={dialogError}
         acknowledgeLabel={
           dialog?.force
             ? "I understand force delete uses grace period 0 and may terminate pods abruptly. This cannot be undone."
@@ -1806,13 +1981,13 @@ export function ResourceBrowser({
         kind={resource.kind}
         busy={busy}
         onApply={(keys) => void applyPresets(dialog?.applyField ?? "annotations", keys)}
-        onManage={() => setDialog({ type: "presets", presetField: dialog?.applyField ?? "annotations" })}
+        onManage={() => setPresetEditor(dialog?.applyField ?? "annotations")}
       />
 
       <PresetDialog
-        open={dialog?.type === "presets"}
-        field={dialog?.presetField ?? "annotations"}
-        onClose={() => setDialog(null)}
+        open={presetEditor !== null}
+        field={presetEditor ?? "annotations"}
+        onClose={() => setPresetEditor(null)}
       />
 
       <CopyNamesDialog
@@ -1838,6 +2013,7 @@ export function ResourceBrowser({
         title="Restart rollout"
         confirmLabel="Restart"
         busy={busy}
+        error={dialogError}
         description={
           <p>
             Patch <span className="inline-code">spec.template.metadata.annotations</span> on{" "}
@@ -1877,6 +2053,87 @@ function LoadProgress({ label, loaded, total }: { label: string; loaded: number;
         {percent === null ? "…" : ` ${percent}%`}
       </span>
     </span>
+  );
+}
+
+function BulkToolbar({
+  count,
+  allVisibleSelected,
+  onToggleVisible,
+  onClear,
+  onLabels,
+  onAnnotate,
+  onCopy,
+  onDiff,
+  onDelete,
+  diffEnabled,
+  showDiff,
+  diffTitle,
+}: {
+  count: number;
+  allVisibleSelected: boolean;
+  onToggleVisible: () => void;
+  onClear: () => void;
+  onLabels: () => void;
+  onAnnotate: () => void;
+  onCopy: () => void;
+  onDiff: () => void;
+  onDelete: () => void;
+  diffEnabled: boolean;
+  showDiff: boolean;
+  diffTitle: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2 text-[calc(11px*var(--font-scale))]">
+      <span className="flex items-center gap-1.5 font-medium text-accent-text" aria-live="polite">
+        <Check className="h-3.5 w-3.5" />
+        {count} selected
+      </span>
+      <button
+        type="button"
+        className="rounded px-1.5 py-0.5 text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
+        onClick={onToggleVisible}
+      >
+        {allVisibleSelected ? "Clear visible" : "Select visible"}
+      </button>
+      <button
+        type="button"
+        className="rounded px-1.5 py-0.5 text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
+        onClick={onClear}
+      >
+        Clear
+      </button>
+      <div className="ml-auto flex items-center gap-1.5">
+        <Button variant="secondary" size="xs" title="Apply saved labels to the selected resources" onClick={onLabels}>
+          <Tags className="h-3 w-3" />
+          Labels
+        </Button>
+        <Button variant="secondary" size="xs" title="Apply saved annotations to the selected resources" onClick={onAnnotate}>
+          <Tags className="h-3 w-3" />
+          Annotate
+        </Button>
+        <Button variant="secondary" size="xs" title="Copy the selected resource names" onClick={onCopy}>
+          <Copy className="h-3 w-3" />
+          Copy names
+        </Button>
+        {showDiff ? (
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={!diffEnabled}
+            title={diffTitle}
+            onClick={onDiff}
+          >
+            <Diff className="h-3 w-3" />
+            Diff
+          </Button>
+        ) : null}
+        <Button variant="danger" size="xs" onClick={onDelete}>
+          <Trash2 className="h-3 w-3" />
+          Delete selected
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -1922,11 +2179,11 @@ function Freshness({
       {loading ? (
         <LoaderCircle className="h-3 w-3 animate-spin" />
       ) : watchState === "error" ? (
-        <Pause className="h-2.5 w-2.5 text-amber-500" />
+        <Pause className="h-2.5 w-2.5 text-status-warning" />
       ) : (
         <span className="relative flex h-1.5 w-1.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
-          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-success-fill opacity-60" />
+          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-status-success-fill" />
         </span>
       )}
       <span key={label} className="status-fade">{label}</span>

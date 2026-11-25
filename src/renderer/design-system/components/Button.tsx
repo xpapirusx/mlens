@@ -8,9 +8,8 @@ const VARIANTS: Record<Variant, string> = {
   primary: "btn-brand",
   secondary: "btn-secondary",
   ghost: "btn-ghost",
-  danger:
-    "text-red-600 dark:text-red-400 border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 rounded-lg",
-  subtle: "bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary rounded-lg",
+  danger: "btn-danger",
+  subtle: "btn-subtle",
 };
 
 const SIZES: Record<Size, string> = {

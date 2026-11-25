@@ -91,7 +91,7 @@ export function PresetDialog({
         Saved in mLens settings, not on the cluster. Applying writes a merge patch to each selected resource.
       </p>
       {!canSave ? (
-        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-amber-600 dark:text-amber-400">
+        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-status-warning">
           No valid {noun}s found. Use <span className="font-mono">key=value</span> or a YAML{" "}
           <span className="font-mono">{field}:</span> block.
         </p>

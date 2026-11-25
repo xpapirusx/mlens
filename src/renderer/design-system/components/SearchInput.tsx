@@ -23,13 +23,15 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
       <input
         {...props}
         ref={ref}
+        type="text"
         value={value}
+        aria-label={(props["aria-label"] as string | undefined) ?? "Search"}
         onChange={(event) => onChange(event.target.value)}
         spellCheck={false}
         className={cn(
           "w-full rounded-lg border bg-theme-elevated pl-8 text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60",
           size === "md" ? "h-8 pr-16 text-[calc(13px*var(--font-scale))]" : "h-7 pr-14 text-xs",
-          regexError ? "border-red-500/60 ring-1 ring-red-500/30" : "border-theme-border",
+          regexError ? "border-status-error ring-1 ring-status-error-border" : "border-theme-border",
         )}
       />
       <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -38,9 +40,11 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
           <button
             type="button"
             title={regex ? "Regex search enabled" : "Enable regex search"}
+            aria-label={regex ? "Disable regex search" : "Enable regex search"}
+            aria-pressed={Boolean(regex)}
             onClick={() => onRegexChange(!regex)}
             className={cn(
-              "flex h-5 w-5 items-center justify-center rounded transition-colors",
+              "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
               regex
                 ? "bg-skyhook-500/20 text-accent-text"
                 : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -53,13 +57,14 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
           <button
             type="button"
             title="Clear"
+            aria-label="Clear search"
             onClick={() => onChange("")}
-            className="flex h-5 w-5 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
+            className="flex h-5 w-5 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         ) : shortcut ? (
-          <span className="kbd">{shortcut}</span>
+          <span className="kbd" aria-hidden="true">{shortcut}</span>
         ) : null}
       </div>
     </div>

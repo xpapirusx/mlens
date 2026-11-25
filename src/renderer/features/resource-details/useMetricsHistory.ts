@@ -9,6 +9,8 @@ export interface MetricsHistoryState {
   history: MetricsHistory | null;
   loading: boolean;
   error: string | null;
+  /** Re-read now (metrics-server may have just come back). */
+  refresh: () => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export function useMetricsHistory(options: {
   const [history, setHistory] = useState<MetricsHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
 
   const supported = kind === "Pod" || kind === "Node";
 
@@ -66,7 +69,7 @@ export function useMetricsHistory(options: {
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [active, clusterId, kind, name, namespace, supported]);
+  }, [active, clusterId, kind, name, namespace, supported, nonce]);
 
-  return { history, loading, error };
+  return { history, loading, error, refresh: () => setNonce((value) => value + 1) };
 }

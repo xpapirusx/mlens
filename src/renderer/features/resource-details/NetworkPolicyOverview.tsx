@@ -6,21 +6,21 @@ import { effectivePolicyTypeNames, effectivePolicyTypes, formatLabelSelector, fo
 type PeerInfo = { label: string; sublabel?: string; type: "pod" | "namespace" | "cidr" | "all" | "deny" | "combined" };
 
 const PEER_STYLES: Record<PeerInfo["type"], string> = {
-  pod: "border-emerald-500/30 bg-emerald-500/10",
+  pod: "border-status-success-border bg-status-success-bg",
   namespace: "border-sky-500/30 bg-sky-500/10",
-  cidr: "border-amber-500/30 bg-amber-500/10",
-  combined: "border-emerald-500/30 bg-emerald-500/10",
+  cidr: "border-status-warning-border bg-status-warning-bg",
+  combined: "border-status-success-border bg-status-success-bg",
   all: "border-theme-border bg-theme-elevated/60",
-  deny: "border-red-500/30 bg-red-500/10",
+  deny: "border-status-error-border bg-status-error-bg",
 };
 
 const PEER_DOTS: Record<PeerInfo["type"], string> = {
-  pod: "bg-emerald-500",
+  pod: "bg-status-success-fill",
   namespace: "bg-sky-500",
-  cidr: "bg-amber-500",
-  combined: "bg-emerald-500",
+  cidr: "bg-status-warning-fill",
+  combined: "bg-status-success-fill",
   all: "bg-theme-text-tertiary",
-  deny: "bg-red-500",
+  deny: "bg-status-error-fill",
 };
 
 export function NetworkPolicyOverview({
@@ -80,7 +80,7 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[calc(12px*var(--font-scale))] text-red-600 dark:text-red-400">Deny all ingress</div>
+            <div className="text-[calc(12px*var(--font-scale))] text-status-error">Deny all ingress</div>
           )}
         </DetailSection>
       ) : null}
@@ -94,7 +94,7 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[calc(12px*var(--font-scale))] text-red-600 dark:text-red-400">Deny all egress</div>
+            <div className="text-[calc(12px*var(--font-scale))] text-status-error">Deny all egress</div>
           )}
         </DetailSection>
       ) : null}
@@ -311,7 +311,7 @@ function FlowRow({
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PEER_DOTS[peer.type]}`} />
               <span
                 className={`min-w-0 truncate text-[calc(11px*var(--font-scale))] font-medium ${
-                  denied ? "text-red-600 line-through dark:text-red-400" : "text-theme-text-primary"
+                  denied ? "text-status-error line-through" : "text-theme-text-primary"
                 }`}
               >
                 {peer.label}

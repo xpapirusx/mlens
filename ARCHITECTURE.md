@@ -1,6 +1,5 @@
 # mLens — Architecture
 
-**Status:** implemented prototype (v0.1.0). No Go, no external backend, no Docker.
 
 mLens is a single Electron application. The main process owns every privileged
 operation (kubeconfig files, TLS clients, Kubernetes watches, log streams, pod

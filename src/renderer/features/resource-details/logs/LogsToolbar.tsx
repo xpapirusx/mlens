@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Regex,
   Search,
+  Square,
   SunMoon,
   Trash2,
   WrapText,
@@ -89,6 +90,8 @@ export interface LogsToolbarProps {
   onToggleFollow: () => void;
   previous: boolean;
   onTogglePrevious: () => void;
+  streamStopped: boolean;
+  onToggleStream: () => void;
   levelCounts: Record<LogLevel, number>;
   enabledLevels: Set<LogLevel>;
   onToggleLevel: (level: LogLevel) => void;
@@ -125,6 +128,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
     tailLines, onTailLinesChange,
     follow, onToggleFollow,
     previous, onTogglePrevious,
+    streamStopped, onToggleStream,
     levelCounts, enabledLevels, onToggleLevel,
     hasStructuredEntries, structuredMode, onCycleStructuredMode, onPickStructuredMode,
     showTimestamps, onToggleTimestamps, tsFormat, onPickTimestampFormat,
@@ -138,12 +142,13 @@ export function LogsToolbar(props: LogsToolbarProps) {
   const palette = useLogPalette();
 
   return (
-    <div className={`flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBg}`}>
+    <div className={`flex shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBg}`}>
       <select
         value={container}
         onChange={(event) => onContainerChange(event.target.value)}
         className={`h-6 max-w-[13rem] rounded border ${palette.borderLight} ${palette.elevatedBg} px-1.5 text-[calc(11px*var(--font-scale))] ${palette.textSecondary} focus:outline-none`}
         title="Container"
+        aria-label="Container"
       >
         {containers.map((name) => (
           <option key={name} value={name} className={palette.optionBg}>
@@ -162,6 +167,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         onChange={(event) => onTailLinesChange(Number(event.target.value))}
         className={selectClass(palette)}
         title="How many trailing lines to load"
+        aria-label="Tail lines"
       >
         {[200, 500, 1000, 5000].map((value) => (
           <option key={value} value={value} className={palette.optionBg}>
@@ -173,6 +179,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
       <button
         type="button"
         onClick={onToggleFollow}
+        aria-pressed={follow}
         title={follow ? "Stop following new lines" : "Follow new lines"}
         className={cn(
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors",
@@ -187,8 +194,32 @@ export function LogsToolbar(props: LogsToolbarProps) {
 
       <button
         type="button"
+        onClick={onToggleStream}
+        disabled={previous}
+        aria-pressed={streamStopped}
+        title={
+          previous
+            ? "Previous-instance logs are a fixed snapshot"
+            : streamStopped
+              ? "Resume loading new lines"
+              : "Stop loading new lines (keeps the current buffer)"
+        }
+        className={cn(
+          "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors disabled:opacity-40",
+          streamStopped
+            ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+            : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
+        )}
+      >
+        {streamStopped ? <Play className="h-2.5 w-2.5" /> : <Square className="h-2.5 w-2.5" />}
+        {streamStopped ? "Resume" : "Stop"}
+      </button>
+
+      <button
+        type="button"
         onClick={onTogglePrevious}
-        title="Logs from the pod's previous instance; stops following"
+        aria-pressed={previous}
+        title="Logs from the pod's previous instance"
         className={cn(
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors disabled:opacity-40",
           previous
@@ -208,6 +239,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
               key={level}
               type="button"
               onClick={() => onToggleLevel(level)}
+              aria-pressed={active}
               title={`${active ? "Hide" : "Show"} ${noun}`}
               className={cn(
                 "whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors",
@@ -221,7 +253,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         })}
       </div>
 
-      <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {hasStructuredEntries ? (
           <div className="flex items-center">
             <button
@@ -237,11 +269,13 @@ export function LogsToolbar(props: LogsToolbarProps) {
               align="end"
               width={230}
               className={palette.menuClass}
-              trigger={({ toggle }) => (
+              trigger={({ open, toggle }) => (
                 <button
                   type="button"
                   onClick={toggle}
                   title="Pick structured log display mode"
+                  aria-haspopup="menu"
+                  aria-expanded={open}
                   className={cn(
                     "rounded-r px-1.5 py-1.5 text-[10px] font-medium transition-colors",
                     structuredMode === "compact" ? buttonInactiveTertiary(palette) : palette.toolbarActive,
@@ -259,6 +293,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
                     <button
                       key={mode}
                       type="button"
+                      role="menuitemradio"
+                      aria-checked={structuredMode === mode}
                       onClick={() => {
                         onPickStructuredMode(mode);
                         close();
@@ -282,6 +318,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
           <button
             type="button"
             onClick={onToggleTimestamps}
+            aria-pressed={showTimestamps}
             title={showTimestamps ? "Hide timestamps" : "Show timestamps"}
             className={cn("rounded-l p-1.5 transition-colors", showTimestamps ? palette.toolbarActive : buttonInactive(palette))}
           >
@@ -291,12 +328,14 @@ export function LogsToolbar(props: LogsToolbarProps) {
             align="end"
             width={190}
             className={palette.menuClass}
-            trigger={({ toggle }) => (
+            trigger={({ open, toggle }) => (
               <button
                 type="button"
                 onClick={toggle}
                 title={`Timestamp format: ${TIMESTAMP_FORMAT_LABELS[tsFormat]}`}
                 aria-label="Pick timestamp format"
+                aria-haspopup="menu"
+                aria-expanded={open}
                 className={cn(
                   "rounded-r px-1.5 py-1.5 text-[10px] font-medium transition-colors",
                   showTimestamps ? palette.toolbarActive : buttonInactiveTertiary(palette),
@@ -314,6 +353,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
                   <button
                     key={format}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={tsFormat === format}
                     onClick={() => {
                       onPickTimestampFormat(format);
                       close();
@@ -341,12 +382,14 @@ export function LogsToolbar(props: LogsToolbarProps) {
           align="end"
           width={200}
           className={palette.menuClass}
-          trigger={({ toggle }) => (
+          trigger={({ open, toggle }) => (
             <button
               type="button"
               onClick={toggle}
               title="Log viewer theme"
               aria-label="Log viewer theme"
+              aria-haspopup="menu"
+              aria-expanded={open}
               className={cn("rounded p-1.5 transition-colors", buttonInactive(palette))}
             >
               <SunMoon className="h-4 w-4" />
@@ -360,6 +403,8 @@ export function LogsToolbar(props: LogsToolbarProps) {
                 <button
                   key={option.mode}
                   type="button"
+                  role="menuitemradio"
+                  aria-checked={logTheme === option.mode}
                   onClick={() => {
                     onPickLogTheme(option.mode);
                     close();
@@ -443,6 +488,7 @@ function ToolbarButton({
       onClick={onClick}
       title={title}
       aria-label={ariaLabel ?? title}
+      aria-pressed={active === undefined ? undefined : active}
       disabled={disabled}
       className={cn(
         "rounded p-1.5 transition-colors disabled:opacity-40",
@@ -488,7 +534,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
   const palette = useLogPalette();
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBgMuted}`}>
+    <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-1.5 ${palette.border} ${palette.toolbarBgMuted}`}>
       <Search className={`h-3.5 w-3.5 shrink-0 ${palette.textSecondary}`} />
       <input
         autoFocus
@@ -502,12 +548,15 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
           }
         }}
         placeholder="Search logs…"
+        aria-label="Search logs"
         className={`min-w-0 flex-1 basis-[calc(100%-2rem)] bg-transparent text-[calc(12px*var(--font-scale))] ${palette.textPrimary} ${palette.placeholder} focus:outline-none`}
       />
 
       <button
         type="button"
         onClick={onToggleRegex}
+        aria-pressed={isRegex}
+        aria-label="Regex search"
         title="Regex"
         className={cn("rounded p-1 transition-colors", isRegex ? palette.toolbarActive : `${palette.textTertiary} ${palette.hoverText}`)}
       >
@@ -516,6 +565,8 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
       <button
         type="button"
         onClick={onToggleCaseSensitive}
+        aria-pressed={isCaseSensitive}
+        aria-label="Match case"
         title="Match case"
         className={cn(
           "rounded p-1 transition-colors",
@@ -563,6 +614,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                 type="button"
                 onClick={onPrev}
                 disabled={matchCount === 0}
+                aria-label="Previous match"
                 title="Previous (Shift+Enter)"
                 className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
               >
@@ -572,6 +624,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                 type="button"
                 onClick={onNext}
                 disabled={matchCount === 0}
+                aria-label="Next match"
                 title="Next (Enter)"
                 className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
               >
@@ -582,6 +635,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
           <button
             type="button"
             onClick={() => onQueryChange("")}
+            aria-label="Clear search"
             title="Clear search"
             className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText}`}
           >

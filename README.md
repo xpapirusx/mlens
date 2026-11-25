@@ -24,10 +24,10 @@ its own shell, data layer and UI. See
 - **Multi-cluster by design.** Each cluster gets an isolated session with its own
   Kubernetes client, auth context, namespaces, table state, editor tabs and
   terminal PTYs. Switching clusters never disconnects the previous one.
-- **Cross-cluster split screen.** The Rows2 button in the cluster strip pins a
-  second open cluster below the active one — two full workspaces with a
-  draggable horizontal divider. Stacking keeps the full width, so the catalog
-  and table do not change size.
+- **Cross-cluster split screen.** The split button in the cluster strip opens a
+  picker: **Split right** shows the second open cluster side by side (vertical
+  divider), **Split down** stacks it below (horizontal divider). Both keep two
+  full workspaces with a draggable 20–80% divider.
 - **VS Code-like editor area.** Resources open as tabs in a resizable area to the
   right of the table: 1–4 panes in a 2×2 grid, per-pane tab strips with
   drag-to-reorder, drag between panes, middle-click close, Close others / Close
@@ -194,9 +194,10 @@ src/renderer
 
 ### Workspace, tabs and hotbar
 
-- **Cross-cluster split screen** (Rows2 next to the cluster tabs): open a
-  second cluster below the active one, drag the horizontal divider (20–80%),
-  close the split from the chip. Closing either pane promotes the other.
+- **Cross-cluster split screen** (the split button next to the cluster tabs):
+  choose **Split right** (side by side) or **Split down** (stacked), drag the
+  divider (20–80%), close the split from the chip. Closing either pane promotes
+  the other.
 - **Editor area** beside the table, starting under the full-width toolbar:
   - 1–4 panes in a 2×2 grid, resizable on the left edge (down to a 240px table).
   - Per-pane tab strips: drag to reorder, drop onto another pane to move,
@@ -296,10 +297,11 @@ src/renderer
 
 ### Themes and settings
 
-- Themes: Default (light/dark/system), Dracula, Freelens, Proton, Synthwave '84,
-  Dark Islands, GitHub, Night Owl, Material, One Dark Pro, One Dark, Catppuccin
-  (Mocha), Jellybeans, Adwaita — each with its own editor theme and terminal
-  palette.
+- Themes: Default (light/dark/system), Dracula, Teal, Proton, Synthwave '84, Dark
+  Islands, GitHub, GitHub Light, White, Night Owl, Material, One Dark Pro, One
+  Dark, Catppuccin (Mocha), Jellybeans, Adwaita, Copilot, Min, Aura, Slack
+  Aubergine, Bluloco Dark, Om Theme and Vim — each with its own editor theme and
+  terminal palette. The theme picker applies a theme immediately on click.
 - UI font: any bundled family — DM Sans, Ubuntu, Tinos, DM Mono, Ubuntu Mono,
   JetBrains Mono, Fira Code, Source Code Pro — or System UI; font scale,
   terminal and editor font/size (bundled families plus installed Menlo, Monaco,

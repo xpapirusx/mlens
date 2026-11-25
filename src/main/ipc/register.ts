@@ -214,8 +214,8 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.clusterNamespaces, (_event, id: unknown) => clusters.namespaces(assertString(id, "cluster id")));
 
   // ── Resources ─────────────────────────────────────────────────
-  ipcMain.handle(IPC.resourcesDiscover, (_event, clusterId: unknown) =>
-    clusters.connection(assertString(clusterId, "cluster id")).catalog.refresh(),
+  ipcMain.handle(IPC.resourcesDiscover, (_event, clusterId: unknown, force: unknown) =>
+    clusters.connection(assertString(clusterId, "cluster id")).catalog.refresh(force === true),
   );
 
   ipcMain.handle(IPC.resourcesList, (_event, raw: unknown) =>
@@ -266,6 +266,7 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   });
   ipcMain.handle(IPC.portForwardStop, (_event, id: unknown) => portForwards.stop(assertString(id, "port forward id")));
   ipcMain.handle(IPC.portForwardList, () => portForwards.list());
+  ipcMain.handle(IPC.portForwardSuggest, () => portForwards.suggestPort());
 
   ipcMain.handle(IPC.podContainers, (_event, clusterId: unknown, namespace: unknown, name: unknown) =>
     clusters.podContainers(

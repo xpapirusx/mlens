@@ -6,15 +6,15 @@ type Scheme = "utilization" | "count" | "quiet";
 
 function barColor(percent: number, scheme: Scheme): string {
   // "count" is Radar's pod-count bar: neutral blue, amber only at the edge.
-  if (scheme === "count") return percent > 90 ? "bg-amber-500" : "bg-sky-500";
-  if (scheme === "quiet") return percent >= 90 ? "bg-amber-500" : "bg-emerald-400";
-  if (percent > 85) return "bg-red-500";
-  if (percent > 60) return "bg-amber-500";
-  return "bg-emerald-500";
+  if (scheme === "count") return percent > 90 ? "bg-status-warning-fill" : "bg-sky-500";
+  if (scheme === "quiet") return percent >= 90 ? "bg-status-warning-fill" : "bg-status-success-fill";
+  if (percent > 85) return "bg-status-error-fill";
+  if (percent > 60) return "bg-status-warning-fill";
+  return "bg-status-success-fill";
 }
 
 function markerColor(percent: number, scheme: Scheme): string {
-  if (scheme === "quiet" && percent >= 95) return "bg-amber-500";
+  if (scheme === "quiet" && percent >= 95) return "bg-status-warning-fill";
   return "bg-theme-text-primary/60";
 }
 

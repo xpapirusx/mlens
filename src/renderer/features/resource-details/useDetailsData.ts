@@ -8,6 +8,8 @@ export interface ResourceObjectState {
   object: KubeObject | null;
   loading: boolean;
   error: string | null;
+  /** When the last successful fetch completed; null after a resource switch. */
+  lastUpdated: number | null;
   refresh: () => Promise<void>;
 }
 
@@ -20,6 +22,7 @@ export function useResourceObject(
   const [object, setObject] = useState<KubeObject | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const gen = useRef(0);
   const objectRef = useRef<KubeObject | null>(null);
   useEffect(() => {
@@ -52,6 +55,7 @@ export function useResourceObject(
         return next;
       });
       setError(null);
+      setLastUpdated(Date.now());
     } catch (fetchError) {
       if (current !== gen.current) return;
       setError(errorText(fetchError));
@@ -66,6 +70,7 @@ export function useResourceObject(
     objectRef.current = null;
     setObject(null);
     setError(null);
+    setLastUpdated(null);
     void refresh();
     if (!refreshSeconds) return;
     const timer = window.setInterval(() => {
@@ -76,7 +81,7 @@ export function useResourceObject(
     return () => window.clearInterval(timer);
   }, [refresh, refreshSeconds, active]);
 
-  return { object, loading, error, refresh };
+  return { object, loading, error, lastUpdated, refresh };
 }
 
 export function useEvents(
@@ -84,10 +89,11 @@ export function useEvents(
   ref: ResourceKey | null,
   refreshSeconds: number,
   enabled = true,
-): { events: KubeObject[]; loading: boolean; error: string | null } {
+): { events: KubeObject[]; loading: boolean; error: string | null; refresh: () => void } {
   const [events, setEvents] = useState<KubeObject[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     if (!ref || !enabled) return;
@@ -126,9 +132,9 @@ export function useEvents(
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [clusterId, ref, refreshSeconds, enabled]);
+  }, [clusterId, ref, refreshSeconds, enabled, nonce]);
 
-  return { events, loading, error };
+  return { events, loading, error, refresh: () => setNonce((value) => value + 1) };
 }
 
 export interface ServiceEndpointsState {
@@ -532,6 +538,7 @@ export interface RelatedResult {
   loading: boolean;
   error: string | null;
   warnings: string[];
+  refresh: () => void;
 }
 
 function toItem(object: KubeObject, relationship: string): RelatedItem {
@@ -561,6 +568,7 @@ export function useRelatedResources(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [nonce, setNonce] = useState(0);
   // A19: key the effect on uid+resourceVersion instead of the object identity
   // — a drawer poll re-fetches the object every ≤15s, and depending on the
   // object used to re-fetch every related list with it.
@@ -735,7 +743,7 @@ export function useRelatedResources(
     // changes exactly when the object's content changes; discovery data
     // doesn't change the relations either.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, ref, subject, enabled]);
+  }, [clusterId, ref, subject, enabled, nonce]);
 
-  return { groups, loading, error, warnings };
+  return { groups, loading, error, warnings, refresh: () => setNonce((value) => value + 1) };
 }

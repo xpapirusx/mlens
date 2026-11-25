@@ -8,11 +8,11 @@ import {
   Loader2,
   Minimize2,
   Moon,
+  RefreshCw,
   Search,
   Server,
   Settings,
   SquareTerminal,
-  Star,
   Sun,
   X,
 } from "lucide-react";
@@ -22,10 +22,36 @@ import { getKindIcon, kindLabel } from "../lib/icons";
 import { openCluster, disconnectCluster } from "../lib/cluster-actions";
 import { api, call } from "../lib/api";
 import { cn } from "../lib/cn";
+import { useModalLayer } from "../lib/overlay";
+import { themeToggle, useEffectiveDark } from "../lib/theme";
 import type { ApiResourceInfo } from "@shared/types";
 
 // Stable fallback: selector results must keep their identity (React #185).
 const EMPTY_RESOURCES: ApiResourceInfo[] = [];
+
+/**
+ * Curated kinds for the palette's live name search. A query must not fan out
+ * to all 150+ kinds, so the footer names this as "common kinds" rather than
+ * implying a whole-cluster inventory. `Go to <kind>` still covers every kind.
+ */
+const LIVE_SEARCH_KINDS = [
+  "Pod",
+  "Deployment",
+  "StatefulSet",
+  "DaemonSet",
+  "Job",
+  "CronJob",
+  "Service",
+  "Ingress",
+  "ConfigMap",
+  "Secret",
+  "PersistentVolumeClaim",
+  "PersistentVolume",
+  "StorageClass",
+  "ServiceAccount",
+  "Namespace",
+  "Node",
+];
 
 interface PaletteCommand {
   id: string;
@@ -71,6 +97,10 @@ export function CommandPalette({
   const [resourceHits, setResourceHits] = useState<PaletteCommand[]>([]);
   const [searchingResources, setSearchingResources] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const effectiveDark = useEffectiveDark(settings);
+  const nextTheme = themeToggle(settings, effectiveDark);
+  useModalLayer(open, dialogRef, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -174,17 +204,17 @@ export function CommandPalette({
         id: "refresh-catalog",
         label: "Refresh cluster catalog",
         group: "Actions",
-        icon: <Star className="h-3.5 w-3.5" />,
+        icon: <RefreshCw className="h-3.5 w-3.5" />,
         run: () => void loadCatalog(),
       },
       {
         id: "toggle-theme",
-        label: settings?.theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+        label: nextTheme.label,
         group: "Appearance",
-        icon: settings?.theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />,
+        icon: effectiveDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />,
         run: () => {
           if (!settings) return;
-          void updateSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
+          void updateSettings({ colorTheme: "radar", theme: nextTheme.mode });
         },
       },
     );
@@ -205,6 +235,9 @@ export function CommandPalette({
     settings,
     updateSettings,
     onOpenShortcuts,
+    effectiveDark,
+    nextTheme.label,
+    nextTheme.mode,
   ]);
 
   const filtered = useMemo(() => {
@@ -232,20 +265,8 @@ export function CommandPalette({
       return;
     }
     let disposed = false;
-    const wanted = [
-      "Pod",
-      "Deployment",
-      "StatefulSet",
-      "DaemonSet",
-      "Job",
-      "CronJob",
-      "Service",
-      "Ingress",
-      "ConfigMap",
-      "PersistentVolumeClaim",
-      "Node",
-    ];
-    const kinds = wanted
+    const kindNames = LIVE_SEARCH_KINDS;
+    const kinds = kindNames
       .map((kind) => resources.find((entry) => entry.kind === kind && entry.verbs.includes("list")))
       .filter((entry): entry is (typeof resources)[number] => Boolean(entry));
     setSearchingResources(true);
@@ -303,18 +324,6 @@ export function CommandPalette({
   }, [query]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  useEffect(() => {
     const element = listRef.current?.querySelector<HTMLElement>(`[data-command-index="${index}"]`);
     element?.scrollIntoView({ block: "nearest" });
   }, [index]);
@@ -332,10 +341,13 @@ export function CommandPalette({
       onPointerDown={onClose}
     >
       <div
-        className="dialog flex max-h-[62vh] w-full max-w-xl flex-col overflow-hidden"
+        ref={dialogRef}
+        className="dialog flex max-h-[62vh] w-full max-w-xl flex-col overflow-hidden outline-none"
         onPointerDown={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-label="Command palette"
+        tabIndex={-1}
       >
         <div className="flex items-center gap-2 border-b border-theme-border px-3">
           <Search className="h-4 w-4 shrink-0 text-theme-text-tertiary" />
@@ -343,6 +355,12 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-list"
+            aria-autocomplete="list"
+            aria-activedescendant={filtered[index] ? `command-option-${index}` : undefined}
+            aria-label="Search commands, clusters and resources"
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -350,27 +368,37 @@ export function CommandPalette({
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
                 setIndex((value) => Math.max(0, value - 1));
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                setIndex(0);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                setIndex(Math.max(0, filtered.length - 1));
               } else if (event.key === "Enter") {
                 const command = filtered[index];
                 if (command) run(command);
-              } else if (event.key === "Escape") {
-                onClose();
               }
             }}
             placeholder="Search clusters, resources and actions…"
             className="h-11 flex-1 bg-transparent text-sm text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
           />
-          <span className="kbd">Esc</span>
+          <span className="kbd" aria-hidden="true">Esc</span>
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1">
+        <div
+          ref={listRef}
+          id="command-palette-list"
+          role="listbox"
+          aria-label="Commands"
+          className="min-h-0 flex-1 overflow-y-auto p-1"
+        >
           {filtered.length === 0 ? (
             <div className="px-3 py-6 text-center text-xs text-theme-text-tertiary">No matching commands.</div>
           ) : (
             filtered.map((command, commandIndex) => {
               const showGroup = commandIndex === 0 || filtered[commandIndex - 1].group !== command.group;
               return (
-                <div key={command.id}>
+                <div key={command.id} role="presentation">
                   {showGroup ? (
                     <div className="px-2 pb-0.5 pt-2 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-disabled">
                       {command.group}
@@ -378,11 +406,14 @@ export function CommandPalette({
                   ) : null}
                   <button
                     type="button"
+                    id={`command-option-${commandIndex}`}
+                    role="option"
+                    aria-selected={commandIndex === index}
                     data-command-index={commandIndex}
                     onMouseEnter={() => setIndex(commandIndex)}
                     onClick={() => run(command)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))]",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
                       commandIndex === index
                         ? "selection-strong text-theme-text-primary"
                         : "text-theme-text-secondary",
@@ -414,9 +445,11 @@ export function CommandPalette({
               searching resources…
             </span>
           ) : query.trim().length >= 2 ? (
-            <span>{resourceHits.length} live resources</span>
+            <span>
+              {resourceHits.length} live names · {LIVE_SEARCH_KINDS.length} common kinds
+            </span>
           ) : (
-            <span>type 2+ letters to search live resources</span>
+            <span>type 2+ letters to search live names ({LIVE_SEARCH_KINDS.length} common kinds)</span>
           )}
           <span className="ml-auto">↑ ↓ navigate · ↵ run · Esc close</span>
         </div>

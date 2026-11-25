@@ -51,6 +51,9 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
   const otherPanes = panes.filter((entry) => entry.id !== pane.id);
   const menuIndex = menu ? pane.tabs.findIndex((tab) => sameRef(tab, menu.ref)) : -1;
   const canCloseRight = menuIndex >= 0 && menuIndex < pane.tabs.length - 1;
+  const activeIndex = pane.active ? pane.tabs.findIndex((tab) => sameRef(tab, pane.active!)) : -1;
+  const canCloseOthers = activeIndex >= 0 && pane.tabs.length > 1;
+  const canCloseActiveRight = activeIndex >= 0 && activeIndex < pane.tabs.length - 1;
 
   const startDrag = (event: React.DragEvent, ref: ResourceKey) => {
     drag.current = { paneId: pane.id, ref };
@@ -90,6 +93,29 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
       onDrop={onDrop}
       onPointerDown={() => setActivePane(clusterId, pane.id)}
     >
+      <div
+        role="tablist"
+        aria-label="Open resources"
+        className="flex min-w-0 items-center gap-0.5"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+            return;
+          }
+          const tabs = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+          );
+          if (tabs.length === 0) return;
+          const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+          let next = at;
+          if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = tabs.length - 1;
+          else if (event.key === "ArrowRight") next = (at + 1 + tabs.length) % tabs.length;
+          else next = (at - 1 + tabs.length) % tabs.length;
+          event.preventDefault();
+          tabs[next]?.focus();
+          tabs[next]?.click();
+        }}
+      >
       {pane.tabs.map((tab, index) => {
         const isActive = pane.active !== null && sameRef(pane.active, tab);
         const info = resources.find(
@@ -100,6 +126,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
           <div
             key={tabKey(tab)}
             data-tab-index={index}
+            role="presentation"
             draggable
             onDragStart={(event) => startDrag(event, tab)}
             onContextMenu={(event) => {
@@ -125,7 +152,10 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             />
             <button
               type="button"
-              className="flex min-w-0 items-center gap-1.5"
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              className="flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
               onClick={() => activateResource(clusterId, tab)}
             >
               <Icon
@@ -139,10 +169,11 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             <button
               type="button"
               className={cn(
-                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
                 isActive ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
               )}
               title="Close tab (⌘W)"
+              aria-label={`Close ${tab.kind}/${tab.name}`}
               onClick={() => closePaneTab(clusterId, pane.id, tab)}
             >
               <X className="h-2.5 w-2.5" />
@@ -150,6 +181,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
           </div>
         );
       })}
+      </div>
 
       <Menu
         width={260}
@@ -159,6 +191,9 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             type="button"
             onClick={toggle}
             title="Pane tabs and split actions"
+            aria-label="Pane tabs and split actions"
+            aria-haspopup="menu"
+            aria-expanded={open}
             className={cn(
               "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
               open && "bg-theme-hover text-theme-text-primary",
@@ -214,6 +249,26 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
               Split down
             </MenuItem>
             <MenuSeparator />
+            <MenuItem
+              icon={<X className="h-3.5 w-3.5" />}
+              disabled={!canCloseOthers}
+              onClick={() => {
+                if (pane.active) closeOtherPaneTabs(clusterId, pane.id, pane.active);
+                close();
+              }}
+            >
+              Close other tabs
+            </MenuItem>
+            <MenuItem
+              icon={<X className="h-3.5 w-3.5" />}
+              disabled={!canCloseActiveRight}
+              onClick={() => {
+                if (pane.active) closePaneTabsToRight(clusterId, pane.id, pane.active);
+                close();
+              }}
+            >
+              Close tabs to the right
+            </MenuItem>
             <MenuItem
               icon={<X className="h-3.5 w-3.5" />}
               danger

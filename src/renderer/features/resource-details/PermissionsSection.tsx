@@ -88,7 +88,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
           className={
             forbidden
               ? "text-xs text-theme-text-tertiary"
-              : "text-xs text-red-600 dark:text-red-400"
+              : "text-xs text-status-error"
           }
         >
           {forbidden
@@ -114,7 +114,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
   return (
     <DetailSection title={title} icon={<Shield />} defaultOpen={blast.length > 0}>
       {blast.length > 0 ? (
-        <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-amber-700 dark:text-amber-300">
+        <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Blast radius</div>
           <div className="mt-1 text-xs">
             {variant === "pod"
@@ -138,7 +138,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
       <div className="mb-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
         {directCount} direct binding{directCount === 1 ? "" : "s"} · {inheritedCount} inherited via group
         {inheritedCount === 1 ? "" : "s"} · {ruleCount} distinct rule{ruleCount === 1 ? "" : "s"}
-        {data.truncated ? <span className="text-orange-600 dark:text-orange-400"> (truncated)</span> : null}
+        {data.truncated ? <span className="text-status-orange"> (truncated)</span> : null}
       </div>
 
       {preview.length === 0 ? (

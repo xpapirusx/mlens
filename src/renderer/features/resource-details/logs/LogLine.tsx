@@ -36,13 +36,14 @@ function LogLine(props: LogLineProps) {
     const plain = stripAnsi(entry.content);
     const highlighted = highlightSearchMatches(plain, searchQuery, searchIsRegex, searchIsCaseSensitive);
     content = <span className={`${wrapClass} ${levelColor}`} dangerouslySetInnerHTML={{ __html: highlighted }} />;
-  } else if ((entry.isJson || entry.isLogfmt) && !rawStructured) {
+  } else if ((entry.isJson || entry.isLogfmt || entry.isZap) && !rawStructured) {
     content = (
       <StructuredLogLine
         content={entry.content}
         level={entry.level}
         wordWrap={wordWrap}
         isLogfmt={entry.isLogfmt}
+        isZap={entry.isZap}
         defaultExpanded={defaultExpanded}
         onFilterValue={onFilterValue}
       />

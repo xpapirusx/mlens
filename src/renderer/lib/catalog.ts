@@ -1,16 +1,14 @@
 import {
-  Activity,
   Boxes,
   Braces,
   Cpu,
-  FolderOpen,
   HardDrive,
   Network,
   Package,
   Puzzle,
+  Server,
   ShieldCheck,
   SlidersHorizontal,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import type { ApiResourceInfo } from "@shared/types";
@@ -24,18 +22,14 @@ export interface CategoryMeta {
 
 /** Top-level order of the Freelens sidebar (overview omitted). */
 export const CATEGORIES: CategoryMeta[] = [
-
-  { id: "events", title: "Events", icon: Activity, order: 70 },
-  { id: "namespaces", title: "Namespaces", icon: FolderOpen, order: 60 },
   { id: "nodes", title: "Nodes", icon: Cpu, order: 10 },
   { id: "workloads", title: "Workloads", icon: Boxes, order: 20 },
-  { id: "network", title: "Network", icon: Network, order: 40 },
   { id: "config", title: "Config", icon: SlidersHorizontal, order: 30 },
-  { id: "control", title: "Control", icon: Wrench, order: 35 },
+  { id: "network", title: "Network", icon: Network, order: 40 },
   { id: "storage", title: "Storage", icon: HardDrive, order: 50 },
-
-  { id: "access-control", title: "User Management", icon: ShieldCheck, order: 80 },
-  { id: "helm", title: "Helm", icon: Package, order: 85 },
+  { id: "access-control", title: "Access", icon: ShieldCheck, order: 55 },
+  { id: "control", title: "Cluster", icon: Server, order: 60 },
+  { id: "helm", title: "Helm", icon: Package, order: 70 },
 ];
 
 /**
@@ -91,9 +85,6 @@ const CONFIG_KINDS = new Set([
   "HorizontalPodAutoscaler",
   "VerticalPodAutoscaler",
   "PodDisruptionBudget",
-  "PriorityClass",
-  "PriorityLevelConfiguration",
-  "RuntimeClass",
   "PodTemplate",
 ]);
 
@@ -106,7 +97,9 @@ const CONTROL_KINDS = new Set([
   "Lease",
   "APIService",
   "ControllerRevision",
-  "CertificateSigningRequest",
+  "PriorityClass",
+  "PriorityLevelConfiguration",
+  "RuntimeClass",
   "FlowSchema",
   "ResourceQuota",
   "LimitRange",
@@ -143,6 +136,7 @@ const ACCESS_KINDS = new Set([
   "Role",
   "ClusterRoleBinding",
   "RoleBinding",
+  "CertificateSigningRequest",
 ]);
 
 const KIND_ORDER: Record<string, number> = {
@@ -166,12 +160,13 @@ const KIND_ORDER: Record<string, number> = {
   PriorityLevelConfiguration: 55,
   RuntimeClass: 60,
 
-  // Control (cluster machinery)
+  // Control / Cluster machinery
+  Namespace: 1,
+  Event: 2,
   ResourceQuota: 10,
   LimitRange: 20,
   Lease: 30,
   APIService: 40,
-  CertificateSigningRequest: 45,
   FlowSchema: 50,
   MutatingWebhookConfiguration: 60,
   ValidatingWebhookConfiguration: 61,
@@ -201,6 +196,7 @@ const KIND_ORDER: Record<string, number> = {
   Role: 30,
   ClusterRoleBinding: 40,
   RoleBinding: 50,
+  CertificateSigningRequest: 60,
 };
 
 export function formatGroupName(group: string): string {
@@ -273,15 +269,13 @@ function makeGroup(meta: CategoryMeta): ResourceGroup {
 export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup[] {
   const byId = new Map<string, ResourceGroup>();
   for (const meta of CATEGORIES) {
-    if (meta.id !== "nodes" && meta.id !== "namespaces" && meta.id !== "events") {
+    if (meta.id !== "nodes") {
       byId.set(meta.id, makeGroup(meta));
     }
   }
 
   const customGroups = new Map<string, ResourceGroup>();
   let node: ApiResourceInfo | undefined;
-  let namespace: ApiResourceInfo | undefined;
-  let event: ApiResourceInfo | undefined;
   let crd: ApiResourceInfo | undefined;
 
   for (const resource of resources) {
@@ -289,8 +283,14 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
     const kind = resource.kind;
 
     if (kind === "Node" && !resource.isCrd) { node = resource; continue; }
-    if (kind === "Namespace" && !resource.isCrd) { namespace = resource; continue; }
-    if (kind === "Event" && resource.apiVersion === "v1" && !resource.isCrd) { event = resource; continue; }
+    if (kind === "Namespace" && !resource.isCrd) {
+      byId.get("control")!.resources.push(resource);
+      continue;
+    }
+    if (kind === "Event" && resource.apiVersion === "v1" && !resource.isCrd) {
+      byId.get("control")!.resources.push(resource);
+      continue;
+    }
     if (kind === "CustomResourceDefinition" && !resource.isCrd) { crd = resource; continue; }
 
     if (resource.isCrd) {
@@ -310,7 +310,13 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
       continue;
     }
 
-    const meta = CATEGORIES.find((category) => category.id === resource.catalogGroup) ??
+    const catalogGroup =
+      resource.catalogGroup === "cluster" || resource.catalogGroup === "control"
+        ? "control"
+        : resource.catalogGroup === "networking"
+          ? "network"
+          : resource.catalogGroup;
+    const meta = CATEGORIES.find((category) => category.id === catalogGroup) ??
       CATEGORIES.find((category) => category.id === "config")!;
     const id = WORKLOAD_KINDS.has(kind)
       ? "workloads"
@@ -324,7 +330,7 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
               ? "storage"
               : ACCESS_KINDS.has(kind)
                 ? "access-control"
-                : meta.id === "nodes" || meta.id === "namespaces" || meta.id === "events"
+                : meta.id === "nodes"
                   ? "config"
                   : meta.id;
     if (!byId.has(id)) byId.set(id, makeGroup(CATEGORIES.find((entry) => entry.id === id) ?? CATEGORIES[0]));
@@ -350,36 +356,12 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
   byId.get("helm")?.resources.push(HELM_RELEASES_RESOURCE);
 
   for (const meta of CATEGORIES) {
-    if (meta.id === "nodes" || meta.id === "namespaces" || meta.id === "events") continue;
+    if (meta.id === "nodes") continue;
     const group = byId.get(meta.id);
     if (!group || group.resources.length === 0) continue;
     group.resources = sortResources(group.resources);
     group.total = group.resources.length;
     result.push(group);
-  }
-
-  if (namespace) {
-    result.push({
-      id: "namespaces",
-      title: "Namespaces",
-      icon: FolderOpen,
-      order: 60,
-      resources: [namespace],
-      standalone: true,
-      total: 1,
-    });
-  }
-
-  if (event) {
-    result.push({
-      id: "events",
-      title: "Events",
-      icon: Activity,
-      order: 70,
-      resources: [event],
-      standalone: true,
-      total: 1,
-    });
   }
 
   const children = [...customGroups.values()]

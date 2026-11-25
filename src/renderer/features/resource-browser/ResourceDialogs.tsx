@@ -53,6 +53,7 @@ export function ScaleDialog({
         min={0}
         value={value}
         autoFocus
+        aria-invalid={!valid}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && valid) onConfirm(parsed);
@@ -61,6 +62,15 @@ export function ScaleDialog({
       />
       <p className="mt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
         Uses a merge patch on <span className="inline-code">spec.replicas</span>. Zero scales the workload down.
+      </p>
+      {!valid ? (
+        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-status-warning">
+          Enter a whole number between 0 and 10000.
+        </p>
+      ) : null}
+      <p className="mt-1 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+        If a HorizontalPodAutoscaler manages this workload, change the HPA instead — a manual scale
+        will be overwritten.
       </p>
     </Modal>
   );
@@ -75,6 +85,7 @@ export function ConfirmActionDialog({
   confirmLabel,
   danger,
   busy,
+  error,
   acknowledgeLabel,
 }: {
   open: boolean;
@@ -85,6 +96,8 @@ export function ConfirmActionDialog({
   confirmLabel: string;
   danger?: boolean;
   busy?: boolean;
+  /** Action error rendered inside the dialog instead of only as a toast. */
+  error?: string | null;
   /** When set, the confirm button stays disabled until this box is ticked. */
   acknowledgeLabel?: string;
 }) {
@@ -116,8 +129,13 @@ export function ConfirmActionDialog({
       }
     >
       <div className="text-sm leading-relaxed text-theme-text-secondary">{description}</div>
+      {error ? (
+        <div className="mt-3 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-error">
+          {error}
+        </div>
+      ) : null}
       {acknowledgeLabel ? (
-        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/5 p-2.5 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-2.5 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
           <input
             type="checkbox"
             checked={acknowledged}

@@ -1284,3 +1284,358 @@ html.theme-white {
   --scrollbar-thumb: #d1d5db;
   --scrollbar-thumb-hover: #9ca3af;
 }
+
+/*
+ * T theme — a light ink-and-signal shell: white canvas, near-black type and
+ * crisp grey borders, with one high-visibility yellow brand accent.
+ */
+html.theme-t-theme {
+  color-scheme: light;
+
+  --color-brand: #ffdd2d;
+  --color-brand-light: #ffe66b;
+  --brand-rgb: 255 221 45;
+  --brand-contrast: #17181a;
+
+  --bg-sidebar: #f3f4f4;
+  --bg-base: #ffffff;
+  --bg-surface: #f7f7f8;
+  --bg-elevated: #ececee;
+  --bg-hover: #e7e8ea;
+  --bg-active: #dcdee1;
+
+  --text-primary: #17181a;
+  --text-secondary: #4b4f54;
+  --text-tertiary: #73787f;
+  --text-disabled: #a1a6ad;
+  --warning-text: #7d6200;
+
+  --border-default: #c6c9cd;
+  --border-light: #a9aeb4;
+  --border-subtle: rgba(23, 24, 26, 0.11);
+  --border-emphasis: #8e949b;
+
+  --accent: #ffdd2d;
+  --accent-light: #ffe66b;
+  --accent-muted: rgba(255, 221, 45, 0.24);
+  --accent-text: #6f5900;
+
+  --selection-bg: rgba(255, 221, 45, 0.32);
+  --selection-bg-strong: rgba(255, 221, 45, 0.55);
+  --selection-text: #17181a;
+  --selection-border: rgba(214, 178, 0, 0.55);
+
+  --focus-ring: rgba(198, 161, 0, 0.28);
+  --focus-ring-strong: rgba(198, 161, 0, 0.55);
+
+  --color-success: #0f7a48;
+  --color-warning: #8a6500;
+  --color-error: #d92d20;
+  --color-alert: #c2410c;
+  --color-info: #1a6fd4;
+
+  --color-skyhook-300: #ffef9e;
+  --color-skyhook-400: #ffe66b;
+  --color-skyhook-500: #ffdd2d;
+  --color-skyhook-600: #e6c400;
+  --color-skyhook-700: #b89c00;
+  --color-skyhook-800: #8a7500;
+
+  --terminal-bg: #ffffff;
+  --terminal-border: #e0e2e5;
+  --scrollbar-track: #f3f4f4;
+  --scrollbar-thumb: #c7cacf;
+  --scrollbar-thumb-hover: #a1a6ad;
+}
+
+/*
+ * TG theme — a cool air-blue shell: white canvas, soft blue-grey borders and
+ * one clear azure accent.
+ */
+html.theme-tg-theme {
+  color-scheme: light;
+
+  --color-brand: #3390ec;
+  --color-brand-light: #54a9eb;
+  --brand-rgb: 51 144 236;
+
+  --bg-sidebar: #f4f5f6;
+  --bg-base: #ffffff;
+  --bg-surface: #f7f8f9;
+  --bg-elevated: #eef0f2;
+  --bg-hover: #e8ebee;
+  --bg-active: #dde2e7;
+
+  --text-primary: #0f1419;
+  --text-secondary: #4a5560;
+  --text-tertiary: #707a85;
+  --text-disabled: #a0a8b1;
+  --warning-text: #8a6500;
+
+  --border-default: #dfe3e8;
+  --border-light: #cbd2d9;
+  --border-subtle: rgba(15, 20, 25, 0.07);
+  --border-emphasis: #9aa4ae;
+
+  --accent: #3390ec;
+  --accent-light: #54a9eb;
+  --accent-muted: rgba(51, 144, 236, 0.14);
+  --accent-text: #1b6fbf;
+
+  --selection-bg: rgba(51, 144, 236, 0.16);
+  --selection-bg-strong: rgba(51, 144, 236, 0.3);
+  --selection-text: #0f1419;
+  --selection-border: rgba(51, 144, 236, 0.38);
+
+  --color-success: #168a4b;
+  --color-warning: #a86600;
+  --color-error: #d64545;
+  --color-alert: #c2410c;
+  --color-info: #1f7ad4;
+
+  --color-skyhook-300: #cfe5ff;
+  --color-skyhook-400: #a8d1fb;
+  --color-skyhook-500: #3390ec;
+  --color-skyhook-600: #2a7ad1;
+  --color-skyhook-700: #1f66b3;
+  --color-skyhook-800: #174d86;
+
+  --terminal-bg: #ffffff;
+  --terminal-border: #e3e7eb;
+  --scrollbar-track: #f4f5f6;
+  --scrollbar-thumb: #cbd2d9;
+  --scrollbar-thumb-hover: #9aa4ae;
+}
+
+/*
+ * T theme black — the same yellow signal on an inverted ink canvas.
+ */
+html.theme-t-theme-black {
+  color-scheme: dark;
+
+  --color-brand: #ffdd2d;
+  --color-brand-light: #ffe66b;
+  --brand-rgb: 255 221 45;
+  --brand-contrast: #17181a;
+
+  --bg-sidebar: #101011;
+  --bg-base: #17181a;
+  --bg-surface: #1d1e20;
+  --bg-elevated: #26272a;
+  --bg-hover: #2e2f33;
+  --bg-active: #383a3e;
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #c9cbce;
+  --text-tertiary: #9a9ea4;
+  --text-disabled: #6f747b;
+  --warning-text: #f5d76e;
+
+  --border-default: #3a3b3f;
+  --border-light: #4c4e53;
+  --border-subtle: rgba(244, 244, 245, 0.07);
+  --border-emphasis: #6f747b;
+
+  --accent: #ffdd2d;
+  --accent-light: #ffe66b;
+  --accent-muted: rgba(255, 221, 45, 0.16);
+  --accent-text: #ffe066;
+
+  --selection-bg: rgba(255, 221, 45, 0.2);
+  --selection-bg-strong: rgba(255, 221, 45, 0.32);
+  --selection-text: #f4f4f5;
+  --selection-border: rgba(255, 221, 45, 0.4);
+
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-alert: #fb923c;
+  --color-info: #60a5fa;
+
+  --color-skyhook-300: #fff2a8;
+  --color-skyhook-400: #ffe66b;
+  --color-skyhook-500: #ffdd2d;
+  --color-skyhook-600: #e6c400;
+  --color-skyhook-700: #b89c00;
+  --color-skyhook-800: #8a7500;
+
+  --terminal-bg: #17181a;
+  --terminal-border: #3a3b3f;
+  --scrollbar-track: #17181a;
+  --scrollbar-thumb: #3a3b3f;
+  --scrollbar-thumb-hover: #4c4e53;
+}
+
+/*
+ * TG theme black — the azure accent on a cool night canvas.
+ */
+html.theme-tg-theme-black {
+  color-scheme: dark;
+
+  --color-brand: #3390ec;
+  --color-brand-light: #54a9eb;
+  --brand-rgb: 51 144 236;
+
+  --bg-sidebar: #0a1018;
+  --bg-base: #0e1621;
+  --bg-surface: #17212b;
+  --bg-elevated: #1f2c3a;
+  --bg-hover: #243447;
+  --bg-active: #2b3d52;
+
+  --text-primary: #e8eef5;
+  --text-secondary: #b6c2cf;
+  --text-tertiary: #8a9aa8;
+  --text-disabled: #5f6f7e;
+  --warning-text: #f5c451;
+
+  --border-default: #2b3a48;
+  --border-light: #3a4c5e;
+  --border-subtle: rgba(232, 238, 245, 0.06);
+  --border-emphasis: #6d8194;
+
+  --accent: #3390ec;
+  --accent-light: #54a9eb;
+  --accent-muted: rgba(51, 144, 236, 0.18);
+  --accent-text: #6cb6ff;
+
+  --selection-bg: rgba(51, 144, 236, 0.22);
+  --selection-bg-strong: rgba(51, 144, 236, 0.34);
+  --selection-text: #e8eef5;
+  --selection-border: rgba(51, 144, 236, 0.45);
+
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-alert: #fb923c;
+  --color-info: #60a5fa;
+
+  --color-skyhook-300: #cfe5ff;
+  --color-skyhook-400: #a8d1fb;
+  --color-skyhook-500: #54a9eb;
+  --color-skyhook-600: #3390ec;
+  --color-skyhook-700: #2a7ad1;
+  --color-skyhook-800: #1f66b3;
+
+  --terminal-bg: #0e1621;
+  --terminal-border: #2b3a48;
+  --scrollbar-track: #0e1621;
+  --scrollbar-thumb: #2b3a48;
+  --scrollbar-thumb-hover: #3a4c5e;
+}
+
+/*
+ * M theme — a light neutral shell with a red signal accent and cool greys.
+ */
+html.theme-m-theme {
+  color-scheme: light;
+
+  --color-brand: #ec022e;
+  --color-brand-light: #fa5154;
+  --brand-rgb: 236 2 46;
+
+  --bg-sidebar: #f2f3f7;
+  --bg-base: #ffffff;
+  --bg-surface: #f9f9fb;
+  --bg-elevated: #f2f3f7;
+  --bg-hover: #e9ebf0;
+  --bg-active: #dfe3e9;
+
+  --text-primary: #0d1012;
+  --text-secondary: #434a51;
+  --text-tertiary: #6d7782;
+  --text-disabled: #969fa8;
+  --warning-text: #8a6500;
+
+  --border-default: #e2e5eb;
+  --border-light: #bbc1c7;
+  --border-subtle: rgba(13, 16, 18, 0.06);
+  --border-emphasis: #969fa8;
+
+  --accent: #ec022e;
+  --accent-light: #fa5154;
+  --accent-muted: rgba(236, 2, 46, 0.1);
+  --accent-text: #cd142a;
+
+  --selection-bg: rgba(236, 2, 46, 0.12);
+  --selection-bg-strong: rgba(236, 2, 46, 0.22);
+  --selection-text: #0d1012;
+  --selection-border: rgba(236, 2, 46, 0.32);
+
+  --color-success: #0f7a48;
+  --color-warning: #8a6500;
+  --color-error: #d92d20;
+  --color-alert: #c2410c;
+  --color-info: #1a6fd4;
+
+  --color-skyhook-300: #fea6a0;
+  --color-skyhook-400: #fc7672;
+  --color-skyhook-500: #ec022e;
+  --color-skyhook-600: #cd142a;
+  --color-skyhook-700: #ad0f24;
+  --color-skyhook-800: #7f0e1c;
+
+  --terminal-bg: #ffffff;
+  --terminal-border: #e2e5eb;
+  --scrollbar-track: #f2f3f7;
+  --scrollbar-thumb: #bbc1c7;
+  --scrollbar-thumb-hover: #969fa8;
+}
+
+/*
+ * M theme black — the same red signal on the neutral night palette.
+ */
+html.theme-m-theme-black {
+  color-scheme: dark;
+
+  --color-brand: #fa5154;
+  --color-brand-light: #fc7672;
+  --brand-rgb: 250 81 84;
+
+  --bg-sidebar: #131619;
+  --bg-base: #1d2023;
+  --bg-surface: #24282c;
+  --bg-elevated: #2c3135;
+  --bg-hover: #343a40;
+  --bg-active: #434a51;
+
+  --text-primary: #f2f3f7;
+  --text-secondary: #c3c9cf;
+  --text-tertiary: #969fa8;
+  --text-disabled: #6d7782;
+  --warning-text: #f5c451;
+
+  --border-default: #3a4046;
+  --border-light: #4c545c;
+  --border-subtle: rgba(242, 243, 247, 0.07);
+  --border-emphasis: #6d7782;
+
+  --accent: #fa5154;
+  --accent-light: #fc7672;
+  --accent-muted: rgba(250, 81, 84, 0.16);
+  --accent-text: #fea6a0;
+
+  --selection-bg: rgba(250, 81, 84, 0.18);
+  --selection-bg-strong: rgba(250, 81, 84, 0.3);
+  --selection-text: #f2f3f7;
+  --selection-border: rgba(250, 81, 84, 0.42);
+
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-error: #f87171;
+  --color-alert: #fb923c;
+  --color-info: #60a5fa;
+
+  --color-skyhook-300: #fea6a0;
+  --color-skyhook-400: #fc7672;
+  --color-skyhook-500: #fa5154;
+  --color-skyhook-600: #ec022e;
+  --color-skyhook-700: #cd142a;
+  --color-skyhook-800: #ad0f24;
+
+  --terminal-bg: #1d2023;
+  --terminal-border: #3a4046;
+  --scrollbar-track: #1d2023;
+  --scrollbar-thumb: #3a4046;
+  --scrollbar-thumb-hover: #4c545c;
+}

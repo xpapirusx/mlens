@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Container,
   FileCode,
+  GripHorizontal,
   Maximize2,
   Minimize2,
   Plus,
@@ -11,9 +12,11 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react";
-import { useSessionStore } from "../../stores/session-store";
+import { useSessionStore, type DockTab } from "../../stores/session-store";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { cn } from "../../lib/cn";
+import { hasOverlay } from "../../lib/overlay";
+import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { TerminalView } from "./TerminalView";
 import { YamlDockTab } from "./YamlDockTab";
@@ -37,12 +40,20 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
     open: false,
     mode: "local",
   });
+  const [dirtyTabs, setDirtyTabs] = useState<Set<string>>(() => new Set());
+  const [pendingClose, setPendingClose] = useState<{ id: string; title: string } | null>(null);
   const previousHeight = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   /** Viewport y of the dock's bottom edge (it sits above the status bar). */
   const dockBottom = useRef<number | null>(null);
 
   const openLauncher = (mode: TerminalMode) => setLauncher({ open: true, mode });
+
+  /** YAML tabs with unsaved content ask before the X discards them. */
+  const requestClose = (tab: DockTab) => {
+    if (dirtyTabs.has(tab.id)) setPendingClose({ id: tab.id, title: tab.title });
+    else closeTerminal(clusterId, tab.id);
+  };
 
   useEffect(() => {
     if (!resizing) return;
@@ -83,6 +94,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.shiftKey && event.key.toLowerCase() === "t") {
+        if (hasOverlay()) return;
         event.preventDefault();
         openLauncher("local");
       }
@@ -128,6 +140,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
           role="separator"
           aria-orientation="horizontal"
           aria-label="Resize terminal dock"
+          title="Drag to resize the dock"
           data-resizing={resizing}
           className="group absolute -top-1 left-0 right-0 z-10 flex h-2 cursor-row-resize items-center"
           onPointerDown={(event) => {
@@ -143,6 +156,15 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
               resizing ? "bg-skyhook-500" : "bg-theme-border group-hover:bg-skyhook-500/70",
             )}
           />
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute left-1/2 top-1/2 flex h-3.5 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-theme-surface shadow-theme-sm transition-colors",
+              resizing ? "border-skyhook-500/60" : "border-theme-border group-hover:border-skyhook-500/50",
+            )}
+          >
+            <GripHorizontal className="h-3 w-4 text-theme-text-tertiary" />
+          </div>
         </div>
       ) : null}
 
@@ -151,14 +173,22 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         style={{ height: dockHeaderHeight, "--font-scale": String(dockFontScale) } as CSSProperties}
         onDoubleClick={() => setDock(clusterId, { open: !dock.open })}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+          role="tablist"
+          aria-label="Dock tabs"
+        >
           {dock.tabs.length === 0 ? null : (
             dock.tabs.map((tab) => {
               const active = tab.id === activeTab?.id;
               return (
                 <div
                   key={tab.id}
-                  className="dock-tab group cursor-pointer"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={tab.title}
+                  tabIndex={0}
+                  className="dock-tab group cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60"
                   data-active={active}
                   onClick={() => {
                     selectTerminal(clusterId, tab.id);
@@ -167,6 +197,19 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   onDoubleClick={(event) => {
                     event.stopPropagation();
                     setDock(clusterId, { open: !dock.open });
+                  }}
+                  onAuxClick={(event) => {
+                    if (event.button !== 1) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    requestClose(tab);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    selectTerminal(clusterId, tab.id);
+                    setDock(clusterId, { open: true });
                   }}
                   title={tab.title}
                 >
@@ -181,12 +224,12 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   <button
                     type="button"
                     className={cn(
-                      "ml-1 shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary",
+                      "ml-1 shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100",
                       active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
                     )}
                     onClick={(event) => {
                       event.stopPropagation();
-                      closeTerminal(clusterId, tab.id);
+                      requestClose(tab);
                     }}
                     aria-label={`Close ${tab.title}`}
                   >
@@ -283,13 +326,13 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         <div className="relative min-h-0 flex-1 bg-theme-base">
           {dock.tabs.length === 0 ? (
             <div className="flex h-full items-center justify-center p-4">
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/12 bg-white/[0.03] px-8 py-6">
-                <SquareTerminal className="h-5 w-5 text-slate-500" />
-                <div className="text-xs text-slate-400">No terminal sessions</div>
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-theme-border bg-theme-surface px-8 py-6">
+                <SquareTerminal className="h-5 w-5 text-theme-text-tertiary" />
+                <div className="text-xs text-theme-text-secondary">No terminal sessions</div>
                 <div className="flex items-stretch gap-2">
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-slate-300 transition-colors hover:border-white/20 hover:bg-white/10 hover:text-slate-100"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openTerminal(clusterId, { type: "local" })}
                   >
                     <SquareTerminal className="h-4 w-4" />
@@ -297,7 +340,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   </button>
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-slate-300 transition-colors hover:border-white/20 hover:bg-white/10 hover:text-slate-100"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openLauncher("pod")}
                   >
                     <Container className="h-4 w-4" />
@@ -305,7 +348,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   </button>
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-slate-300 transition-colors hover:border-white/20 hover:bg-white/10 hover:text-slate-100"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openYamlTab(clusterId)}
                   >
                     <FileCode className="h-4 w-4" />
@@ -323,6 +366,17 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   active={active && tab.id === activeTab?.id}
                   target={tab.target}
                   startEditing={tab.startEditing}
+                  editRequest={tab.editRequest}
+                  onDirtyChange={(dirty) =>
+                    setDirtyTabs((current) => {
+                      const has = current.has(tab.id);
+                      if (dirty === has) return current;
+                      const next = new Set(current);
+                      if (dirty) next.add(tab.id);
+                      else next.delete(tab.id);
+                      return next;
+                    })
+                  }
                 />
               ) : tab.kind === "logs" ? (
                 <LogsDockTab
@@ -345,6 +399,31 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         clusterId={clusterId}
         onClose={() => setLauncher((current) => ({ ...current, open: false }))}
         onLaunch={(target) => openTerminal(clusterId, target)}
+      />
+
+      <ConfirmActionDialog
+        open={pendingClose !== null}
+        onClose={() => setPendingClose(null)}
+        onConfirm={() => {
+          if (!pendingClose) return;
+          const id = pendingClose.id;
+          setPendingClose(null);
+          setDirtyTabs((current) => {
+            const next = new Set(current);
+            next.delete(id);
+            return next;
+          });
+          closeTerminal(clusterId, id);
+        }}
+        title="Discard unsaved YAML?"
+        confirmLabel="Discard and close"
+        danger
+        description={
+          <p>
+            <span className="font-medium text-theme-text-primary">{pendingClose?.title}</span> has unsaved
+            changes. Closing the tab discards them.
+          </p>
+        }
       />
     </section>
   );

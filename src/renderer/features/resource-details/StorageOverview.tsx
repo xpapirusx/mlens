@@ -17,9 +17,9 @@ function formatAccessModes(modes: string[] | undefined): string | undefined {
 }
 
 function phaseTone(phase: string | undefined): string {
-  if (phase === "Bound" || phase === "Available") return "text-emerald-600 dark:text-emerald-400";
-  if (phase === "Pending" || phase === "Released") return "text-amber-600 dark:text-amber-400";
-  if (phase === "Lost" || phase === "Failed") return "text-red-600 dark:text-red-400";
+  if (phase === "Bound" || phase === "Available") return "text-status-success";
+  if (phase === "Pending" || phase === "Released") return "text-status-warning";
+  if (phase === "Lost" || phase === "Failed") return "text-status-error";
   return "";
 }
 
@@ -56,7 +56,7 @@ function StorageClassView({ object }: { object: any }) {
             label="Reclaim policy"
             value={
               object.reclaimPolicy ? (
-                <span className={object.reclaimPolicy === "Delete" ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}>
+                <span className={object.reclaimPolicy === "Delete" ? "text-status-error" : "text-status-success"}>
                   {object.reclaimPolicy}
                 </span>
               ) : undefined
@@ -303,8 +303,8 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
                 <span
                   className={
                     spec.persistentVolumeReclaimPolicy === "Delete"
-                      ? "text-red-600 dark:text-red-400"
-                      : "text-emerald-600 dark:text-emerald-400"
+                      ? "text-status-error"
+                      : "text-status-success"
                   }
                 >
                   {spec.persistentVolumeReclaimPolicy}
@@ -428,9 +428,9 @@ function Notice({ tone, title, children }: { tone: "info" | "warning" | "error";
       className={cn(
         "rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))]",
         tone === "error"
-          ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+          ? "border-status-error-border bg-status-error-bg text-status-error"
           : tone === "warning"
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            ? "border-status-warning-border bg-status-warning-bg text-status-warning"
             : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
       )}
     >

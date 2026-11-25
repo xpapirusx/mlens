@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileCode } from "lucide-react";
 import type { ResourceKey } from "@shared/types";
 import { YamlEditor } from "../../design-system/components/YamlEditor";
@@ -9,12 +9,13 @@ import { useResourceObject } from "../resource-details/useDetailsData";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
+import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { cn } from "../../lib/cn";
 
 const BUTTON =
-  "rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-40";
+  "rounded-md border border-theme-border bg-theme-elevated px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-40";
 const BUTTON_PRIMARY =
-  "rounded-md border border-skyhook-500/50 bg-skyhook-500/20 px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-sky-200 transition-colors hover:bg-skyhook-500/30 disabled:opacity-40";
+  "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-accent-text transition-colors hover:bg-skyhook-500/25 disabled:opacity-40";
 
 function documentCount(yaml: string): number {
   if (!yaml.trim()) return 0;
@@ -36,17 +37,37 @@ export function YamlDockTab({
   active,
   target,
   startEditing,
+  editRequest,
+  onDirtyChange,
 }: {
   clusterId: string;
   active: boolean;
   target?: ResourceKey;
   startEditing?: boolean;
+  /** Bumped by the header pencil; enters edit mode without losing the buffer. */
+  editRequest?: number;
+  /** Reports unsaved YAML so the dock can confirm before closing the tab. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = useResourceObject(clusterId, target ?? null, 0, active);
   const [yaml, setYaml] = useState("");
+  const [applied, setApplied] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<ApplyErrorDetails | null>(null);
+
+  useEffect(() => {
+    if (target) return;
+    onDirtyChange?.(yaml.trim().length > 0 && !applied);
+  }, [target, yaml, applied, onDirtyChange]);
+
+  const clearDraft = () => {
+    setYaml("");
+    setApplied(false);
+    setLastRun(null);
+    setApplyError(null);
+  };
 
   if (target) {
     if (data.loading && !data.object) {
@@ -76,6 +97,8 @@ export function YamlDockTab({
           clusterId={clusterId}
           object={data.object}
           startEditing={startEditing}
+          editRequest={editRequest}
+          onDirtyChange={onDirtyChange}
           onApplied={() => {
             void data.refresh();
             window.dispatchEvent(new CustomEvent("mlens:resources-applied"));
@@ -100,9 +123,9 @@ export function YamlDockTab({
         toast.success("Server dry run succeeded", summary || undefined);
       } else {
         const summary = results.map((entry) => `${entry.kind}/${entry.name} ${entry.action}`).join("\n");
-        setLastRun(`Applied ${results.length} object${results.length === 1 ? "" : "s"}`);
+        setLastRun(`Applied ${results.length} object${results.length === 1 ? "" : "s"} — manifest kept`);
         toast.success(summary || "Applied");
-        setYaml("");
+        setApplied(true);
         // Tell any mounted resource tables to refetch — the dock does not know
         // which browser is open, so the list listens for this instead.
         window.dispatchEvent(new CustomEvent("mlens:resources-applied"));
@@ -120,10 +143,10 @@ export function YamlDockTab({
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", !active && "hidden")}>
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-white/10 bg-[#111b2e] px-2">
-        <FileCode className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-        <span className="text-[calc(11px*var(--font-scale))] text-slate-300">Create from YAML</span>
-        <span className="hidden truncate text-[calc(10px*var(--font-scale))] text-slate-500 sm:inline">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-2">
+        <FileCode className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
+        <span className="text-[calc(11px*var(--font-scale))] text-theme-text-secondary">Create from YAML</span>
+        <span className="hidden truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:inline">
           one document, or several separated by ---
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -132,9 +155,8 @@ export function YamlDockTab({
             className={BUTTON}
             disabled={busy || !yaml}
             onClick={() => {
-              setYaml("");
-              setLastRun(null);
-              setApplyError(null);
+              if (yaml.trim()) setConfirmClear(true);
+              else clearDraft();
             }}
           >
             Clear
@@ -149,18 +171,38 @@ export function YamlDockTab({
       </div>
 
       <div className="min-h-0 flex-1">
-        <YamlEditor value={yaml} onChange={setYaml} readOnly={false} />
+        <YamlEditor
+          value={yaml}
+          onChange={(next) => {
+            setYaml(next);
+            setApplied(false);
+          }}
+          readOnly={false}
+        />
       </div>
 
-      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-white/10 bg-[#111b2e] px-3 text-[calc(10px*var(--font-scale))] text-slate-500">
+      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
         <span className="shrink-0">
           {documentCount(yaml)} document{documentCount(yaml) === 1 ? "" : "s"}
         </span>
-        <span className="truncate text-slate-400">
+        <span className="truncate text-theme-text-secondary">
           {lastRun ??
             "Apply creates missing objects and overwrites existing ones after a server-side check."}
         </span>
       </div>
+
+      <ConfirmActionDialog
+        open={confirmClear}
+        onClose={() => setConfirmClear(false)}
+        onConfirm={() => {
+          clearDraft();
+          setConfirmClear(false);
+        }}
+        title="Clear the YAML editor?"
+        confirmLabel="Clear"
+        danger
+        description={<p>The current manifest will be removed. This cannot be undone.</p>}
+      />
 
       <ApplyErrorDialog error={applyError} onClose={() => setApplyError(null)} />
     </div>

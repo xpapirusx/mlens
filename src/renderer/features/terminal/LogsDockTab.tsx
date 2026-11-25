@@ -43,7 +43,7 @@ export function LogsDockTab({
   }
   return (
     <div className={cn("h-full min-h-0", !active && "hidden")}>
-      <LogsTab clusterId={clusterId} object={data.object} />
+      <LogsTab clusterId={clusterId} object={data.object} active={active} />
     </div>
   );
 }

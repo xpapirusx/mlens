@@ -132,7 +132,8 @@ const TableRow = memo(function TableRow({
   return (
     <div
       role="row"
-      aria-selected={selected}
+      aria-selected={selectionMode ? checked : selected}
+      aria-rowindex={index + 2}
       data-index={index}
       data-resource-row="true"
       className={cn(
@@ -162,6 +163,7 @@ const TableRow = memo(function TableRow({
     >
       {selectionMode ? (
         <div
+          role="gridcell"
           className={cn("flex items-center justify-center", borders && "border-r-subtle")}
           onClick={(event) => {
             event.stopPropagation();
@@ -172,6 +174,13 @@ const TableRow = memo(function TableRow({
             type="checkbox"
             checked={checked}
             readOnly
+            aria-label={`Select ${object.metadata?.name ?? "resource"}`}
+            onKeyDown={(event) => {
+              if (event.key !== " " && event.key !== "Enter") return;
+              event.preventDefault();
+              event.stopPropagation();
+              onToggleRow?.(object);
+            }}
             className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
           />
         </div>
@@ -180,7 +189,8 @@ const TableRow = memo(function TableRow({
       {columns.map((column, cellIndex) => (
         <div
           key={column.key}
-          role="cell"
+          role="gridcell"
+          aria-colindex={cellIndex + (selectionMode ? 2 : 1)}
           style={
             stickyOffsets.has(column.key)
               ? { position: "sticky", left: stickyOffsets.get(column.key), zIndex: 5 }
@@ -188,11 +198,12 @@ const TableRow = memo(function TableRow({
           }
           className={cn(
             "flex min-w-0 items-center overflow-hidden",
-            column.compact ? "px-4" : "px-4",
+            column.compact ? "px-2" : "px-4",
             cellIndex !== columns.length - 1 && borders && "border-r-subtle",
             column.align === "right" && "justify-end",
-            stickyOffsets.has(column.key) && (selected ? "selection-strong" : "bg-theme-surface"),
+            stickyOffsets.has(column.key) && "row-sticky-cell",
           )}
+          data-selected={stickyOffsets.has(column.key) && selected ? "true" : undefined}
         >
           <div className="min-w-0 w-full">
             {column.cell(object, {
@@ -211,17 +222,20 @@ const TableRow = memo(function TableRow({
         </div>
       ))}
       <div
+        role="gridcell"
+        aria-colindex={columns.length + (selectionMode ? 2 : 1)}
         style={{ position: "sticky", right: 0, zIndex: 6 }}
         className={cn(
-          "flex items-center justify-center border-l-subtle",
-          selected ? "selection-strong" : "bg-theme-surface",
+          "row-sticky-cell flex items-center justify-center border-l-subtle",
         )}
+        data-selected={selected ? "true" : undefined}
         onClick={(event) => event.stopPropagation()}
       >
         {hideRowMenu ? null : (
           <button
             type="button"
-            aria-label="Row actions"
+            data-row-menu="true"
+            aria-label={`Actions for ${object.metadata?.name ?? "resource"}`}
             title="Actions"
             className="rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
             onClick={(event) => {
@@ -234,6 +248,36 @@ const TableRow = memo(function TableRow({
         )}
       </div>
     </div>
+  );
+});
+
+/**
+ * Header select-all. `indeterminate` is a DOM property, not an attribute, so a
+ * controlled checkbox needs an effect to reflect a partial selection.
+ */
+const SelectAllCheckbox = memo(function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label="Select all visible rows"
+      title="Select all visible rows"
+      className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
+    />
   );
 });
 
@@ -257,7 +301,7 @@ export function ResourceTable({
   selectedKeys = new Set<string>(),
   onToggleRow,
   onToggleAll,
-  rowHeight = 44,
+  rowHeight = 36,
   borders = true,
   tableTextSize = 14,
   fontScale = 1,
@@ -316,6 +360,19 @@ export function ResourceTable({
     setHighlight(-1);
   }, [columns]);
 
+  // Closing details (header X, Escape, background click) removes the focused
+  // button from the DOM. Return focus to the table instead of letting it fall
+  // back to <body>, which would lose the user's place in the grid.
+  const detailsOpen = Boolean(selectedRef);
+  const previousDetailsOpen = useRef(detailsOpen);
+  useEffect(() => {
+    if (previousDetailsOpen.current && !detailsOpen) {
+      const dialogOpen = document.querySelector('[role="dialog"]');
+      if (!dialogOpen) scrollRef.current?.focus();
+    }
+    previousDetailsOpen.current = detailsOpen;
+  }, [detailsOpen]);
+
   // Layout values are memoized: the row memo compares `gridTemplate` and
   // `stickyOffsets` by identity, so rebuilding them per render would defeat it.
   const effectiveWidths = useMemo(() => ({ ...columnWidths, ...previewWidths }), [columnWidths, previewWidths]);
@@ -353,6 +410,13 @@ export function ResourceTable({
       rows.every((row) => selectedKeys.has(row.metadata?.uid ?? `${row.metadata?.namespace}/${row.metadata?.name}`)),
     [rows, selectedKeys],
   );
+  const someSelected = useMemo(
+    () =>
+      !allSelected &&
+      selectedKeys.size > 0 &&
+      rows.some((row) => selectedKeys.has(row.metadata?.uid ?? `${row.metadata?.namespace}/${row.metadata?.name}`)),
+    [allSelected, rows, selectedKeys],
+  );
 
   // A16: stable wrappers for the inline closures the browser passes in — the
   // row memo would otherwise see new function identities on every render.
@@ -381,6 +445,9 @@ export function ResourceTable({
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("button, input, a, [role='columnheader']")) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setHighlight((value) => {
@@ -395,20 +462,35 @@ export function ResourceTable({
           virtualizer.scrollToIndex(next, { align: "auto" });
           return next;
         });
+      } else if (event.key === " " && highlight >= 0) {
+        event.preventDefault();
+        const row = rows[highlight];
+        if (row) onToggleRow?.(row);
       } else if (event.key === "Enter" && highlight >= 0) {
         const row = rows[highlight];
         if (row) onOpen(row);
+      } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+        if (highlight < 0) return;
+        event.preventDefault();
+        const row = scrollRef.current?.querySelector<HTMLElement>(`[data-index="${highlight}"]`);
+        const menu = row?.querySelector<HTMLButtonElement>("[data-row-menu='true']");
+        menu?.click();
       } else if (event.key === "Escape") {
         setHighlight(-1);
       }
     },
-    [rows, highlight, onOpen, virtualizer],
+    [rows, highlight, onOpen, onToggleRow, virtualizer],
   );
 
   return (
     <div
       ref={scrollRef}
       data-resource-table="true"
+      role="grid"
+      aria-label="Resource table"
+      aria-rowcount={rows.length + 1}
+      aria-colcount={columns.length + (selectionMode ? 2 : 1)}
+      aria-multiselectable={selectionMode || undefined}
       style={{ "--font-scale": String(tableFontScale) } as CSSProperties}
       tabIndex={0}
       onKeyDown={onKeyDown}
@@ -417,25 +499,24 @@ export function ResourceTable({
         if (target.closest('[role="row"], button, input, [role="columnheader"], [role="menuitem"]')) return;
         onBackgroundClick?.();
       }}
-      className="relative min-h-0 flex-1 overflow-auto outline-none"
+      className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60"
     >
       <div style={{ minWidth }}>
         <div
           role="row"
+          aria-rowindex={1}
           className={cn(
             "sticky top-0 z-10 grid bg-theme-base",
             borders && "border-b border-theme-border",
           )}
-          style={{ gridTemplateColumns: gridTemplate, height: 40 }}
+          style={{ gridTemplateColumns: gridTemplate, height: "var(--shell-table-header-height)" }}
         >
           {selectionMode ? (
-            <div className={cn("flex items-center justify-center", borders && "border-r-subtle")}>
-              <input
-                type="checkbox"
+            <div role="columnheader" aria-colindex={1} className={cn("flex items-center justify-center", borders && "border-r-subtle")}>
+              <SelectAllCheckbox
                 checked={allSelected}
+                indeterminate={someSelected}
                 onChange={() => onToggleAll?.()}
-                title="Select all visible rows"
-                className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
               />
             </div>
           ) : null}
@@ -446,20 +527,37 @@ export function ResourceTable({
               <div
                 key={column.key}
                 role="columnheader"
+                aria-sort={
+                  column.sortable === false
+                    ? undefined
+                    : active
+                      ? sort?.direction === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                }
+                aria-colindex={index + (selectionMode ? 2 : 1)}
+                tabIndex={column.sortable === false ? undefined : 0}
                 style={
                   stickyOffsets.has(column.key)
                     ? { position: "sticky", left: stickyOffsets.get(column.key), zIndex: 30 }
                     : undefined
                 }
                 className={cn(
-                  "group/th relative flex min-w-0 items-center gap-1 text-[calc(12px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-secondary",
-                  column.compact ? "px-7" : "px-4",
+                  "group/th relative flex min-w-0 items-center gap-1 text-[calc(12px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60",
+                  column.compact ? "px-2" : "px-4",
                   stickyOffsets.has(column.key) && "bg-theme-base",
                   index !== columns.length - 1 && borders && "border-r-subtle",
                   column.align === "right" && "justify-end",
                   column.sortable !== false && "cursor-pointer select-none hover:text-theme-text-primary",
                 )}
                 onClick={() => column.sortable !== false && onSort(column.key)}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget || column.sortable === false) return;
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  onSort(column.key);
+                }}
                 title={column.tooltip ?? column.label}
               >
                 <span className="truncate">{column.label}</span>
@@ -478,7 +576,8 @@ export function ResourceTable({
                   <button
                     type="button"
                     title={`Filter by ${column.label}`}
-                    className="ml-auto shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary group-hover/th:opacity-100"
+                    aria-label={`Filter by ${column.label}`}
+                    className="ml-auto shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/th:opacity-100"
                     onClick={(event) => {
                       event.stopPropagation();
                       onFilterColumn(column, event);
@@ -490,6 +589,7 @@ export function ResourceTable({
                 <div
                   role="separator"
                   aria-orientation="vertical"
+                  aria-label={`Resize ${column.label} column`}
                   className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
                   title="Drag to resize · double-click to reset"
                   onClick={(event) => event.stopPropagation()}
@@ -554,9 +654,12 @@ export function ResourceTable({
             );
           })}
           <div
+            role="columnheader"
+            aria-colindex={columns.length + (selectionMode ? 2 : 1)}
             className="sticky right-0 z-30 border-l-subtle bg-theme-base"
-            aria-hidden
-          />
+          >
+            <span className="sr-only">Actions</span>
+          </div>
         </div>
 
         {rows.length === 0 ? (

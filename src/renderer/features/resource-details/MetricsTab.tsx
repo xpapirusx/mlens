@@ -3,8 +3,10 @@ import { ChartColumn, Cpu, Database } from "lucide-react";
 import type { ApiResourceInfo, KubeObject, MetricsDataPoint, MetricsSeries } from "@shared/types";
 import { formatCpuMilli, formatMemoryShort, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
 import { isBuiltinApiVersion } from "../../lib/status";
+import { useSessionStore } from "../../stores/session-store";
 import { MetricsUnavailable } from "./RelatedTab";
 import { EmptyState } from "../../design-system/components/EmptyState";
+import { Button } from "../../design-system/components/Button";
 import { Spinner } from "../../design-system/components/Spinner";
 import { MetricsChart } from "../../design-system/components/MetricsChart";
 import { useMetricsHistory } from "./useMetricsHistory";
@@ -156,12 +158,13 @@ export function MetricsTab({
   const isNode = builtin && kind === "Node";
   const namespace = object.metadata?.namespace;
   const name = object.metadata?.name ?? "";
+  const refreshDiscovery = useSessionStore((state) => state.refreshDiscovery);
 
   const metricsApi = resources.some(
     (resource) => resource.group === "metrics.k8s.io" && resource.kind === (isNode ? "NodeMetrics" : "PodMetrics"),
   );
 
-  const { history, loading, error } = useMetricsHistory({
+  const { history, loading, error, refresh } = useMetricsHistory({
     clusterId,
     kind,
     namespace,
@@ -181,7 +184,14 @@ export function MetricsTab({
 
   if (!metricsApi) {
     return (
-      <MetricsUnavailable reason="The metrics.k8s.io API was not discovered in this cluster. Install metrics-server (or a compatible adapter) and reconnect to see live CPU and memory usage." />
+      <MetricsUnavailable
+        reason="The metrics.k8s.io API was not discovered in this cluster. Install metrics-server (or a compatible adapter), then refresh API discovery to see live CPU and memory usage."
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void refreshDiscovery(clusterId)}>
+            Refresh API discovery
+          </Button>
+        }
+      />
     );
   }
 
@@ -195,7 +205,14 @@ export function MetricsTab({
 
   if (history?.unavailable) {
     return (
-      <MetricsUnavailable reason="The metrics.k8s.io API disappeared from discovery. metrics-server may be restarting — reconnect the cluster once it is back." />
+      <MetricsUnavailable
+        reason="The metrics.k8s.io API disappeared from discovery. metrics-server may be restarting — refresh API discovery once it is back."
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void refreshDiscovery(clusterId)}>
+            Refresh API discovery
+          </Button>
+        }
+      />
     );
   }
 
@@ -203,6 +220,11 @@ export function MetricsTab({
     return (
       <MetricsUnavailable
         reason={`The metrics API is installed but this object could not be read: ${error}. The metrics-server may still be starting or RBAC may deny access.`}
+        action={
+          <Button size="sm" variant="secondary" onClick={refresh}>
+            Check again
+          </Button>
+        }
       />
     );
   }
@@ -252,7 +274,7 @@ export function MetricsTab({
       </div>
 
       {history?.collectionError ? (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-amber-700 dark:text-amber-300">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-warning">
           <span className="font-medium">Metrics collection error:</span>{" "}
           <span className="break-all">{history.collectionError}</span>
         </div>

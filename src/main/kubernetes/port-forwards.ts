@@ -32,6 +32,30 @@ export class PortForwardManager {
     return [...this.forwards.values()].map((handle) => handle.info).sort((a, b) => b.startedAt - a.startedAt);
   }
 
+  /**
+   * A random loopback port that is free right now, for the dialog's default.
+   * The start request still validates the port, so a port taken between the
+   * suggestion and the click reports a clear error instead of silently moving.
+   */
+  async suggestPort(): Promise<number> {
+    const randomPort = () => 30000 + Math.floor(Math.random() * (65355 - 30000 + 1));
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const port = randomPort();
+      const server = net.createServer();
+      const free = await new Promise<boolean>((resolve) => {
+        server.once("error", () => resolve(false));
+        server.listen(port, "127.0.0.1", () => resolve(true));
+      });
+      if (!free) {
+        server.close();
+        continue;
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      return port;
+    }
+    throw new Error("Cannot find a free local port.");
+  }
+
   async start(request: PortForwardRequest): Promise<PortForwardInfo> {
     const connection = this.getConnection(request.clusterId);
     const server = net.createServer();

@@ -25,7 +25,7 @@ interface KindCount {
   key: string;
   kind: string;
   apiVersion: string;
-  value: number;
+  value: number | null;
   atLeast?: boolean;
   error?: string;
 }
@@ -67,7 +67,7 @@ function Card({
       <div
         className={cn(
           "font-mono text-[calc(22px*var(--font-scale))] font-semibold leading-tight",
-          tone === "warning" ? "text-amber-500" : tone === "success" ? "text-emerald-500" : "text-theme-text-primary",
+          tone === "warning" ? "text-status-warning" : tone === "success" ? "text-status-success" : "text-theme-text-primary",
         )}
       >
         {value}
@@ -98,11 +98,15 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   const [warnings, setWarnings] = useState<KubeObject[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nodesError, setNodesError] = useState<string | null>(null);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [showAllWarnings, setShowAllWarnings] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const namespaces = selectedNamespaces;
   const singleNamespace = namespaces.length === 1 ? namespaces[0] : undefined;
+  const scopeLabel = singleNamespace ? `in namespace ${singleNamespace}` : "across all namespaces";
   const cluster = clusters.find((entry) => entry.id === clusterId);
   const refreshSeconds = settings?.refreshIntervalSeconds ?? 60;
 
@@ -111,6 +115,12 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
     for (const entry of counts) map.set(entry.kind, entry);
     return map;
   }, [counts]);
+
+  const countText = (kind: string): string => {
+    const entry = byKind.get(kind);
+    if (!entry || entry.error || entry.value === null) return "–";
+    return `${entry.value}${entry.atLeast ? "+" : ""}`;
+  };
 
   useEffect(() => {
     if (!active || status !== "connected") return;
@@ -126,7 +136,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
           return resource ? { ...entry, resource } : null;
         }).filter((entry): entry is (typeof COUNT_KINDS)[number] & { resource: ApiResourceInfo } => Boolean(entry));
 
-        const [countResult, nodeResult, eventResult] = await Promise.all([
+        const [countResult, nodeOutcome, eventOutcome] = await Promise.all([
           resolved.length
             ? call(
                 api.resources.counts({
@@ -139,9 +149,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 }),
               )
             : Promise.resolve([]),
-          call(api.resources.list({ clusterId, apiVersion: "v1", kind: "Node", limit: 500 })).catch(() => ({
-            items: [] as KubeObject[],
-          })),
+          call(api.resources.list({ clusterId, apiVersion: "v1", kind: "Node", limit: 500 })).then(
+            (value) => ({ ok: true as const, value }),
+            (nodeError: unknown) => ({ ok: false as const, error: errorText(nodeError) }),
+          ),
           call(
             api.resources.list({
               clusterId,
@@ -151,7 +162,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               fieldSelector: "type=Warning",
               limit: 20,
             }),
-          ).catch(() => ({ items: [] as KubeObject[] })),
+          ).then(
+            (value) => ({ ok: true as const, value }),
+            (eventError: unknown) => ({ ok: false as const, error: errorText(eventError) }),
+          ),
         ]);
 
         if (disposed) return;
@@ -163,19 +177,23 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               key: `${entry.resource.apiVersion}|${entry.resource.kind}`,
               kind: entry.kind,
               apiVersion: entry.resource.apiVersion,
-              value: result?.count ?? 0,
+              value: result?.error ? null : (result?.count ?? 0),
               atLeast: result?.atLeast,
               error: result?.error,
             };
           }),
         );
-        setNodes(nodeResult.items ?? []);
+        setNodes(nodeOutcome.ok ? (nodeOutcome.value.items ?? []) : []);
+        setNodesError(nodeOutcome.ok ? null : nodeOutcome.error);
+        setEventsError(eventOutcome.ok ? null : eventOutcome.error);
         setWarnings(
-          [...(eventResult.items ?? [])].sort((left, right) => {
-            const leftTime = String((left as any).lastTimestamp ?? (left as any).eventTime ?? "");
-            const rightTime = String((right as any).lastTimestamp ?? (right as any).eventTime ?? "");
-            return rightTime.localeCompare(leftTime);
-          }),
+          eventOutcome.ok
+            ? [...(eventOutcome.value.items ?? [])].sort((left, right) => {
+                const leftTime = String((left as any).lastTimestamp ?? (left as any).eventTime ?? "");
+                const rightTime = String((right as any).lastTimestamp ?? (right as any).eventTime ?? "");
+                return rightTime.localeCompare(leftTime);
+              })
+            : [],
         );
         setError(null);
         setUpdatedAt(Date.now());
@@ -220,7 +238,6 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   }, [nodes]);
 
   const crdCount = resources.filter((resource) => resource.isCrd).length;
-  const podCount = byKind.get("Pod");
   const warningCount = warnings.length;
   const openKind = (kind: string) => {
     const resource = resources.find((candidate) => candidate.kind === kind);
@@ -243,11 +260,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             className="shell-icon-button h-7 w-7"
             title="Reload overview"
             onClick={() => {
-              setUpdatedAt(null);
-              setCounts([]);
-              setNodes([]);
-              setWarnings([]);
-              // The effect only reloads on scope changes; force a re-mount key.
+              // Keep the previous values on screen while the new load runs.
               setRefreshKey((value) => value + 1);
             }}
           >
@@ -259,7 +272,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1400px] space-y-4 p-4">
           {error ? (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-red-500">
+            <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-error">
               {error}
             </div>
           ) : null}
@@ -268,20 +281,29 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             <Card
               title="Nodes ready"
               icon={<Server className="h-3.5 w-3.5" />}
-              value={`${readyNodes}/${nodes.length || "–"}`}
-              hint={`${totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"} CPU allocatable`}
-              tone={nodes.length > 0 && readyNodes === nodes.length ? "success" : undefined}
+              value={nodesError ? "–" : `${readyNodes}/${nodes.length || "–"}`}
+              hint={
+                nodesError
+                  ? "nodes unavailable"
+                  : `${totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"} CPU allocatable`
+              }
+              tone={!nodesError && nodes.length > 0 && readyNodes === nodes.length ? "success" : undefined}
             />
-            <Card title="Pods" icon={<Boxes className="h-3.5 w-3.5" />} value={podCount ? `${podCount.value}${podCount.atLeast ? "+" : ""}` : "–"} hint="in the current namespace scope" />
-            <Card title="Deployments" icon={<Layers className="h-3.5 w-3.5" />} value={byKind.get("Deployment")?.value.toString() ?? "–"} hint="workloads" />
-            <Card title="Namespaces" icon={<FolderOpen className="h-3.5 w-3.5" />} value={byKind.get("Namespace")?.value.toString() ?? "–"} hint="cluster-wide" />
-            <Card title="Services" icon={<Network className="h-3.5 w-3.5" />} value={byKind.get("Service")?.value.toString() ?? "–"} hint="network" />
+            <Card
+              title="Pods"
+              icon={<Boxes className="h-3.5 w-3.5" />}
+              value={countText("Pod")}
+              hint={scopeLabel}
+            />
+            <Card title="Deployments" icon={<Layers className="h-3.5 w-3.5" />} value={countText("Deployment")} hint="workloads" />
+            <Card title="Namespaces" icon={<FolderOpen className="h-3.5 w-3.5" />} value={countText("Namespace")} hint="cluster-wide" />
+            <Card title="Services" icon={<Network className="h-3.5 w-3.5" />} value={countText("Service")} hint="network" />
             <Card
               title="Warning events"
               icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
-              value={loading && warnings.length === 0 ? "–" : String(warningCount)}
-              hint={warningCount > 0 ? "most recent 20 are fetched" : "none in scope"}
-              tone={warningCount > 0 ? "warning" : undefined}
+              value={eventsError ? "–" : loading && warnings.length === 0 ? "–" : String(warningCount)}
+              hint={eventsError ? "events unavailable" : warningCount > 0 ? "most recent 20 are fetched" : "none in scope"}
+              tone={!eventsError && warningCount > 0 ? "warning" : undefined}
             />
           </div>
 
@@ -295,14 +317,14 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 <Card
                   title="CPU allocatable"
                   icon={<Cpu className="h-3.5 w-3.5" />}
-                  value={totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"}
-                  hint={`capacity ${totals.cpuCapacity ? formatCpu(totals.cpuCapacity) : "–"}`}
+                  value={nodesError ? "–" : totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"}
+                  hint={nodesError ? "nodes unavailable" : `capacity ${totals.cpuCapacity ? formatCpu(totals.cpuCapacity) : "–"}`}
                 />
                 <Card
                   title="Memory allocatable"
                   icon={<Database className="h-3.5 w-3.5" />}
-                  value={totals.memoryAllocatable ? formatBytes(totals.memoryAllocatable) : "–"}
-                  hint={`capacity ${totals.memoryCapacity ? formatBytes(totals.memoryCapacity) : "–"}`}
+                  value={nodesError ? "–" : totals.memoryAllocatable ? formatBytes(totals.memoryAllocatable) : "–"}
+                  hint={nodesError ? "nodes unavailable" : `capacity ${totals.memoryCapacity ? formatBytes(totals.memoryCapacity) : "–"}`}
                 />
               </div>
             </div>
@@ -323,7 +345,6 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                   "Secret",
                   "PersistentVolumeClaim",
                 ].map((kind) => {
-                  const entry = byKind.get(kind);
                   const Icon = getKindIcon(kind);
                   return (
                     <button
@@ -337,7 +358,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
                         {kindLabel(kind)}
                       </span>
-                      <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{entry?.value ?? "–"}</span>
+                      <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{countText(kind)}</span>
                     </button>
                   );
                 })}
@@ -350,14 +371,30 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <TriangleExclamationPoint className="h-3.5 w-3.5" />
                 Recent warnings
+                {warnings.length > 0 ? (
+                  <span className="font-mono text-[calc(10px*var(--font-scale))] font-normal normal-case text-theme-text-disabled">
+                    {warnings.length}
+                  </span>
+                ) : null}
+                {warnings.length > 8 ? (
+                  <button
+                    type="button"
+                    className="ml-auto font-normal normal-case text-accent-text hover:underline"
+                    onClick={() => setShowAllWarnings((value) => !value)}
+                  >
+                    {showAllWarnings ? "Show latest 8" : `Show all ${warnings.length}`}
+                  </button>
+                ) : null}
               </div>
               <div className="max-h-72 overflow-y-auto">
                 {warnings.length === 0 ? (
-                  <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-                    No warning events in the current namespace scope.
+                  <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                    {eventsError
+                      ? `Warning events could not be read: ${eventsError}`
+                      : `No warning events ${scopeLabel}.`}
                   </div>
                 ) : (
-                  warnings.slice(0, 8).map((event, index) => {
+                  warnings.slice(0, showAllWarnings ? warnings.length : 8).map((event, index) => {
                     const involved = (event as any).involvedObject ?? {};
                     return (
                       <button
@@ -382,7 +419,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                           });
                         }}
                       >
-                        <Activity className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
+                        <Activity className="mt-0.5 h-3 w-3 shrink-0 text-status-warning" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
@@ -419,7 +456,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 <Card
                   title="Secrets"
                   icon={<ShieldCheck className="h-3.5 w-3.5" />}
-                  value={byKind.get("Secret")?.value.toString() ?? "–"}
+                  value={countText("Secret")}
                   hint="values are never listed in tables"
                 />
                 <Card
@@ -432,9 +469,9 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             </div>
           </div>
 
-          <div className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
-            Counts use `limit=1` + `remainingItemCount`; warnings are the 20 most recent Warning events in scope.
-            No numbers are invented: an unavailable count shows `–`.
+          <div className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+            Unavailable values are shown as –. Warning cards list the 20 most recent Warning events
+            {singleNamespace ? ` in namespace ${singleNamespace}` : " across all namespaces"}.
           </div>
         </div>
       </div>

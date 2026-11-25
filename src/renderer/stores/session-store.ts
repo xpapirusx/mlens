@@ -50,6 +50,8 @@ export interface YamlTab {
   target?: ResourceKey;
   /** Open the single-resource editor directly in edit mode. */
   startEditing?: boolean;
+  /** Bumped by the header pencil to re-enter edit mode without a remount. */
+  editRequest?: number;
 }
 
 export interface LogsDockTab {
@@ -101,6 +103,8 @@ export interface ClusterSession {
   /** API discovery is still running in the background after the UI opened. */
   discovering?: boolean;
   discoveryError?: string;
+  /** API groups/requests that failed while the rest of the catalog was usable. */
+  discoveryWarnings?: string[];
   selectedNamespaces: string[];
   selectedKind: { apiVersion: string; kind: string } | null;
   kindStates: Record<string, KindState>;
@@ -122,6 +126,8 @@ interface SessionStore {
   initialize: (id: ClusterId) => Promise<void>;
   /** Re-run a failed connect without unmounting the cluster tab. */
   retryConnect: (id: ClusterId) => Promise<void>;
+  /** Re-run API discovery without reconnecting; shows partial results and warnings. */
+  refreshDiscovery: (id: ClusterId, force?: boolean) => Promise<void>;
   /** Cancel an in-flight connect and drop its session (Back / Cancel). */
   cancelConnect: (id: ClusterId) => void;
   dispose: (id: ClusterId) => void;
@@ -388,6 +394,23 @@ function isCurrentRun(id: ClusterId, run: number): boolean {
   return connectRuns.get(id) === run;
 }
 
+/**
+ * Discovery has its own run token: a retry must supersede an older in-flight
+ * discovery, and a reply that arrives after a disconnect/reconnect must not be
+ * written into the new session.
+ */
+const discoveryRuns = new Map<ClusterId, number>();
+
+function nextDiscoveryRun(id: ClusterId): number {
+  const run = (discoveryRuns.get(id) ?? 0) + 1;
+  discoveryRuns.set(id, run);
+  return run;
+}
+
+function isCurrentDiscoveryRun(id: ClusterId, run: number): boolean {
+  return discoveryRuns.get(id) === run;
+}
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: {},
 
@@ -441,41 +464,17 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             resources: [],
             discovering: true,
             discoveryError: undefined,
+            discoveryWarnings: [],
             selectedNamespaces: state.sessions[id].selectedNamespaces,
             selectedKind: state.sessions[id].selectedKind ?? { apiVersion: "", kind: "__overview__" },
           },
         },
       }));
 
-      void (async () => {
-        try {
-          const resources = await call(api.resources.discover(id));
-          if (!isCurrentRun(id, run) || !get().sessions[id]) return;
-          set((state) => ({
-            sessions: {
-              ...state.sessions,
-              [id]: {
-                ...state.sessions[id],
-                resources,
-                discovering: false,
-                discoveryError: undefined,
-              },
-            },
-          }));
-        } catch (error) {
-          if (!isCurrentRun(id, run) || !get().sessions[id]) return;
-          set((state) => ({
-            sessions: {
-              ...state.sessions,
-              [id]: {
-                ...state.sessions[id],
-                discovering: false,
-                discoveryError: errorText(error),
-              },
-            },
-          }));
-        }
-      })();
+      // Discovery is not part of the connect await: the workspace is visible
+      // while it runs, and a partial/failed inventory is retryable from the
+      // sidebar without reconnecting.
+      void get().refreshDiscovery(id, false);
     } catch (error) {
       // Cancelled or superseded attempts stay silent; the screen already moved
       // on to the catalog or a new connection attempt.
@@ -494,6 +493,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     // again without removing the session (so the cluster tab does not flicker
     // or disappear for a frame).
     nextConnectRun(id);
+    nextDiscoveryRun(id);
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
@@ -506,6 +506,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             error: undefined,
             connectStage: "api",
             connectPercent: 0,
+            discoveryWarnings: [],
           },
         },
       };
@@ -514,8 +515,62 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     await get().initialize(id);
   },
 
+  refreshDiscovery: async (id, force = true) => {
+    const session = get().sessions[id];
+    if (!session || session.status !== "connected") return;
+    const run = nextDiscoveryRun(id);
+    set((state) => {
+      const current = state.sessions[id];
+      if (!current || current.status !== "connected") return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [id]: { ...current, discovering: true, discoveryError: undefined },
+        },
+      };
+    });
+    try {
+      const result = await call(api.resources.discover(id, force));
+      if (!isCurrentDiscoveryRun(id, run)) return;
+      set((state) => {
+        const current = state.sessions[id];
+        if (!current || current.status !== "connected") return state;
+        return {
+          sessions: {
+            ...state.sessions,
+            [id]: {
+              ...current,
+              resources: result.resources,
+              discovering: false,
+              discoveryError: undefined,
+              discoveryWarnings: result.warnings,
+            },
+          },
+        };
+      });
+    } catch (error) {
+      if (!isCurrentDiscoveryRun(id, run)) return;
+      set((state) => {
+        const current = state.sessions[id];
+        if (!current || current.status !== "connected") return state;
+        return {
+          sessions: {
+            ...state.sessions,
+            [id]: {
+              ...current,
+              discovering: false,
+              discoveryError: errorText(error),
+              discoveryWarnings: [],
+            },
+          },
+        };
+      });
+    }
+  },
+
   cancelConnect: (id) => {
     nextConnectRun(id);
+    nextDiscoveryRun(id);
     set((state) => {
       if (!state.sessions[id]) return state;
       const next = { ...state.sessions };
@@ -528,6 +583,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   dispose: (id) => {
     nextConnectRun(id);
+    nextDiscoveryRun(id);
     set((state) => {
       const next = { ...state.sessions };
       delete next[id];
@@ -925,8 +981,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const index = session.dock.tabs.length + 1;
       const title =
         target.type === "pod"
-          ? `${target.mode === "attach" ? "attach · " : ""}${target.pod}${target.container ? ` / ${target.container}` : ""}`
-          : `Terminal ${index}`;
+          ? `${target.mode === "attach" ? "Attach" : "Exec"} · ${target.pod}${target.container ? ` / ${target.container}` : ""}`
+          : `Local shell ${index}`;
       const tab: TerminalTab = {
         id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         kind: "terminal",
@@ -960,35 +1016,28 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           (target ? Boolean(tab.target && sameRef(tab.target, target)) : !tab.target),
       );
       if (existing) {
-        if (target && startEditing) {
-          // Re-create the tab so a second "Edit YAML" starts a fresh edit
-          // session instead of silently activating the previous read view.
-          const tab: YamlTab = {
-            id: `yaml-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            kind: "yaml",
-            title: `${target.name} · YAML`,
-            target,
-            startEditing: true,
-          };
-          return {
-            sessions: {
-              ...state.sessions,
-              [id]: {
-                ...session,
-                dock: {
-                  ...session.dock,
-                  open: true,
-                  tabs: session.dock.tabs.map((entry) => (entry.id === existing.id ? tab : entry)),
-                  activeTabId: tab.id,
-                },
-              },
-            },
-          };
-        }
+        // Re-activate the tab and ask the editor to enter edit mode. Never
+        // re-create it: that unmounts Monaco and silently drops the buffer.
+        const editRequest =
+          target && startEditing && existing.kind === "yaml"
+            ? (existing.editRequest ?? 0) + 1
+            : undefined;
         return {
           sessions: {
             ...state.sessions,
-            [id]: { ...session, dock: { ...session.dock, open: true, activeTabId: existing.id } },
+            [id]: {
+              ...session,
+              dock: {
+                ...session.dock,
+                open: true,
+                tabs: session.dock.tabs.map((entry) =>
+                  entry.id === existing.id && editRequest !== undefined
+                    ? { ...entry, startEditing: true, editRequest }
+                    : entry,
+                ),
+                activeTabId: existing.id,
+              },
+            },
           },
         };
       }
@@ -998,6 +1047,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         title: target ? `${target.name} · YAML` : "Create from YAML",
         target,
         startEditing: Boolean(target && startEditing),
+        editRequest: target && startEditing ? 1 : 0,
       };
       return {
         sessions: {

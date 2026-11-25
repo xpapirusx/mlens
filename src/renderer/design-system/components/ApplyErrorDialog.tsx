@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CircleExclamationPoint, Copy, X } from "lucide-react";
 import { Button } from "./Button";
+import { useModalLayer } from "../../lib/overlay";
 
 export interface ApplyErrorDetails {
   title: string;
@@ -27,6 +28,10 @@ export function ApplyErrorDialog({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The error dialog can stack above a resource Modal; the layer stack keeps
+  // Escape and focus on the top surface only.
+  useModalLayer(Boolean(error), panelRef, onClose);
 
   useEffect(() => {
     if (!error) {
@@ -34,17 +39,7 @@ export function ApplyErrorDialog({
       return;
     }
     setCopied(false);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Capture phase: the dialog can be stacked above another Modal (the node
-      // debug shell), whose own Escape handler must not close both surfaces.
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [error, onClose]);
+  }, [error]);
 
   if (!error) return null;
 
@@ -61,14 +56,16 @@ export function ApplyErrorDialog({
   return createPortal(
     <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-black/45 p-8 backdrop-blur-[1px]">
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={error.title}
-        className="dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full max-w-3xl flex-col overflow-hidden"
+        tabIndex={-1}
+        className="dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full max-w-3xl flex-col overflow-hidden outline-none"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-start gap-3 border-b border-theme-border px-5 py-4">
-          <CircleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+          <CircleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0 text-status-error" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
               {error.title}

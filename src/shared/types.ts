@@ -31,7 +31,13 @@ export type ColorTheme =
   | "github-light"
   | "om"
   | "vim"
-  | "white";
+  | "white"
+  | "t-theme"
+  | "t-theme-black"
+  | "tg-theme"
+  | "tg-theme-black"
+  | "m-theme"
+  | "m-theme-black";
 
 export interface KubeconfigSource {
   path: string;
@@ -107,6 +113,17 @@ export interface ApiResourceInfo {
    * categories or `custom` for discovered CRDs.
    */
   catalogGroup: string;
+}
+
+/**
+ * API discovery result. `warnings` carries the requests that failed while the
+ * rest of the catalog was still usable (an unreachable aggregated API group,
+ * a forbidden CRD list, …), so the sidebar can say the catalog is partial
+ * instead of silently showing fewer kinds.
+ */
+export interface ResourceDiscoveryResult {
+  resources: ApiResourceInfo[];
+  warnings: string[];
 }
 
 export interface KubeMetadata {
@@ -268,6 +285,12 @@ export interface TerminalExitPayload {
   error?: string;
 }
 
+export interface PodContainerPort {
+  name?: string;
+  containerPort: number;
+  protocol?: string;
+}
+
 export interface PodContainerInfo {
   name: string;
   image: string;
@@ -275,6 +298,8 @@ export interface PodContainerInfo {
   restartCount: number;
   state: string;
   startedAt?: string;
+  /** Declared container ports, used by the port-forward picker. */
+  ports: PodContainerPort[];
 }
 
 export interface PodSummary {
@@ -470,6 +495,8 @@ export interface AppSettings {
   /** Display timestamps in UTC instead of the local timezone. */
   timeZone: "local" | "utc";
   collapseCatalogGroups: boolean;
+  /** Tint catalog kind icons with their resource identity colours. */
+  colorfulCatalogIcons: boolean;
   favoriteKinds: string[];
   hiddenClusters: ClusterId[];
   hotbarOrder: ClusterId[];

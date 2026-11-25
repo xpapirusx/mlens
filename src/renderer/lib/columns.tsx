@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Copy, TriangleExclamationPoint } from "lucide-react";
 import type { ApiResourceInfo } from "@shared/types";
 import { formatAge, formatCpuMilli, formatDurationSeconds, formatMemoryShort, formatRelativeTime, formatTimestamp, parseCpu, parseMemory, parseQuantityCount, formatBytes } from "./format";
-import { cachedResourceStatus, conditionToneFor, toneTextClass } from "./status";
+import { cachedResourceStatus, conditionToneFor, toneDotClass, toneTextClass } from "./status";
 import { cn } from "./cn";
 import { ResourceBar } from "../design-system/components/ResourceBar";
 import { Tooltip } from "../design-system/components/Tooltip";
@@ -61,15 +61,18 @@ const statusValue = (object: AnyObject, kind: string): string => cachedResourceS
 function StatusCell({ object, kind }: { object: AnyObject; kind: string }) {
   const status = cachedResourceStatus(object, kind);
   const conditions = ((object.status?.conditions ?? []) as Array<Record<string, any>>);
-  // Borderless status: the tone colour and the text only, no pill outline.
+  // Borderless status: a tone dot + text, no pill outline.
   const badge = (
-    <span
-      className={cn(
-        "inline-block max-w-full truncate text-[calc(12px*var(--font-scale))] font-medium",
-        toneTextClass(status.tone),
-      )}
-    >
-      {status.text}
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDotClass(status.tone))} />
+      <span
+        className={cn(
+          "inline-block max-w-full truncate text-[calc(12px*var(--font-scale))] font-medium",
+          toneTextClass(status.tone),
+        )}
+      >
+        {status.text}
+      </span>
     </span>
   );
   if (!status.detail && conditions.length === 0) return badge;
@@ -287,10 +290,10 @@ function ContainerTooltip({ square }: { square: ContainerSquare }) {
   const restartAge = last?.finishedAt ? Date.now() - new Date(last.finishedAt).getTime() : null;
   const restartColor =
     restartAge !== null && restartAge < 600_000
-      ? "text-red-600 dark:text-red-400"
+      ? "text-status-error"
       : restartAge !== null && restartAge < 3_600_000
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-orange-600 dark:text-orange-400";
+        ? "text-status-warning"
+        : "text-status-orange";
   const startingUp = square.status === "waiting" && Boolean(square.reason && CREATING_REASONS.has(square.reason));
   const broken = square.status === "terminated" || (square.status === "waiting" && !startingUp);
 
@@ -308,9 +311,9 @@ function ContainerTooltip({ square }: { square: ContainerSquare }) {
         <div
           className={
             broken
-              ? "font-medium text-red-600 dark:text-red-400"
+              ? "font-medium text-status-error"
               : startingUp
-                ? "font-medium text-amber-600 dark:text-amber-400"
+                ? "font-medium text-status-warning"
                 : "text-theme-text-secondary"
           }
         >
@@ -327,7 +330,7 @@ function ContainerTooltip({ square }: { square: ContainerSquare }) {
       duration ? (
         <div className="flex items-center gap-1.5 text-theme-text-tertiary">
           {square.exitCode !== undefined && square.status !== "ready" && square.status !== "running" ? (
-            <span className={square.exitCode !== 0 ? "text-red-600 dark:text-red-400" : undefined}>
+            <span className={square.exitCode !== 0 ? "text-status-error" : undefined}>
               exit {square.exitCode}
             </span>
           ) : null}
@@ -370,17 +373,17 @@ function ContainersCell({ object }: { object: AnyObject }) {
         const showSeparator = hasInit && index > 0 && Boolean(square.isInit) !== Boolean(squares[index - 1].isInit);
         const background =
           square.status === "ready"
-            ? "bg-emerald-500"
+            ? "bg-status-success-fill"
             : square.status === "completed"
               ? "border border-theme-text-tertiary/60 bg-theme-text-tertiary/30"
               : square.status === "running"
-                ? "bg-amber-500"
+                ? "bg-status-warning-fill"
                 : square.status === "waiting"
                   ? square.reason && CREATING_REASONS.has(square.reason)
-                    ? "bg-amber-500"
-                    : "bg-red-500"
+                    ? "bg-status-warning-fill"
+                    : "bg-status-error-fill"
                   : square.status === "terminated"
-                    ? "bg-red-500"
+                    ? "bg-status-error-fill"
                     : "border border-dashed border-theme-text-tertiary";
         return (
           <Fragment key={`${square.name}-${index}`}>
@@ -564,7 +567,7 @@ function PodUsageCell({
             <div
               className={cn(
                 "font-mono text-[calc(11px*var(--font-scale))]",
-                nodeUsedPct >= 90 ? "text-amber-600 dark:text-amber-400" : "text-theme-text-secondary",
+                nodeUsedPct >= 90 ? "text-status-warning" : "text-theme-text-secondary",
               )}
             >
               {formatPercent(nodeUsedPct)} used · this pod {formatPercent(podSharePct)}
@@ -630,7 +633,7 @@ const namespaceColumn: ColumnDef = {
 const ageColumn: ColumnDef = {
   key: "age",
   label: "Age",
-  width: 60,
+  width: 68,
   align: "right",
   sortable: true,
   compact: true,
@@ -724,17 +727,17 @@ function SecretExpiresCell({ object }: { object: AnyObject }) {
   if (cert.failed || cert.days === null) {
     return (
       <Tooltip content="The certificate in this Secret could not be parsed" side="bottom" delay={140}>
-        <span className="text-sm text-amber-600 dark:text-amber-400">!</span>
+        <span className="text-sm text-status-warning">!</span>
       </Tooltip>
     );
   }
   const days = cert.days;
   const tone =
     days < 30
-      ? "text-red-600 dark:text-red-400"
+      ? "text-status-error"
       : days < 90
-        ? "text-amber-600 dark:text-amber-400"
-        : "text-emerald-600 dark:text-emerald-400";
+        ? "text-status-warning"
+        : "text-status-success";
   return (
     <Tooltip
       content={`Certificate expires ${formatTimestamp(cert.expires?.toISOString())}`}
@@ -966,7 +969,7 @@ function WarningsCell({ object, context }: { object: AnyObject; context?: CellCo
       wrapperClassName="inline-flex"
       content={
         <div className="max-w-[300px] space-y-1">
-          <div className="font-medium text-amber-600 dark:text-amber-400">{entry.reason ?? "Warning"}</div>
+          <div className="font-medium text-status-warning">{entry.reason ?? "Warning"}</div>
           <div className="text-theme-text-secondary">{entry.message}</div>
           {entry.count > 1 ? (
             <div className="text-theme-text-tertiary">{entry.count} warning events</div>
@@ -974,7 +977,7 @@ function WarningsCell({ object, context }: { object: AnyObject; context?: CellCo
         </div>
       }
     >
-      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+      <span className="inline-flex items-center gap-1 text-status-warning">
         <TriangleExclamationPoint className="h-3.5 w-3.5" />
         <span className="font-mono text-[calc(11px*var(--font-scale))]">{entry.count}</span>
       </span>
@@ -1094,7 +1097,7 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
                 <span
                   className={cn(
                     "mono-nums",
-                    total > 5 ? "text-red-600 dark:text-red-400" : total > 0 ? "text-amber-600 dark:text-amber-400" : "text-theme-text-tertiary",
+                    total > 5 ? "text-status-error" : total > 0 ? "text-status-warning" : "text-theme-text-tertiary",
                   )}
                 >
                   {total}
@@ -2384,8 +2387,8 @@ function NodeConditionsCell({ object }: { object: AnyObject }) {
         className={cn(
           "block truncate text-sm",
           summary.healthy
-            ? "text-emerald-600 dark:text-emerald-400"
-            : "text-amber-600 dark:text-amber-400",
+            ? "text-status-success"
+            : "text-status-warning",
         )}
       >
         {text}
@@ -2414,11 +2417,11 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
         const tone = conditionToneFor(condition);
         const dot =
           tone === "error"
-            ? "bg-red-500"
+            ? "bg-status-error-fill"
             : tone === "warning"
-              ? "bg-amber-500"
+              ? "bg-status-warning-fill"
               : tone === "success"
-                ? "bg-emerald-500"
+                ? "bg-status-success-fill"
                 : "bg-theme-text-disabled";
         const timestamp = condition.lastTransitionTime ?? condition.lastUpdateTime;
         return (
@@ -2457,8 +2460,8 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
 }
 
 function taintEffectDot(effect: string): string {
-  if (effect === "NoExecute") return "bg-red-500";
-  if (effect === "NoSchedule") return "bg-amber-500";
+  if (effect === "NoExecute") return "bg-status-error-fill";
+  if (effect === "NoSchedule") return "bg-status-warning-fill";
   return "bg-sky-500";
 }
 
@@ -2484,7 +2487,7 @@ function NodeTaintsCell({ object }: { object: AnyObject }) {
   if (taints.length === 0) return <span className="text-sm text-theme-text-secondary">&lt;none&gt;</span>;
   return (
     <Tooltip content={<NodeTaintsTooltip taints={taints} />} wrapperClassName="min-w-0">
-      <span className="text-sm text-amber-600 dark:text-amber-400">
+      <span className="text-sm text-status-warning">
         {taints.length} taint{taints.length === 1 ? "" : "s"}
       </span>
     </Tooltip>

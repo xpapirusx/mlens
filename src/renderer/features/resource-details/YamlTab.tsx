@@ -7,6 +7,7 @@ import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import { objectYaml } from "../../lib/object-yaml";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
+import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { cn } from "../../lib/cn";
 
 export function YamlTab({
@@ -15,6 +16,8 @@ export function YamlTab({
   onApplied,
   startEditing,
   onEditingStarted,
+  editRequest,
+  onDirtyChange,
 }: {
   clusterId: string;
   object: KubeObject;
@@ -22,6 +25,10 @@ export function YamlTab({
   /** Header pencil: open the YAML tab already in edit mode. */
   startEditing?: boolean;
   onEditingStarted?: () => void;
+  /** Incremented by the dock pencil; re-enters edit mode without a remount. */
+  editRequest?: number;
+  /** Reports unsaved edits so the dock can ask before closing the tab. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   // The YAML tab hides the fields the API server owns by default: they are
   // never worth reading and make every other field harder to find. Applying a
@@ -33,14 +40,24 @@ export function YamlTab({
     [object, ignoreServerMetadata],
   );
   const [value, setValue] = useState(source);
+  const [baseline, setBaseline] = useState(source);
   const [editing, setEditing] = useState(Boolean(startEditing));
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [applyError, setApplyError] = useState<ApplyErrorDetails | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const editorRef = useRef<YamlEditorHandle>(null);
+  const dirty = editing && value !== baseline;
 
   useEffect(() => {
     if (!editing) setValue(source);
+  }, [source, editing]);
+
+  // While the tab is read-only, the baseline follows the live object. Once the
+  // user enters edit mode it stays put, so a 15s poll cannot make the buffer
+  // look dirty (or the close guard prompt) without an actual edit.
+  useEffect(() => {
+    if (!editing) setBaseline(source);
   }, [source, editing]);
 
   useEffect(() => {
@@ -48,6 +65,15 @@ export function YamlTab({
     setEditing(true);
     onEditingStarted?.();
   }, [startEditing, onEditingStarted]);
+
+  useEffect(() => {
+    if (!editRequest) return;
+    setEditing(true);
+  }, [editRequest]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const apply = async (dryRun: boolean) => {
     setApplyError(null);
@@ -73,8 +99,8 @@ export function YamlTab({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-theme-border bg-theme-base px-2">
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-theme-border bg-theme-base px-2 py-1">
+        <span className="max-w-[45%] truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
           {object.apiVersion}/{object.kind}
         </span>
         <label
@@ -95,9 +121,9 @@ export function YamlTab({
             onChange={(event) => setIgnoreServerMetadata(event.target.checked)}
             className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
           />
-          <span className="truncate whitespace-nowrap">Ignore server metadata</span>
+          <span className="truncate">Ignore server metadata</span>
         </label>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <Button
             size="xs"
             variant="ghost"
@@ -134,7 +160,7 @@ export function YamlTab({
               window.setTimeout(() => setCopied(false), 1500);
             }}
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
             Copy
           </Button>
           {editing ? (
@@ -147,6 +173,10 @@ export function YamlTab({
                 size="xs"
                 variant="ghost"
                 onClick={() => {
+                  if (dirty) {
+                    setConfirmCancel(true);
+                    return;
+                  }
                   setValue(source);
                   setEditing(false);
                 }}
@@ -170,6 +200,20 @@ export function YamlTab({
       <div className="min-h-0 flex-1">
         <YamlEditor ref={editorRef} value={value} onChange={setValue} readOnly={!editing} />
       </div>
+
+      <ConfirmActionDialog
+        open={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={() => {
+          setValue(source);
+          setEditing(false);
+          setConfirmCancel(false);
+        }}
+        title="Discard YAML changes?"
+        confirmLabel="Discard changes"
+        danger
+        description={<p>Your unsaved edits will be discarded and the editor returns to the live object.</p>}
+      />
 
       <ApplyErrorDialog error={applyError} onClose={() => setApplyError(null)} />
     </div>

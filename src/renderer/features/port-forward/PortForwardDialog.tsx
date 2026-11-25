@@ -1,14 +1,43 @@
-import { useEffect, useState } from "react";
-import type { PortForwardInfo } from "@shared/types";
-import { Plug, Trash2, ExternalLink } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { PodContainerInfo, PortForwardInfo } from "@shared/types";
+import { Plug, Shuffle, Trash2, ExternalLink } from "lucide-react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
-import { EmptyState } from "../../design-system/components/EmptyState";
+import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { formatRelativeTime } from "../../lib/format";
 import { api, call, errorText } from "../../lib/api";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
+
+interface PortOption {
+  key: string;
+  container: string;
+  name?: string;
+  port: number;
+  protocol: string;
+}
+
+/** Every declared container port of the pod, with its container for the picker. */
+function buildPortOptions(containers: PodContainerInfo[]): PortOption[] {
+  const options: PortOption[] = [];
+  for (const container of containers) {
+    for (const port of container.ports) {
+      options.push({
+        key: `${container.name}\x00${port.containerPort}\x00${port.protocol ?? "TCP"}`,
+        container: container.name,
+        name: port.name,
+        port: port.containerPort,
+        protocol: port.protocol ?? "TCP",
+      });
+    }
+  }
+  return options;
+}
+
+function portOptionLabel(option: PortOption): string {
+  return `${option.container} · ${option.name ? `${option.name} · ` : ""}${option.port}/${option.protocol}`;
+}
 
 export function StartPortForwardDialog({
   open,
@@ -28,19 +57,55 @@ export function StartPortForwardDialog({
   onStarted?: () => void;
 }) {
   const [remotePort, setRemotePort] = useState(String(defaultRemotePort ?? 8080));
-  const randomPort = () => String(30000 + Math.floor(Math.random() * (65355 - 30000 + 1)));
-  const [localPort, setLocalPort] = useState(randomPort);
+  const [localPort, setLocalPort] = useState("0");
+  const [portKey, setPortKey] = useState("");
+  const [containers, setContainers] = useState<PodContainerInfo[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   // Derived from settings: the checkbox is the persisted preference itself.
   const openBrowser = settings?.portForwardOpenBrowser ?? true;
+  const portOptions = useMemo(() => buildPortOptions(containers), [containers]);
+
+  const suggestLocalPort = async () => {
+    setSuggesting(true);
+    try {
+      const port = await api.portForward.suggest();
+      // Do not overwrite a port the user already typed while the request ran.
+      setLocalPort((current) => (current === "0" ? String(port) : current));
+    } catch {
+      // Keeping 0 is fine: main picks a free port when the forward starts.
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
     setRemotePort(String(defaultRemotePort ?? 8080));
-    setLocalPort(randomPort());
-  }, [open, defaultRemotePort]);
+    setLocalPort("0");
+    setPortKey("");
+    setContainers([]);
+    void suggestLocalPort();
+    let disposed = false;
+    void api.pods
+      .containers(clusterId, namespace, pod)
+      .then((list) => {
+        if (disposed) return;
+        setContainers(list);
+        const options = buildPortOptions(list);
+        const match = options.find((option) => option.port === defaultRemotePort);
+        if (match) setPortKey(match.key);
+      })
+      .catch(() => {
+        // The pod may be gone; the numeric field still accepts any port.
+      });
+    return () => {
+      disposed = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, clusterId, namespace, pod, defaultRemotePort]);
 
   const start = async () => {
     const remote = Number(remotePort);
@@ -93,18 +158,60 @@ export function StartPortForwardDialog({
         </>
       }
     >
+      {portOptions.length >= 2 ? (
+        <label className="mb-3 block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+          Container port
+          <select
+            value={portKey}
+            onChange={(event) => {
+              const key = event.target.value;
+              setPortKey(key);
+              const option = portOptions.find((candidate) => candidate.key === key);
+              if (option) setRemotePort(String(option.port));
+            }}
+            className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+          >
+            <option value="">Custom port</option>
+            {portOptions.map((option) => (
+              <option key={option.key} value={option.key}>
+                {portOptionLabel(option)}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+            {portOptions.length} declared ports across {containers.filter((container) => container.ports.length > 0).length} containers
+          </span>
+        </label>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
           Local port
-          <input
-            type="number"
-            min={0}
-            max={65535}
-            value={localPort}
-            onChange={(event) => setLocalPort(event.target.value)}
-            className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
-          />
-          <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">0 picks a random port 30000–65355</span>
+          <div className="mt-1 flex gap-1.5">
+            <input
+              type="number"
+              min={0}
+              max={65535}
+              value={localPort}
+              onChange={(event) => setLocalPort(event.target.value)}
+              className="h-8 min-w-0 flex-1 rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+            />
+            <button
+              type="button"
+              title="Suggest another random free port"
+              aria-label="Suggest another random free port"
+              disabled={suggesting}
+              onClick={() => {
+                setLocalPort("0");
+                void suggestLocalPort();
+              }}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-theme-border text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-50"
+            >
+              <Shuffle className={`h-3.5 w-3.5 ${suggesting ? "animate-pulse" : ""}`} />
+            </button>
+          </div>
+          <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+            A free random port is suggested; 0 lets the OS pick one
+          </span>
         </label>
         <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
           Pod port
@@ -113,7 +220,10 @@ export function StartPortForwardDialog({
             min={1}
             max={65535}
             value={remotePort}
-            onChange={(event) => setRemotePort(event.target.value)}
+            onChange={(event) => {
+              setRemotePort(event.target.value);
+              setPortKey("");
+            }}
             className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           />
         </label>
@@ -147,7 +257,11 @@ export function PortForwardsPanel({
 }) {
   const [forwards, setForwards] = useState<PortForwardInfo[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const allClusters = useCatalogStore((state) => state.allClusters);
+  const clusterLabel = (id: string) =>
+    allClusters.find((cluster) => cluster.id === id)?.name ?? id.split("::").pop() ?? id;
 
   useEffect(() => {
     if (!open) return;
@@ -155,9 +269,12 @@ export function PortForwardsPanel({
     const load = async () => {
       try {
         const next = await call(api.portForward.list());
-        if (!disposed) setForwards(next);
-      } catch {
-        // silent: panel still works for stopping known forwards
+        if (!disposed) {
+          setForwards(next);
+          setError(null);
+        }
+      } catch (loadError) {
+        if (!disposed) setError(errorText(loadError));
       } finally {
         if (!disposed) setLoading(false);
       }
@@ -189,24 +306,45 @@ export function PortForwardsPanel({
       title="Port forwards"
       subtitle="Loopback listeners tunnelled to pods in connected clusters"
       footer={
-        <Button variant="secondary" onClick={() => setNonce((value) => value + 1)}>
-          Refresh
-        </Button>
+        <div className="flex w-full items-center justify-between gap-3">
+          <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+            Refreshes every 3 seconds.
+          </span>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </div>
       }
     >
+      {error ? (
+        <div className="mb-3">
+          <InlineError
+            title="Cannot read active port forwards"
+            message={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setNonce((value) => value + 1)}>
+                Retry
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
       {loading && forwards.length === 0 ? (
         <div className="flex h-32 items-center justify-center">
           <Spinner label="Reading active forwards…" />
         </div>
       ) : forwards.length === 0 ? (
-        <EmptyState
-          icon={<Plug />}
-          title="No active port forwards"
-          description="Open a Pod, switch to Overview, and use the Ports section (or the Plug button in the details header) to forward a container port."
-        />
+        error ? null : (
+          <EmptyState
+            icon={<Plug />}
+            title="No active port forwards"
+            description="Open a Pod, switch to Overview, and use the Ports section (or the Plug button in the details header) to forward a container port."
+          />
+        )
       ) : (
         <div className="overflow-hidden rounded-lg border border-theme-border">
-          <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_90px_40px] gap-2 border-b border-theme-border bg-theme-base px-3 py-1.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+          <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_84px_36px] gap-2 border-b border-theme-border bg-theme-base px-3 py-1.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+            <span>Cluster</span>
             <span>Pod</span>
             <span>Local</span>
             <span>Remote</span>
@@ -216,8 +354,14 @@ export function PortForwardsPanel({
           {forwards.map((entry) => (
             <div
               key={entry.id}
-              className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_90px_40px] items-center gap-2 border-b-subtle px-3 py-1.5 last:border-0"
+              className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_84px_36px] items-center gap-2 border-b-subtle px-3 py-1.5 last:border-0"
             >
+              <span
+                className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-secondary"
+                title={entry.clusterId}
+              >
+                {clusterLabel(entry.clusterId)}
+              </span>
               <div className="min-w-0">
                 <div className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{entry.pod}</div>
                 <div className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{entry.namespace}</div>
@@ -238,7 +382,8 @@ export function PortForwardsPanel({
               <button
                 type="button"
                 title="Stop forward"
-                className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-red-500"
+                aria-label={`Stop port forward to ${entry.pod}`}
+                className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
                 onClick={() => void stop(entry.id)}
               >
                 <Trash2 className="h-3.5 w-3.5" />

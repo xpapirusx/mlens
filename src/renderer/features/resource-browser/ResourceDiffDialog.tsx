@@ -45,6 +45,7 @@ export function ResourceDiffDialog({
   const [error, setError] = useState<string | null>(null);
   const [ignoreMetadata, setIgnoreMetadata] = useState(true);
   const [swapped, setSwapped] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [width, setWidth] = useState(() => Math.min(1180, window.innerWidth - 48));
   const [height, setHeight] = useState(() => Math.max(320, window.innerHeight - 272));
   const clusterName = useClusterName();
@@ -76,7 +77,7 @@ export function ResourceDiffDialog({
     return () => {
       disposed = true;
     };
-  }, [open, left, right]);
+  }, [open, left, right, reloadKey]);
 
   const leftYaml = useMemo(
     () => objectYaml(leftObject, { ignoreServerMetadata: ignoreMetadata }),
@@ -116,7 +117,7 @@ export function ResourceDiffDialog({
       onClose={onClose}
       width={width}
       title="Diff resources"
-      subtitle={`YAML of two resources, A is the left (original) side and B the right (modified) side.${
+      subtitle={`YAML of two resources. A is the left side and B the right side.${
         crossCluster ? " The sides come from different clusters." : ""
       }`}
       footer={
@@ -154,7 +155,15 @@ export function ResourceDiffDialog({
         </div>
 
         {error ? (
-          <InlineError title="Cannot load the resources for comparison" message={error} />
+          <InlineError
+            title="Cannot load the resources for comparison"
+            message={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>
+                Retry
+              </Button>
+            }
+          />
         ) : loading ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-xs text-theme-text-tertiary">
             <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -162,7 +171,10 @@ export function ResourceDiffDialog({
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-theme-border">
-            <YamlDiffEditor original={leftYaml} modified={rightYaml} />
+            <YamlDiffEditor
+              original={swapped ? rightYaml : leftYaml}
+              modified={swapped ? leftYaml : rightYaml}
+            />
           </div>
         )}
 

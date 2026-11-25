@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpDown,
+  ChevronDown,
   ChevronRight,
   Clock,
   Copy,
@@ -32,10 +33,11 @@ import { SearchInput } from "../../design-system/components/SearchInput";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { Modal } from "../../design-system/components/Modal";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
-import { EmptyState } from "../../design-system/components/EmptyState";
+import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
+import { hasOverlay } from "../../lib/overlay";
 
 type CatalogView = "all" | "favorites" | "recent" | "removed" | { source: string };
 
@@ -76,6 +78,7 @@ export function CatalogPage() {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
       if (!mod || event.key.toLowerCase() !== "f") return;
+      if (hasOverlay()) return;
       const target = event.target as HTMLElement | null;
       if (target?.tagName === "TEXTAREA" || target?.isContentEditable) return;
       event.preventDefault();
@@ -152,6 +155,15 @@ export function CatalogPage() {
     });
   };
 
+  const toggleSelected = (id: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const paste = async () => {
     setBusy(true);
     try {
@@ -159,7 +171,7 @@ export function CatalogPage() {
       await loadCatalog();
       setPasteOpen(false);
       setPasteYaml("");
-      toast.success("Kubeconfig imported", `${source.contextCount} contexts added`);
+      toast.success("Kubeconfig imported", `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"} added`);
     } catch (error) {
       toast.error("Import failed", errorText(error));
     } finally {
@@ -318,7 +330,7 @@ export function CatalogPage() {
         </div>
 
         <div className="mt-2 flex items-center justify-between px-3 py-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-          <span>Kubeconfigs</span>
+          <span>Kubeconfig sources</span>
           <button
             type="button"
             className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
@@ -346,14 +358,14 @@ export function CatalogPage() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[calc(11px*var(--font-scale))]">{basename(source.path)}</span>
                 <span className="block truncate text-[calc(9px*var(--font-scale))] text-theme-text-disabled">
-                  {source.error ? "invalid" : `${source.contextCount} contexts`}
+                  {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
                   {source.isDefault ? " · default" : ""}
                 </span>
               </span>
               <button
                 type="button"
-                title="Remove kubeconfig from catalog"
-                className="mt-0.5 hidden rounded p-0.5 text-theme-text-tertiary hover:text-red-500 group-hover:block"
+                title="Remove kubeconfig source"
+                className="mt-0.5 hidden rounded p-0.5 text-theme-text-tertiary hover:text-status-error group-hover:block"
                 onClick={(event) => {
                   event.stopPropagation();
                   void removeKubeconfig(source.path);
@@ -387,28 +399,88 @@ export function CatalogPage() {
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-theme-base">
-        <div className="border-b border-theme-border bg-gradient-to-b from-theme-surface to-theme-base px-6 py-5">
-          <div className="flex flex-wrap items-center gap-4">
-            <MlensLogo className="h-11 w-11 shrink-0 shadow-theme-md" />
+        <div className="border-b border-theme-border bg-theme-surface px-6 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <MlensLogo className="h-8 w-8 shrink-0" />
             <div className="min-w-0 flex-1">
-              <h1 className="text-lg font-semibold text-theme-text-primary">Welcome to mLens</h1>
-              <p className="mt-0.5 max-w-2xl text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
-                A desktop Kubernetes IDE. Clusters come from your kubeconfig files,
-                and every cluster keeps its own session, tabs and navigation.
-              </p>
+              <h1 className="text-[calc(20px*var(--font-scale))] font-semibold tracking-tight text-theme-text-primary">
+                mLens
+              </h1>
+              {allClusters.length === 0 ? (
+                <p className="mt-0.5 max-w-2xl text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+                  mLens is a desktop Kubernetes IDE. Clusters come from your kubeconfig files;
+                  every cluster keeps its own session, tabs and navigation. Import one to start.
+                </p>
+              ) : (
+                <p className="mt-0.5 max-w-2xl text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                  A desktop Kubernetes IDE. Clusters come from your kubeconfig files, and every
+                  cluster keeps its own session, tabs and navigation.
+                </p>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <div className="hidden items-center gap-4 rounded-lg border border-theme-border bg-theme-surface px-3 py-2 text-center sm:flex">
-                <Stat label="Clusters" value={clusters.length} />
-                <span className="h-6 w-px bg-theme-border" />
-                <Stat label="Connected" value={connectedCount} tone="success" />
-                <span className="h-6 w-px bg-theme-border" />
-                <Stat label="Kubeconfigs" value={sources.length} />
-              </div>
+            <div className="flex flex-wrap items-center gap-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="flex items-baseline gap-1">
+                <span className="font-mono font-semibold text-theme-text-primary">{clusters.length}</span>
+                clusters
+              </span>
+              <span className="text-theme-text-disabled">·</span>
+              <span className="flex items-baseline gap-1">
+                <span className="font-mono font-semibold text-status-success">{connectedCount}</span>
+                connected
+              </span>
+              <span className="text-theme-text-disabled">·</span>
+              <span className="flex items-baseline gap-1">
+                <span className="font-mono font-semibold text-theme-text-primary">{sources.length}</span>
+                kubeconfigs
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
               <Button variant="primary" onClick={() => void importViaDialog()}>
                 <Upload className="h-3.5 w-3.5" />
                 Import kubeconfig
               </Button>
+              <Menu
+                width={230}
+                align="end"
+                trigger={({ open, toggle }) => (
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    aria-label="Import options"
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    className={cn(
+                      "shell-icon-button h-7 w-7",
+                      open && "bg-theme-hover text-theme-text-primary",
+                    )}
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              >
+                {({ close }) => (
+                  <>
+                    <MenuItem
+                      icon={<Upload className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        void importViaDialog();
+                        close();
+                      }}
+                    >
+                      Import kubeconfig file…
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Upload className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setPasteOpen(true);
+                        close();
+                      }}
+                    >
+                      Paste kubeconfig…
+                    </MenuItem>
+                  </>
+                )}
+              </Menu>
             </div>
           </div>
         </div>
@@ -528,8 +600,17 @@ export function CatalogPage() {
         </div>
 
         {catalogError ? (
-          <div className="m-6 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
-            {catalogError}
+          <div className="m-6">
+            <InlineError
+              title="Cannot read the cluster catalog"
+              message={catalogError}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void loadCatalog()}>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </Button>
+              }
+            />
           </div>
         ) : null}
 
@@ -583,7 +664,7 @@ export function CatalogPage() {
         {clusters.length === 0 && !loading && view !== "removed" ? (
           <EmptyState
             icon={<Server />}
-            title={allClusters.length > 0 ? "All clusters are removed from the catalog" : "No Kubernetes contexts found"}
+            title={allClusters.length > 0 ? "All clusters are removed from the catalog" : "No clusters found"}
             description={
               allClusters.length > 0
                 ? "Your kubeconfig files are untouched. Open the Removed view to restore clusters."
@@ -631,8 +712,13 @@ export function CatalogPage() {
                   <div
                     key={cluster.id}
                     className="group grid cursor-pointer grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b-subtle px-3 py-2 last:border-0 hover:bg-theme-hover/40"
+                    title={hiddenSet.has(cluster.id) ? "Select for restore" : undefined}
                     onClick={() => {
-                      if (!hiddenSet.has(cluster.id)) void openCluster(cluster.id);
+                      if (hiddenSet.has(cluster.id)) {
+                        toggleSelected(cluster.id);
+                        return;
+                      }
+                      void openCluster(cluster.id);
                     }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
@@ -640,14 +726,7 @@ export function CatalogPage() {
                         type="checkbox"
                         checked={selectedIds.has(cluster.id)}
                         onClick={(event) => event.stopPropagation()}
-                        onChange={() =>
-                          setSelectedIds((current) => {
-                            const next = new Set(current);
-                            if (next.has(cluster.id)) next.delete(cluster.id);
-                            else next.add(cluster.id);
-                            return next;
-                          })
-                        }
+                        onChange={() => toggleSelected(cluster.id)}
                         className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
                       />
                       <div
@@ -692,11 +771,11 @@ export function CatalogPage() {
                         className={cn(
                           "h-1.5 w-1.5 rounded-full",
                           status.tone === "connected"
-                            ? "bg-emerald-500"
+                            ? "bg-status-success-fill"
                             : status.tone === "error"
-                              ? "bg-red-500"
+                              ? "bg-status-error-fill"
                               : status.tone === "connecting"
-                                ? "animate-pulse bg-amber-500"
+                                ? "animate-pulse bg-status-warning-fill"
                                 : "bg-theme-text-disabled",
                         )}
                       />
@@ -808,16 +887,20 @@ export function CatalogPage() {
                                 Disconnect
                               </MenuItem>
                             ) : null}
-                            <MenuItem
-                              icon={<Trash2 className="h-3.5 w-3.5" />}
-                              danger
-                              onClick={() => {
-                                void removeKubeconfig(cluster.kubeconfigPath);
-                                close();
-                              }}
-                            >
-                              Remove kubeconfig source
-                            </MenuItem>
+                            {hiddenSet.has(cluster.id) ? null : (
+                              <MenuItem
+                                icon={<Trash2 className="h-3.5 w-3.5" />}
+                                danger
+                                onClick={() => {
+                                  void setHiddenClusters([...hiddenIds, cluster.id]).then(() => {
+                                    toast.success("Removed from catalog", cluster.name);
+                                    close();
+                                  });
+                                }}
+                              >
+                                Remove from catalog
+                              </MenuItem>
+                            )}
                           </>
                         )}
                       </Menu>
@@ -833,7 +916,7 @@ export function CatalogPage() {
               ) : null}
             </div>
             <p className="mt-3 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
-              mLens {info?.version ?? "0.1.0"} · Contexts are read directly from kubeconfig; credentials never
+              mLens {info?.version ?? "—"} · Clusters are read directly from kubeconfig; credentials never
               leave this machine.
             </p>
           </div>
@@ -911,17 +994,6 @@ export function CatalogPage() {
           className="mt-1 h-64 w-full resize-none rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
         />
       </Modal>
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "success" }) {
-  return (
-    <div className="min-w-12">
-      <div className={cn("text-[calc(15px*var(--font-scale))] font-semibold", tone === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-theme-text-primary")}>
-        {value}
-      </div>
-      <div className="text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">{label}</div>
     </div>
   );
 }

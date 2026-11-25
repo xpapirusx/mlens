@@ -13,7 +13,15 @@ interface PodOption {
   initContainers: string[];
 }
 
-export function LogsTab({ clusterId, object }: { clusterId: string; object: KubeObject }) {
+export function LogsTab({
+  clusterId,
+  object,
+  active = true,
+}: {
+  clusterId: string;
+  object: KubeObject;
+  active?: boolean;
+}) {
   const [pods, setPods] = useState<PodOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +62,7 @@ export function LogsTab({ clusterId, object }: { clusterId: string; object: Kube
   }
 
   if (error) {
-    return <div className="p-4 text-sm text-red-600 dark:text-red-400">{error}</div>;
+    return <div className="p-4 text-sm text-status-error">{error}</div>;
   }
 
   if (!pod) {
@@ -100,6 +108,7 @@ export function LogsTab({ clusterId, object }: { clusterId: string; object: Kube
           pod={pod.name}
           containers={pod.containers}
           initContainers={pod.initContainers}
+          active={active}
         />
       </div>
     </div>

@@ -8,6 +8,8 @@ export interface ResourceCounts {
   counts: CountMap;
   loading: boolean;
   error: string | null;
+  /** Some counts were read, others failed (the footer says "some"). */
+  partial: boolean;
   refresh: () => void;
 }
 
@@ -28,15 +30,19 @@ export function useResourceCounts(options: {
   const [counts, setCounts] = useState<CountMap>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [partial, setPartial] = useState(false);
   const [nonce, setNonce] = useState(0);
   const generation = useRef(0);
   const scopeKey = [...namespaces].sort().join(",");
 
   useEffect(() => {
-    if (resources.length === 0) return;
+    if (resources.length === 0) {
+      setError(null);
+      setPartial(false);
+      return;
+    }
     const current = ++generation.current;
     setLoading(true);
-    setError(null);
 
     const requests: Array<{ apiVersion: string; kind: string; namespace?: string }> = [];
     for (const resource of resources) {
@@ -54,24 +60,38 @@ export function useResourceCounts(options: {
       .then((results) => {
         if (current !== generation.current) return;
         const sums = new Map<string, { value: number; failed: boolean }>();
+        let failures = 0;
+        let firstError: string | null = null;
         for (const result of results) {
           const [clusterIdPart, apiVersion, kind, namespace] = result.key.split("|");
           if (clusterIdPart !== clusterId) continue;
           void namespace;
           const key = countKey(apiVersion, kind);
           const entry = sums.get(key) ?? { value: 0, failed: false };
-          if (result.error) entry.failed = true;
-          else entry.value += result.count;
+          if (result.error) {
+            entry.failed = true;
+            failures += 1;
+            firstError ??= result.error;
+          } else entry.value += result.count;
           sums.set(key, entry);
         }
         const next: CountMap = {};
         for (const [key, entry] of sums) next[key] = entry.failed && entry.value === 0 ? null : entry.value;
         setCounts(next);
+        setPartial(failures > 0 && failures < results.length);
+        setError(
+          failures > 0
+            ? `${failures} of ${results.length} count request${results.length === 1 ? "" : "s"} could not be read${
+                firstError ? `: ${firstError}` : ""
+              }`
+            : null,
+        );
         setLoading(false);
       })
       .catch((countError) => {
         if (current !== generation.current) return;
         setError(errorText(countError));
+        setPartial(false);
         setLoading(false);
       });
 
@@ -88,6 +108,7 @@ export function useResourceCounts(options: {
     counts,
     loading,
     error,
+    partial,
     refresh: () => setNonce((value) => value + 1),
   };
 }

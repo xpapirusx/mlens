@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { cn } from "../../lib/cn";
 
 export function EmptyState({
@@ -29,9 +30,32 @@ export function EmptyState({
 }
 
 export function InlineError({ title, message, action }: { title: string; message?: string; action?: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${title}${message ? `\n${message}` : ""}`);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard permission can be denied; the message stays selectable.
+    }
+  };
   return (
-    <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm">
-      <div className="font-medium text-red-600 dark:text-red-400">{title}</div>
+    <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm" role="alert">
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-medium text-status-error">{title}</div>
+        {message ? (
+          <button
+            type="button"
+            className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+            title="Copy error"
+            aria-label="Copy error"
+            onClick={() => void copy()}
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}
+          </button>
+        ) : null}
+      </div>
       {message ? <div className="mt-1 whitespace-pre-wrap text-xs text-theme-text-secondary">{message}</div> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

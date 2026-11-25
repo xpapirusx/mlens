@@ -30,7 +30,7 @@ export const CLUSTER_COLOR_PALETTE = [
   "#334155",
 ] as const;
 
-function ruleMatches(pattern: string, value: string): boolean {
+export function clusterColorRuleMatches(pattern: string, value: string): boolean {
   try {
     return new RegExp(pattern, "i").test(value);
   } catch {
@@ -63,7 +63,7 @@ export function resolveClusterColor(
   if (manual) return manual;
   const haystack = extra ? `${name} ${extra}` : name;
   for (const rule of rules ?? []) {
-    if (ruleMatches(rule.pattern, haystack)) return rule.color;
+    if (clusterColorRuleMatches(rule.pattern, haystack)) return rule.color;
   }
   return clusterColor(name);
 }

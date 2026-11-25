@@ -132,9 +132,12 @@ TableRow (memoized; stable callbacks; layout values memoized)
 - Dock: local shell (node-pty) и pod exec (WebSocket). `⌘T` local, `⌘⇧T`
   context launcher. Terminal tabs stay mounted.
 - Port-forward: loopback TCP → Kubernetes WebSocket; сервер присылает 2-байтовый
-  port handshake, клиент его **срезает и не отправляет**.
+  port handshake, клиент его **срезает и не отправляет**. Диалог предлагает
+  случайный свободный локальный порт (`portForward.suggest`) и список объявленных
+  портов контейнеров.
 - Логи: массив строк + partial tail, cap 20 000, flush 160 мс, virtualizer;
-  поиск с regex/case/only/hide, structured JSON/logfmt, ANSI, timestamps.
+  поиск с regex/case/only/hide, structured JSON/logfmt/zap console (поля JSON
+  раскрываются), ANSI, timestamps, Go-стеки с пустыми строками сворачиваются.
   Не возвращать monolithic text.
 
 ## 8. Настройки и сброс
@@ -152,13 +155,25 @@ Settings-диалог — двухпанельный, в стиле GNOME 44: с
 
 ## 9. Проверка и запуск (macOS в приоритете)
 
-Автоматических unit/e2e-тестов в репозитории нет. Обязательный минимум после
-каждого изменения:
+Полного unit/e2e-набора в репозитории нет. Есть Playwright/Vitest-набор в
+`tests/`: реальный minikube в Docker, Electron/E2E и unit-тесты чистых
+утилит, без моков API. Он покрывает критический API-путь, но не все UI-жесты;
+что осталось ручным и что можно добавить — `tests/README.md`,
+`tests/P1_P2.md`, `tests/TEST_BACKLOG.md`.
 
 ```bash
-pnpm typecheck   # tsc node + web
-pnpm build       # typecheck + electron-vite build
+pnpm typecheck
+pnpm build
+pnpm test:unit     # Vitest: pure utility tests
+pnpm test:e2e      # Playwright: local + cluster когда задан MLENS_TEST_KUBECONFIG
+pnpm test:e2e:local
+pnpm coverage      # Vitest + main coverage -> coverage/lcov.info и coverage/unit/lcov.info
+pnpm test:cluster:up
+pnpm test:cluster:down
 ```
+
+Обязательный минимум после каждого изменения — `pnpm typecheck` и `pnpm build`
+(второй уже включает typecheck).
 
 Запуск:
 
@@ -300,6 +315,9 @@ idle 30 с → scroll → сортировки Name/Status/Age → Select All �
 | Exec/терминал | `main/kubernetes/exec-sessions.ts`, `terminal/*` |
 | Port-forward | `main/kubernetes/port-forwards.ts`, `features/port-forward/*` |
 | Тема/шрифты | `styles/themes.css`, `lib/monaco.ts`, `lib/fonts.ts`, Settings |
+| Токены/статусные цвета | `design-system/styles/tokens.css`, `theme.css`, `lib/status.ts` |
+| Формы/настройки | `design-system/components/Form.tsx`, `features/settings/SettingsDialog.tsx` |
+| Frontend-аудит и quality gate | `FRONTEND_AUDIT.md`, `FRONTEND_IMPROVEMENTS_RU.md` |
 | IPC-контракт | `shared/ipc.ts`, `shared/types.ts`, `preload/index.ts`, `main/ipc/register.ts` |
 
 ## 12. Хрупкие места

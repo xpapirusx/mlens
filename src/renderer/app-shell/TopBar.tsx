@@ -4,6 +4,7 @@ import { useCatalogStore } from "../stores/catalog-store";
 import { cn } from "../lib/cn";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { api } from "../lib/api";
+import { themeToggle, useEffectiveDark } from "../lib/theme";
 
 const isMac = window.mlens.platform === "darwin";
 
@@ -20,6 +21,8 @@ export function TopBar({
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const openSettings = useCatalogStore((state) => state.openSettings);
   const [maximized, setMaximized] = useState(false);
+  const effectiveDark = useEffectiveDark(settings);
+  const nextTheme = themeToggle(settings, effectiveDark);
 
   useEffect(() => {
     void api.app.isMaximized().then(setMaximized);
@@ -28,18 +31,13 @@ export function TopBar({
 
   const toggleTheme = () => {
     if (!settings) return;
-    if ((settings.colorTheme ?? "radar") !== "radar") {
-      void updateSettings({ colorTheme: "radar", theme: "light" });
-      return;
-    }
-    const next = settings.theme === "dark" ? "light" : "dark";
-    void updateSettings({ theme: next });
+    void updateSettings({ colorTheme: "radar", theme: nextTheme.mode });
   };
 
   return (
     <header
       className={cn(
-        "app-drag relative z-40 flex h-11 shrink-0 items-center gap-1.5 border-b border-theme-border bg-theme-base",
+        "app-drag relative z-40 flex h-[var(--shell-topbar-height)] shrink-0 items-center gap-1.5 border-b border-theme-border bg-theme-base",
         isMac && "pl-[84px]",
         !isMac && "pl-2",
         "pr-2",
@@ -54,11 +52,14 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenPalette}
-          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated"
+          aria-label="Open command palette"
+          aria-keyshortcuts="Meta+K Control+K"
+          title="Command palette (⌘K)"
+          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
         >
-          <Command className="h-3.5 w-3.5" />
+          <Command className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="flex-1 truncate">Search clusters, resources and actions…</span>
-          <span className="kbd">{isMac ? "⌘K" : "Ctrl K"}</span>
+          <span className="kbd" aria-hidden="true">{isMac ? "⌘K" : "Ctrl K"}</span>
         </button>
       </div>
 
@@ -85,9 +86,15 @@ export function TopBar({
             <Keyboard className="h-4 w-4" />
           </button>
         </Tooltip>
-        <Tooltip content={settings?.theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-          <button type="button" className="shell-icon-button" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme">
-            {settings?.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        <Tooltip content={nextTheme.label}>
+          <button
+            type="button"
+            className="shell-icon-button"
+            onClick={toggleTheme}
+            title={nextTheme.label}
+            aria-label={nextTheme.label}
+          >
+            {effectiveDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </Tooltip>
         <Tooltip content={`Settings (${isMac ? "⌘," : "Ctrl+,"})`}>
@@ -116,7 +123,7 @@ export function TopBar({
             </button>
             <button
               type="button"
-              className="flex h-8 w-9 items-center justify-center text-theme-text-secondary hover:bg-red-500 hover:text-white"
+              className="flex h-8 w-9 items-center justify-center text-theme-text-secondary hover:bg-red-600 hover:text-white"
               onClick={() => void api.app.close()}
               aria-label="Close window"
             >

@@ -4,6 +4,7 @@ import { Search, X } from "lucide-react";
 import type { KubeObject } from "@shared/types";
 import type { CellContext, ColumnDef } from "../../lib/columns";
 import { cn } from "../../lib/cn";
+import { isTopOverlay, useOverlayLayer } from "../../lib/overlay";
 
 export interface FilterOption {
   value: string;
@@ -43,6 +44,7 @@ export function FilterPopover({
   const panelRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState({ left: x, top: y });
+  const layerId = useOverlayLayer(true);
 
   useEffect(() => {
     const height = panelRef.current?.offsetHeight ?? 320;
@@ -59,7 +61,8 @@ export function FilterPopover({
       onClose();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || !isTopOverlay(layerId)) return;
+      onClose();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKey);
@@ -67,7 +70,7 @@ export function FilterPopover({
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, layerId]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return options;
@@ -83,6 +86,8 @@ export function FilterPopover({
   return createPortal(
     <div
       ref={panelRef}
+      role="dialog"
+      aria-label={`Filter by ${column.label}`}
       className="menu-surface fixed z-[93] flex max-h-[420px] w-[260px] flex-col p-1"
       style={{ left: position.left, top: position.top }}
     >
@@ -120,8 +125,9 @@ export function FilterPopover({
             <button
               key={option.value}
               type="button"
+              aria-pressed={checked}
               onClick={() => toggle(option.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-theme-elevated"
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-theme-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
             >
               <input
                 type="checkbox"

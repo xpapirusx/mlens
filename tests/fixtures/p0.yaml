@@ -1,0 +1,161 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlens-p0
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlens-p0-b
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: p0-config
+  namespace: mlens-p0
+data:
+  mode: p0
+  owner: mlens-tests
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: p0-secret
+  namespace: mlens-p0
+type: Opaque
+stringData:
+  token: p0-test-value
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: p0-web
+  namespace: mlens-p0
+  labels:
+    app: p0-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: p0-web
+  template:
+    metadata:
+      labels:
+        app: p0-web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: p0-web
+  namespace: mlens-p0
+spec:
+  selector:
+    app: p0-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: p0-shell
+  namespace: mlens-p0
+  labels:
+    app: p0-shell
+spec:
+  containers:
+    - name: shell
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - 'i=0; while true; do echo "p0 log line $i"; i=$((i+1)); sleep 1; done'
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: p0-crash
+  namespace: mlens-p0
+  labels:
+    app: p0-crash
+spec:
+  restartPolicy: Always
+  containers:
+    - name: crash
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - 'echo previous-run-line; exit 1'
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: p0-cron
+  namespace: mlens-p0
+spec:
+  schedule: "*/5 * * * *"
+  suspend: false
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: job
+              image: busybox:1.36
+              command: ["sh", "-c", "echo p0 cron"]
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 16Mi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: p0-web
+  namespace: mlens-p0
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: p0-web
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: other-config
+  namespace: mlens-p0-b
+data:
+  scope: other

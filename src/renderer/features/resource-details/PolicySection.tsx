@@ -107,7 +107,7 @@ export function PolicySection({
   if (error) {
     return (
       <DetailSection title="Policy" icon={<ShieldQuestion />} defaultOpen={false}>
-        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-red-600 dark:text-red-400"}>
+        <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden
             ? "You don't have permission to view policy results in this namespace."
             : `Could not load policy results: ${error}`}

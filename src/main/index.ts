@@ -122,7 +122,7 @@ function createWindow(): void {
     backgroundColor: theme === "light" ? "#f0f3f9" : "#0b0f1e",
     title: "mLens",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
-    trafficLightPosition: process.platform === "darwin" ? { x: 14, y: 15 } : undefined,
+    trafficLightPosition: process.platform === "darwin" ? { x: 14, y: 12 } : undefined,
     frame: process.platform !== "darwin" ? false : true,
     autoHideMenuBar: true,
     webPreferences: {
