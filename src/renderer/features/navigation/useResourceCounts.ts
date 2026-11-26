@@ -24,15 +24,20 @@ export function useResourceCounts(options: {
   clusterId: string;
   namespaces: string[];
   resources: ApiResourceInfo[];
+  active: boolean;
   refreshSeconds: number;
 }): ResourceCounts {
-  const { clusterId, namespaces, resources, refreshSeconds } = options;
+  const { clusterId, namespaces, resources, active, refreshSeconds } = options;
   const [counts, setCounts] = useState<CountMap>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [partial, setPartial] = useState(false);
   const [nonce, setNonce] = useState(0);
   const generation = useRef(0);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
   const scopeKey = [...namespaces].sort().join(",");
 
   useEffect(() => {
@@ -95,14 +100,18 @@ export function useResourceCounts(options: {
         setLoading(false);
       });
 
+    return;
+  }, [clusterId, resources, scopeKey, nonce]);
+
+  useEffect(() => {
     if (!refreshSeconds) return;
     const interval = Math.max(120, refreshSeconds) * 1000;
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
+      if (!activeRef.current || document.hidden) return;
       setNonce((value) => value + 1);
     }, interval);
     return () => window.clearInterval(timer);
-  }, [clusterId, resources, refreshSeconds, scopeKey, nonce]);
+  }, [refreshSeconds]);
 
   return {
     counts,

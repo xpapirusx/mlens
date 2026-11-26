@@ -35,6 +35,7 @@ import {
   Plug,
   Puzzle,
   Radio,
+  RefreshCw,
   Rocket,
   Route,
   Rows3,
@@ -49,6 +50,7 @@ import {
   Split,
   SquareTerminal,
   Timer,
+  Trash2,
   UserCog,
   Waypoints,
   Workflow,
@@ -218,7 +220,27 @@ const BY_GROUP_PREFIX: Array<[string, Record<string, LucideIcon>]> = [
     { virtualservice: Route, destinationrule: Split, gateway: DoorOpen, serviceentry: Network, sidecar: Boxes },
   ],
   ["security.istio.io", { authorizationpolicy: ShieldCheck, peerauthentication: Lock, requestauthentication: KeyRound }],
-  ["velero.io", { backup: DatabaseBackup, restore: DatabaseBackup, schedule: Timer }],
+  ["velero.io", { backup: DatabaseBackup, restore: DatabaseBackup, schedule: Timer, backupstoragelocation: Database, volumesnapshotlocation: Camera, deletebackuprequest: Trash2 }],
+  [
+    "kyverno.io",
+    { policy: ShieldCheck, clusterpolicy: ShieldCheck, policyexception: ShieldAlert, updaterequest: RefreshCw },
+  ],
+  [
+    "wgpolicyk8s.io",
+    { policyreport: ShieldCheck, clusterpolicyreport: ShieldCheck },
+  ],
+  [
+    "aquasecurity.github.io",
+    {
+      vulnerabilityreport: ShieldAlert,
+      configauditreport: ShieldCheck,
+      exposedsecretreport: KeyRound,
+      sbomreport: FileText,
+      rbacassessmentreport: ShieldCheck,
+      infraassessmentreport: ShieldCheck,
+      clustersbomreport: FileText,
+    },
+  ],
   ["snapshot.storage.k8s.io", { volumesnapshot: Camera, volumesnapshotclass: Camera }],
 ];
 

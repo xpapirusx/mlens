@@ -20,10 +20,7 @@ code. The product decisions live in `DESIGN_SPEC.md`; the technical contract in
    `RESOURCE_TABLE_PERFORMANCE_PROPOSALS.md` before touching lists, watches,
    tables or metrics.
 5. `CHANGELOG.md` for the current version and recent user-facing batches.
-6. `FRONTEND_AUDIT.md` for the design-system contract, accessibility baseline,
-   status-colour tokens and the remaining frontend backlog.
-7. `FRONTEND_IMPROVEMENTS_RU.md` for the Russian, prioritised UX/UI proposal
-   backlog (what to do next, not what is already done).
+
 
 Do not re-derive the architecture from scratch; the repository is deliberately
 documented for repeat agent runs.
@@ -154,6 +151,15 @@ Important:
   `settings.sidebarExpandedGroups`; a newly opened cluster seeds its session map
   from it, so the last collapsed/expanded arrangement follows you between
   clusters (an existing cluster keeps its own explicit choices).
+- Catalog moves and kind order are settings, not local state: a kind or a CRD
+  folder can be dragged onto any sidebar group (top-level or a Custom Resources
+  API folder) and the same drag/drop works inside **Customize catalog**. Persist
+  it in `settings.catalogMoves` as `kind:<apiVersion>|<kind>` / `group:<id>` →
+  target group id. The tree has one folder level, so folders only move to
+  top-level groups. Kinds inside a folder can be reordered with the ↑/↓ buttons
+  in Customize catalog; the order is `settings.catalogKindOrder[groupId]`.
+  **Favorites** reorder by dragging one pinned kind onto another; dropping any
+  kind onto a favorite pins it before that row.
 - **Session selectors are field-level.** Subscribe to
   `state.sessions[clusterId]?.<field>` with a module-level constant as the
   fallback (`?? []` *inside* a selector allocates a new array on every
@@ -167,13 +173,27 @@ Important:
   returns the previous Map/array reference (`lib/stable.ts` — `sameMapValues`,
   `sameStringList`): timer ticks must not invalidate `cellContext` and the
   search/filter/sort memos downstream (A13).
-- **Search and filtering are precomputed.** The search box matches the
-  **resource name only** (substring, or regex when enabled): namespace, status,
-  labels and other cells are narrowed through the column filters, never
-  implicitly by the search term. The term is debounced (`useDebouncedValue`),
-  search + Problems + column filters run in one pass, and filter popover options
-  are built lazily on open. Never reintroduce per-keystroke O(rows×cols) scans
-  (A10–A11, A20).
+- **Visibility is not a data dependency.** The table's auxiliary hooks
+  (`useWarningEvents`, `useClaimPods`, `useServiceEndpoints`,
+  `useNodePodCounts`, `useResourceMetrics`, `useResourceCounts`) split "load on
+  scope/kind change"
+  from "poll while active": `refreshSeconds` (0 ↔ base) and `active` only
+  start/stop the interval, never refetch. Switching cluster/editor tabs keeps
+  the rows and columns as they are; the next visible tick updates them. Do not
+  put `active`/`refreshSeconds` back into the load effect — that would refresh
+  every table on every tab switch (the same class of bug fixed for YAML).
+- **Search and filtering are precomputed.** The search box has three fields:
+  resource name (default), label keys and annotation keys. In a metadata mode a
+  term is a key substring, `key=value` / `key: value` to narrow the value
+  (`=value` matches any key; an empty side matches everything), and a regex
+  without a separator spans the whole `key=value` pair (`salt.*gamma`). The regex
+  toggle applies to both sides. Metadata is read from the already-loaded objects
+  and only while such a mode is active — there is no labels/annotations fetch.
+  Namespace, status and other cells are narrowed through the column filters,
+  never implicitly by the search term. The term is debounced
+  (`useDebouncedValue`), search + Problems + column filters run in one pass, and
+  filter popover options are built lazily on open. Never reintroduce per-keystroke
+  O(rows×cols) scans (A10–A11, A20).
 
 ---
 
@@ -213,9 +233,31 @@ Important:
   are visible, at ≥60s. The Metrics tab's mini charts read
   `MetricsHistoryStore` in main (30s samples, 120 per series, collected only
   while a Metrics tab is in use); never draw a straight line across a collection
-  gap and never claim a longer history than the buffer holds.
-- Mutations: delete asks for confirmation; force delete additionally requires
-  the acknowledgement checkbox before its button enables; scale = merge patch of
+  gap and never claim a longer history than the buffer holds. The Cluster
+  overview reuses the same store through `kube:metrics-cluster-history`: node
+  samples are summed per timestamp into CPU/memory charts with 15m/1h ranges
+  (`useClusterUsage`), the x axis is anchored to the selected range (`now-range
+  … now`, a short series sits on the right instead of stretching), and a missing
+  metrics API renders an explicit "unavailable" note instead of a zero line.
+  `MetricsChart` follows Radar's chart anatomy (left value axis, three time
+  labels under the plot from `formatTimeOfDay`, no "span / now" caption); the
+  Metrics tab uses larger cards (120px, 68px per container) with the current
+  value in the card header.
+- Watches are the primary update path; polling is the fallback (Helm, watch
+  errors, details/counts). `settings.liveWatch` (default on) controls watch
+  streams: off means poll at `refreshIntervalSeconds` instead. The Wifi/WifiOff
+  button beside the freshness label and Settings → Data → Live watches toggle it.
+  `settings.reduceApiLoad` is separate and only stretches intervals — fallback
+  polls to 300s, the details drawer to 60s and events/counts/warnings to ≥120s —
+  without changing the watch choice. The leaf button and Settings → Data toggle
+  it; default is off.
+- Mutations: delete asks for confirmation; force modes additionally require the
+  acknowledgement checkbox. **Force delete** (grace period 0) is offered for
+  Pods that are not terminating and not finished; **Force finalize** patches
+  `metadata.finalizers` to `[]` for any terminating object that still has
+  finalizers (the pending deletion then completes). Generic resources show only
+  Delete until they are terminating — the same model as Freelens. Scale = merge
+  patch of
   `spec.replicas`;
   restart patches `spec.template.metadata.annotations`; pause/resume patches
   `spec.paused` (Deployments); suspend/resume patches `spec.suspend` (Jobs and
@@ -234,6 +276,12 @@ Important:
   the status frame's `details.causes[reason=ExitCode]` (not `status.code`, which
   is the API error code and usually absent); a missing shell shows a hint, not
   a bare OCI error.
+- **My permissions** (Settings → My permissions) posts a
+  `SelfSubjectRulesReview` for the current kubeconfig identity and one
+  namespace (`kube:rbac-self-rules` in `cluster-manager.selfSubjectRules`).
+  Render resource and non-resource rules with verb/resource/group/name badges;
+  an `incomplete` review and any `*` verb/resource/group get an explicit warning.
+  It is independent of the ServiceAccount/Role reverse-lookup sections.
 - Port forwarding is implemented over the Kubernetes WebSocket protocol. The
   server sends the 2-byte little-endian port handshake on channels 0 and 1; the
   client strips it and does not send a port prefix. Do not replace this with a
@@ -249,6 +297,23 @@ Important:
   no extension is trusted): the file is parsed and must declare at least one
   context. Invalid files are reported individually while valid selections are
   still added. Pasted YAML follows the same validation.
+- Settings → Kubeconfig sources also accepts **sync folders** (`settings.kubeconfigSyncPaths`):
+  each directory/file is scanned (depth 4, hidden/node_modules skipped) for valid
+  kubeconfigs, watched for changes and polled every 30s. Files added by the
+  scanner are tracked in `settings.kubeconfigSyncManaged`; only those are
+  removed when they disappear — paths added by the user are never touched.
+- Outbound proxy: Settings → Proxy (`proxyMode` direct/manual/system) plus
+  per-cluster overrides in the catalog's cluster menu (`clusterProxies`). Manual
+  URLs accept `http(s)://` and `socks5://`, with Basic credentials built from
+  the username/password fields; `system` resolves the OS PAC. The proxy and
+  `allowUntrustedCAs` are applied to the isolated KubeConfig in main, so REST,
+  logs, exec/attach and port-forwarding all use the same agent. Reconnect a
+  cluster after changing its proxy.
+- Chart upgrade/reinstall uses an **optional** Helm CLI (`settings.helmPath`,
+  empty = `helm` on PATH; `settings.helmServerSide` passes `--server-side`).
+  `helm upgrade --install` receives a context-pinned kubeconfig (proxy/TLS
+  included) and the values from the release dialog. If Helm is missing the
+  action explains where to set it; release reading/rollback still needs no CLI.
 - On every start, existing files listed in the `KUBECONFIG` environment variable
   are merged into `settings.kubeconfigPaths` (deduplicated), so an env-provided
   kubeconfig shows up in the catalog even when settings.json already existed.
@@ -316,6 +381,23 @@ Important:
   settings. The logic and the shared posture cache live in
   `lib/pod-security.tsx`; the Pod overview ends its container block with a
   collapsed **Security context** section built from the same facts.
+- Pod overview lists **ephemeral containers** separately (violet `ephemeral`
+  badge) from `spec.ephemeralContainers` and reads
+  `status.ephemeralContainerStatuses`. A failing ephemeral container surfaces in
+  the pod status (CrashLoopBackOff/OOMKilled/Error), but starting or succeeded
+  ones never change readiness and never downgrade a healthy pod.
+- Container images are not a table column. The Pod overview's image name opens
+  a small menu: **Open registry page** (Docker Hub, GHCR, Quay, GCR, ECR via
+  `lib/image-url.ts`), **Copy reference** and **Copy "docker pull" command**.
+  A local registry-layer download + filesystem browser is not implemented yet;
+  do not add a dead "download & view" action until that main-process feature
+  exists.
+- The Pod action strip's **Logs** button is a menu when the Pod has more than
+  one container: each row shows the container name, `(init)`/`(ephemeral)` and
+  its current state, and opens that container in the dock or pane. With one
+  container the click opens it directly and the tooltip names it. The choice
+  travels through `LogsDockTab.container` / `EditorPaneState.logsContainer` to
+  `LogsViewer` without remounting the other tabs.
 - Table rows are a memoized `TableRow` (`ResourceTable.tsx`): layout values
   (`gridTemplate`, `stickyOffsets`, `effectiveWidths`) are memoized and
   row-level callbacks go through stable `latest`-ref wrappers — fresh inline
@@ -334,12 +416,18 @@ Important:
   expandable JSON fields), ANSI, timestamp formats, stack grouping (including
   blank-line-separated Go frames), and a frozen reading window when the user
   scrolls away from live output.
-- The namespace scope picker lists **All namespaces** first, then the currently
-  selected namespaces (after a separator), then the rest alphabetically. Search
-  and the system-namespace toggle filter both groups; **Enter** selects the exact
+- The namespace scope picker lists **All namespaces** first, then a **Recent**
+  section (the last 5 namespaces chosen in this cluster, persisted in
+  `settings.recentNamespaces[clusterId]`, newest first; already-selected ones
+  stay in the chosen group), then the currently selected namespaces, then the
+  rest alphabetically. Search and the system-namespace toggle filter every
+  group; **Enter** selects the exact
   match (or the first unselected result). Clicking a namespace cell
   scopes the list; the **Namespace column stays visible even for a single
-  namespace** so the table does not rebuild its columns under the cursor. Hide it
+  namespace** so the table does not rebuild its columns under the cursor. The
+  picker stays content-sized up to 14rem with 30px extra button padding; the
+  table **Search** field is 300px (280px when a namespace is selected) and
+  **Create** is 98px wide. Hide the column
   through the column picker if it is noise. A namespace-scope change fetches
   **silently** — current rows stay until the new scope's page arrives, no spinner;
   only a kind/cluster change or the first load shows the loading state.
@@ -397,8 +485,9 @@ Important:
   Helm stores `hooks[].last_run` as an **object** (`started_at`, `completed_at`,
   `phase`), not a string; map it to `lastRun` and render the phase/timestamp, or
   React throws "Objects are not valid as a React child" and blanks the window.
-  Installing/upgrading from a chart is deliberately absent — it needs Helm's Go
-  template engine.
+  Chart upgrade/reinstall is available through the optional Helm CLI described
+  in §5; release reading and rollback never need it. There is still no chart
+  repository browser or install-from-repo flow.
 - Bulk **Labels** and **Annotate** (next to Delete selected) open the same
   `BulkMetadataDialog` checkbox window: every entry of `settings.labelPresets` or
   `settings.annotationPresets`, with filter, selected count and select-visible.
@@ -432,22 +521,37 @@ Important:
   `key: null`); do not require the old explicit `-key` syntax only.
 - Details → **Specification / Status** flat fields stay a property list; expanding
   a nested object/array renders `YamlValue` (the `yaml` serializer, `lineWidth:
-  0`), not a JSON pre or a recursive ad-hoc tree. Generic CR Overview omits the
-  old "Status details"/"Specification details" sections and points nested values
-  to Details/YAML instead.
+  0`), not a JSON pre or a recursive ad-hoc tree. Property values share one
+  value type scale: 13px, with `font-mono` only for identifiers/quantities
+  (never `text-xs`, which made mono values smaller than sans values). Generic
+  CR Overview omits the old "Status details"/"Specification details" sections
+  and points nested values to Details/YAML instead.
 - The details **YAML tab** hides server-managed metadata by default behind an
   "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
   `resourceVersion`, `generation`, `creationTimestamp`, `managedFields`,
-  `selfLink`). The toggle is disabled while editing. Apply is unaffected: main
-  merges the live metadata and reuses its `resourceVersion`, so a stripped
-  document still updates the right object. YAML is serialized in a display order
+  `selfLink`). The toggle is disabled while editing. Apply inherits only those
+  server-owned fields (plus `resourceVersion`) from the live object; the
+  document is authoritative for user metadata, so deleting `finalizers`,
+  labels or annotations in YAML actually removes them. YAML is serialized in a
+  display order
   of `apiVersion`, `kind`, `metadata`, **`status`**, `spec`, then the remaining
   keys — status sits above spec, not buried under it.
 - Resource YAML opens in the **bottom dock** by default (`settings.yamlInDock`,
   enabled): the header pencil **Edit YAML** creates/activates a resource-scoped
   `YamlDockTab` already in edit mode, so the table stays visible. The right-pane
-  YAML tab is hidden while this is on; turning it off restores the old tab and
-  `requestYamlEdit` path. Pod **Logs** follow `settings.logsInDock` the same way
+  YAML tab stays visible and its **Edit** button edits in place (the tab is not
+  delegated to the dock). Turning the setting off restores the pencil's in-tab
+  `requestYamlEdit` path. The Monaco YAML editor uses a fixed line height
+  (`fontSize × 1.5`) and re-measures fonts/layout when the dock becomes visible —
+  never `lineHeight: 0`, which offsets the cursor/selection from the text.
+  Indentation is fixed to `settings.editorTabSize` with spaces and
+  `detectIndentation: false`; format-on-paste/type is off. Dock YAML tabs stay
+  mounted while hidden, so switching between two of them must never clear the
+  cached object or remount the editor: the unsaved buffer and edit mode survive.
+  Monaco also registers the VS Code line/comment contributions
+  (`linesOperations`, `comment`): Shift+Alt+↑/↓ duplicates a line, Alt+↑/↓ moves
+  it, Ctrl/Cmd+/ toggles a line comment. Pod **Logs** follow
+  `settings.logsInDock` the same way
   (`LogsDockTab` with a `ResourceKey`), and the right-pane Logs tab is hidden
   while it is on. Both resource dock tabs wrap their content and apply `hidden`
   when inactive, so Logs and YAML never render on top of each other. Opening any
@@ -456,17 +560,37 @@ Important:
   outside-click minimize handler.
 - Custom resources and CRD definitions open on **Details** by default (Freelens
   field order); their Overview is still one click away and uses Radar-style cards.
+- **Integration stacks** are first-class CRDs: Istio, Traefik, Contour and
+  Knative land in the **Network** group, Kyverno/Trivy in **Access**, Velero in
+  **Storage** (see `integrationCategory` in `lib/catalog.ts`), with dedicated
+  icons, status mappings and an `IntegrationSummary` card in the generic
+  Overview. The summary reads routes/hosts/backends (Istio, Traefik, Contour),
+  revisions/traffic (Knative), policy rules and report counts (Kyverno, Trivy)
+  and backup/restore phases (Velero); keep the generic Details/Specification/
+  Status sections below it. Unknown CRDs stay in Custom Resources.
 - Details live in the **editor area** — a resizable column to the right of the
   table, not a modal and not a new window. Each pane has **Overview / Details /
-  YAML / Events / Related / Logs (Pods only) / Metrics** tabs (YAML is hidden
-  while the bottom-dock mode is on); the tabs sit in a segmented control with a
+  YAML / Events / Related / Logs (Pods only) / Metrics** tabs (with the
+  bottom-dock mode the YAML tab stays as a read-only view); the tabs sit in a
+  segmented control with a
   clearly highlighted active pill. Kind actions are
   labelled buttons in a
-  right-aligned row under the resource name (Logs/Exec/Forward for Pods — Exec
-  opens a dialog with container and command; Scale/Restart/Set image for
+  right-aligned toolbar strip under the tabs (Logs/Exec/Forward for Pods — Exec
+  opens a dialog with container and command; Set image, Scale and Restart for
   workloads; Pause/Resume for Deployments; Suspend/Resume and Trigger for
   Jobs/CronJobs; Cordon/Uncordon, Drain and Debug shell for Nodes; Cordon and
-  Uncordon ask for confirmation first). The header
+  Uncordon ask for confirmation first). Set image is a normal action button, not
+  a More menu, and sits after the primary actions. A chevron button where the
+  divider used to be collapses/expands the strip (default expanded); the
+  per-kind state is stored in `settings.detailActionsCollapsed`. Kinds without
+  any kind action (generic custom resources, Helm releases) render no strip and
+  no chevron at all, and the tab strip takes the full row. The tab strip
+  keeps priority
+  (up to 65% of the row); the action strip takes the rest and scrolls
+  horizontally when the pane is narrow, so Overview/Details never scroll away
+  before Scale/Restart/Suspend do. The row has a fixed height that already
+  reserves space for the horizontal scrollbar, so the bar stays visible and the
+  row never grows/jumps when it appears. The header
   starts with previous/next open-resource arrows, then Reload, Edit YAML and
   Delete; Expand, Minimize and Close form one grouped control at the right end. Reload (clockwise
   arrow) only refetches data — Restart uses the counter-clockwise arrow. YAML
@@ -475,16 +599,37 @@ Important:
 - Cluster tabs (open clusters) and editor tabs (open resources) are separate
   rows. Do not turn the app into a browser-style single tab bar. Cluster tabs
   reuse the editor-tab shape (rounded-t chip, top accent when active, close on
-  hover) and keep their health dot. The table
+  hover) and show a **small cluster-coloured tile** (the same
+  `resolveClusterColor` as the hotbar) instead of a green health dot; the
+  tooltip carries Connected / Connecting… / Connection error. Cluster tabs are
+  draggable: dropping one onto another reorders the strip and persists the order
+  in `settings.clusterTabOrder` (closed tabs keep their saved tail position).
+  The name takes the free space (`flex-1`), so the close X is always pinned at
+  the right edge. Inactive tabs show a tooltip with the cluster name, the
+  resource open in the active pane (otherwise the selected kind list, otherwise
+  `Overview`; the resource line omits the default `Overview` inner tab but keeps
+  YAML/Details/Logs when those are open) and a
+  coloured status dot + Connected / Connecting… / Connection error; the active
+  tab has no tooltip. The context is not repeated — the tab already carries the
+  cluster name.
+  Tabs shrink like browser tabs (`flex-1`, 7rem min, 14rem max) and only then
+  does the strip scroll, so the home block and the new/split buttons stay put.
+  The table
   toolbar (Create, Search, live status, filters) spans the full content width;
   the editor area starts **under it**, aligned with the table header. It holds
   1–4 panes (2×2 max), each with its own VS Code-like tab strip:
   drag to reorder, drop onto another pane to move a tab, middle-click or the
   context menu to close (Close/Close others/Close to the right), Split right /
-  Split down, and an overflow menu with every tab plus split actions. The area
+  Split down, and an overflow menu with every tab plus split actions. Tabs
+  shrink like browser tabs before the strip scrolls; **Close all tabs** lives in
+  the pane's **⋯** menu, and the minimized tray has a red circled **×** for
+  every open resource (shown when more than one tab is open). The area
   resizes on its left edge (down to a 240px table strip, so it can stretch much
   further left than the old drawer), expands over the table, and minimizes into
   the shadow tray above the dock; tabs stay open and clickable.
+- The top-bar command palette (`⌘K`) fuzzy-matches cluster entries by name,
+  context, kubeconfig path and server — `mskprod`, `msk prod` and even `m-a-p-c`
+  find `msk-aaa-preprod-*`; other commands keep substring matching.
 - Cross-cluster split: the split button in the cluster tab strip pins a second
   open cluster, either **side by side** (split right) or **stacked** (split
   down) — the same two choices as the editor area. The picker switches direction
@@ -498,7 +643,8 @@ Important:
 - Sidebar collapse: `⌘B` or the **Collapse catalog** button at the bottom of the
   resource sidebar collapses it to a **slim icon rail** (top-level groups +
   Overview/Favorites) with the active entry highlighted; tooltips carry the
-  names. Groups with more than one kind open a **dropdown listing the kinds with
+  names. The button sits at the right edge while the sidebar is expanded. Groups
+  with more than one kind open a **dropdown listing the kinds with
   their icons** (Favorites opens the pinned list); the Catalog page rail has a
   kubeconfig-sources dropdown. The state is global
   (`settings.sidebarCollapsed`) and shared by the Catalog page.
@@ -518,7 +664,12 @@ Important:
   narrow rail still identifies the cluster. `settings.hotbarSlotsPerPage`
   (4–20, default 10) sets the page capacity — `slotCount` is derived in the
   component, and pages are trimmed/padded to it when favourites are re-slotted,
-  so shrinking the page must not silently drop a favourite. The main settings
+  so shrinking the page must not silently drop a favourite. **Show empty slots**
+  (`settings.hotbarShowEmptySlots`, default on) draws dashed placeholders for
+  free positions; off keeps them invisible until hover. The resize writes only
+  `--shell-hotbar-width` on `<html>`: never set `nav.style.width` imperatively,
+  because React owns that inline style and the next render would leave the rail
+  at its class width. The main settings
   sanitizer must slice `hotbarPages`/`hotbarSlots` to this configured capacity
   (never a hard-coded 10), or contexts beyond ten can never be persisted. The
   tile tooltip repeats the status as a dot plus Connected / Connecting… /
@@ -526,8 +677,9 @@ Important:
   Tiles are painted by `resolveClusterColor`: a manual colour from the hotbar
   context menu (`settings.clusterColors`) wins, then the first matching regex
   rule (`settings.clusterColorRules`, tested against name + context), then the
-  seeded FNV colour. A bare `*prod*` pattern is treated as a wildcard when it is
-  not a valid regex. The default list starts with `*dev*` → `#15803d` (green) and
+  seeded FNV colour. The resource catalog's header avatar uses the same
+  resolver, so it never disagrees with the tile. A bare `*prod*` pattern is
+  treated as a wildcard when it is not a valid regex. The default list starts with `*dev*` → `#15803d` (green) and
   is reseeded when the stored list is empty.
   Pages are Freelens-style: `‹ N ›` arrows plus a badge menu (switch / new /
   remove page, max 12), overflow favourites flow into later pages, and the tile
@@ -539,7 +691,8 @@ Important:
   inside `Modal` with `bodyClassName` turning the body into a flex row. The
   current pages are Appearance, **Hotbar** (was Layout), **Catalog**, **Sidebar**,
   **Data**, **Tables**, Labels & annotations, Editor, Terminal, Clusters,
-  Kubeconfig sources, Cluster colors and About. Rows live in a `Card` (rounded
+  **My permissions**, **Proxy**, **Helm**, Kubeconfig sources, Cluster colors and
+  About. Rows live in a `Card` (rounded
   surface, `divide-y`); `Field` is one row — label and hint on the left, control
   on the right. A new group means a new entry in `SETTINGS_PAGES` plus a
   `{page === "…" ? <Card>…</Card> : null}` block; do not bring back the old
@@ -570,6 +723,21 @@ Important:
   `CHANGELOG.md` in `ChangelogDialog` (scrollable minimal Markdown renderer,
   `current` badge, Close/X/Escape). Keep the changelog in the shipped window in
   sync with `package.json`; never replace it with a dead "About" line.
+- The native **File / Edit / View / Help** menu also drives the renderer through
+  `app:menu-command`: Add Clusters, Settings (⌘,), Command Palette (⌘K), Toggle
+  Sidebar, Changelog, Third-party notices, Kubernetes docs and About. Keep the
+  menu and the AppShell listener in sync; renderer shortcuts such as ⌘W and
+  ⌘B stay in the renderer (no menu accelerator).
+- Global **Corner style** (`settings.cornerStyle`: `square` | `soft` | `round`,
+  default soft) lives in Settings → Appearance. It is applied as
+  `html[data-corners]`. **Square** is global (`border-radius: 0` on every
+  non-SVG element): badges, status pills, kind outlines, dock tabs, dots and
+  avatars all become square. **Round** grows the Tailwind radius classes plus
+  the design-system primitives that carry their radius in `components.css`
+  (`.badge*`, `.kind-outline`, `.btn-*`, `.dialog`, `.menu-surface`,
+  `.dock-tab`, …); `rounded-full` circles stay circular. Do not try to rescale
+  the `--radius-*` variables instead: `@theme inline` inlines them into the
+  generated utilities.
 - Smooth mouse wheel is opt-in (`settings.smoothMouseWheel`, default off) via
   `useSmoothWheelScroll` mounted in `AppShell`. It smooths clear wheel clicks
   only; trackpad deltas keep native inertia, and Monaco/xterm/nested scroll
@@ -583,6 +751,18 @@ Important:
   table chrome, dock, top bar…) also minimizes it; clicking a resource row is
   excluded and opens/restores the editor as usual. Dialogs, menus and the
   restore tray never trigger the auto-minimize.
+- **Motion** follows Freelens' short Animate layer, never a bouncy or long
+  animation. Opening the first editor tab is Radar's drawer entrance:
+  `translateX(100%) + opacity 0 → 0/1` over `EDITOR_ENTER_MS` (150ms, ease-out).
+  Minimizing **folds the panel top-to-bottom into the tray** with a `clip-path:
+  inset(0 0 0 0) → inset(100% 0 0 0)` wipe (`EDITOR_LEAVE_DOWN_MS`, 150ms);
+  restoring from the tray unfolds it back **bottom-to-top** (150ms). Closing the last
+  tab has no tray to fold into, so it slides down and fades over the same
+  duration. During the leave the whole pane (including the active resource) is
+  frozen from `lastContent`; the `EditorPane` tree stays mounted, so
+  `ResourceDetails` does not refetch while it folds/slides out. Dialogs use
+  opacity-scale, menus a small pop, toasts and the minimized tray slide up.
+  All new motion classes respect `prefers-reduced-motion`.
 - No huge components. Split table/controls/filters/dialogs/renderers.
 - No dead buttons. If not implemented, label it explicitly.
 
@@ -850,11 +1030,13 @@ throw-away `--user-data-dir`; never point smoke tests at the user's real profile
 - No mock data, no dead controls, no placeholder pages.
 - Design follows Radar tokens/density; shell follows Freelens structure.
 - State survives cluster switching and, where applicable, app restart.
-- Docs updated when behaviour/settings/architecture change. Every change set gets
-  its own `CHANGELOG.md` section `## vX.Y.Z — DD.MM.YYYY, HH:MM` (patch +1 from
-  the previous heading; the timestamp is when the batch was finished) and the
-  matching `package.json` version. There is no `Unreleased` section. Entries are
-  user-facing and short — no internal refactors, perf notes, file names or
-  verification logs.
+- Docs updated when behaviour/settings/architecture change. **Versioning:**
+  `package.json` and the current `CHANGELOG.md` heading belong to the last
+  committed/pushed batch. While the working tree still has uncommitted changes,
+  append bullets to that existing heading and **do not bump the version again**
+  for follow-up requests. Only after the user commits or pushes may the next
+  change set bump the patch (`+1`) and add a new `## vX.Y.Z — DD.MM.YYYY, HH:MM`
+  heading. There is no `Unreleased` section. Entries are user-facing and short —
+  no internal refactors, perf notes, file names or verification logs.
 - New IPC is in the shared contract and validated in main.
 - Destructive actions confirm and never touch user kubeconfig files.

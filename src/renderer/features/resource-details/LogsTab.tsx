@@ -17,10 +17,12 @@ export function LogsTab({
   clusterId,
   object,
   active = true,
+  initialContainer,
 }: {
   clusterId: string;
   object: KubeObject;
   active?: boolean;
+  initialContainer?: string;
 }) {
   const [pods, setPods] = useState<PodOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +111,7 @@ export function LogsTab({
           containers={pod.containers}
           initContainers={pod.initContainers}
           active={active}
+          initialContainer={initialContainer}
         />
       </div>
     </div>

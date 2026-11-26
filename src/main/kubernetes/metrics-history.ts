@@ -1,6 +1,9 @@
 import type {
   ApiResourceInfo,
   ClusterId,
+  ClusterUsageHistory,
+  ClusterUsagePoint,
+  ClusterUsageRequest,
   MetricsDataPoint,
   MetricsHistory,
   MetricsHistoryRequest,
@@ -175,9 +178,37 @@ export class MetricsHistoryStore {
     return this.snapshot(request, state);
   }
 
+  /**
+   * Cluster-wide CPU/memory history for the overview: sum every node sample by
+   * timestamp. Pod requests/limits are computed in the renderer from the node
+   * and pod objects it already lists.
+   */
+  async clusterHistory(request: ClusterUsageRequest): Promise<ClusterUsageHistory> {
+    const state = this.stateFor(request.clusterId);
+    state.lastAccessAt = Date.now();
+    await this.sampleIfStale(request.clusterId, state);
+    this.ensureTimer(request.clusterId, state);
+
+    const byTimestamp = new Map<number, ClusterUsagePoint>();
+    for (const buffer of state.nodes.values()) {
+      for (const point of buffer.ring.all()) {
+        const total = byTimestamp.get(point.timestamp) ?? { timestamp: point.timestamp, cpu: 0, memory: 0 };
+        total.cpu += point.cpu;
+        total.memory += point.memory;
+        byTimestamp.set(point.timestamp, total);
+      }
+    }
+    return {
+      points: [...byTimestamp.values()].sort((left, right) => left.timestamp - right.timestamp),
+      intervalSeconds: POLL_INTERVAL_MS / 1000,
+      capacity: HISTORY_CAPACITY,
+      unavailable: state.unavailable || undefined,
+      collectionError: state.collectionError ?? undefined,
+    };
+  }
+
   /** Disconnecting a cluster discards its buffer — the connection is gone. */
-  stop(clusterId: ClusterId): void {
-    const state = this.clusters.get(clusterId);
+  stop(clusterId: ClusterId): void {    const state = this.clusters.get(clusterId);
     if (!state) return;
     if (state.timer) clearInterval(state.timer);
     this.clusters.delete(clusterId);

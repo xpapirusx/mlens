@@ -5,6 +5,8 @@
 
 export type ClusterId = string;
 export type ThemeMode = "light" | "dark" | "system";
+/** Global corner style: square, the default soft scale, or extra rounding. */
+export type CornerStyle = "square" | "soft" | "round";
 /** Terminal palette: follow the shell theme, or force dark/light. */
 export type TerminalThemeMode = "match" | "dark" | "light";
 export type LogThemeMode = "match" | "dark" | "light";
@@ -332,7 +334,12 @@ export interface PatchResourceRequest extends ResourceKey {
 
 export interface DeleteResourceRequest extends ResourceKey {
   propagationPolicy?: "Foreground" | "Background" | "Orphan";
-  /** Force deletion: grace period 0 (kubectl delete --force --grace-period=0). */
+  /**
+   * `delete`: normal DELETE; `force_delete`: grace period 0 (Pods);
+   * `force_finalize`: clear metadata.finalizers on a terminating object.
+   */
+  deleteMode?: "delete" | "force_delete" | "force_finalize";
+  /** Legacy alias for `deleteMode: "force_delete"`. */
   force?: boolean;
 }
 
@@ -423,6 +430,73 @@ export interface ClusterColorRule {
   color: string;
 }
 
+/** Outbound proxy selection for the Kubernetes API (and its WebSockets). */
+export type ProxyMode = "none" | "manual" | "system";
+
+export interface ProxySettings {
+  mode: ProxyMode;
+  /** Manual proxy URL; may include user:password. Empty with `manual` means no proxy. */
+  url: string;
+  username: string;
+  password: string;
+  allowUntrustedCAs: boolean;
+}
+
+/** Per-cluster override; omitted fields inherit the global proxy settings. */
+export type ClusterProxySettings = Partial<ProxySettings>;
+
+export interface PickFoldersResult {
+  canceled: boolean;
+  paths: string[];
+}
+
+export interface HelmCliInfo {
+  available: boolean;
+  /** Executable that was found (setting or `helm` on PATH). */
+  path?: string;
+  version?: string;
+  error?: string;
+}
+
+export interface HelmUpgradeRequest {
+  clusterId: ClusterId;
+  namespace: string;
+  name: string;
+  /** Local `.tgz`/`.tar.gz` chart archive. */
+  chartPath: string;
+  /** Values YAML to pass as `--values`; empty uses the release's stored values. */
+  values: string;
+  /** Pass `--server-side` (defaults to the setting when omitted). */
+  serverSide?: boolean;
+}
+
+export interface HelmUpgradeResult {
+  ok: boolean;
+  /** Helm stdout/stderr, useful for the dialog. */
+  output: string;
+}
+
+/** One aggregated cluster sample (sum of node usage). */
+export interface ClusterUsagePoint {
+  timestamp: number;
+  /** Millicores. */
+  cpu: number;
+  /** Bytes. */
+  memory: number;
+}
+
+export interface ClusterUsageHistory {
+  points: ClusterUsagePoint[];
+  intervalSeconds: number;
+  capacity: number;
+  unavailable?: boolean;
+  collectionError?: string;
+}
+
+export interface ClusterUsageRequest {
+  clusterId: ClusterId;
+}
+
 /**
  * Aggregate resource usage for the status bar. CPU is summed across Electron
  * processes and may exceed 100% on multi-core machines; memory is bytes.
@@ -436,26 +510,54 @@ export interface AppSettings {
   theme: ThemeMode;
   colorTheme: ColorTheme;
   kubeconfigPaths: string[];
+  /** Folders/files scanned for kubeconfigs and watched for changes. */
+  kubeconfigSyncPaths: string[];
+  /** Kubeconfig files added by the sync scanner (removed when they disappear). */
+  kubeconfigSyncManaged: string[];
   favorites: ClusterId[];
   recentClusters: Array<{ id: ClusterId; openedAt: number }>;
+  /** User drag order of the open cluster tabs (newest unknown ids go last). */
+  clusterTabOrder: ClusterId[];
   /** Last sort chosen in the cluster catalog. */
   catalogSort: CatalogSort;
   /** Manual colour per cluster (hotbar context menu); wins over regex rules. */
   clusterColors: Record<ClusterId, string>;
   /** First matching regex rule paints a cluster; no match → seeded colour. */
   clusterColorRules: ClusterColorRule[];
+  /** Default outbound proxy for every cluster (manual/system). */
+  proxyMode: ProxyMode;
+  /** `http://`, `https://` or `socks5://` URL; credentials may be included. */
+  proxyUrl: string;
+  proxyUsername: string;
+  proxyPassword: string;
+  /** Accept self-signed API server certificates for every cluster. */
+  allowUntrustedCAs: boolean;
+  /** Per-cluster overrides; an omitted field inherits the global proxy settings. */
+  clusterProxies: Record<ClusterId, ClusterProxySettings>;
   /** Show horizontal row separators and the header divider in resource tables. */
   tableBorders: boolean;
   /** Animate mouse-wheel scrolling; trackpads keep native scrolling. */
   smoothMouseWheel: boolean;
   /** Show aggregate CPU/RAM usage in the status bar; off by default. */
   showPerformanceMetrics: boolean;
+  /** Global corner style for rectangular controls, cards, tables and docks. */
+  cornerStyle: CornerStyle;
   /**
    * Open the system browser at `http://127.0.0.1:<localPort>` as soon as a
    * port forward starts. Defaults to on; the dialog exposes the toggle.
    */
   portForwardOpenBrowser: boolean;
   refreshIntervalSeconds: number;
+  /**
+   * Keep watches live but poll details, counts, warnings and fallback lists
+   * much less often. Opt-in: the table footer and Settings → Data expose it.
+   */
+  reduceApiLoad: boolean;
+  /**
+   * Keep Kubernetes watch streams open for resource tables. Off: poll at
+   * `refreshIntervalSeconds` instead (the table footer exposes the toggle).
+   */
+  liveWatch: boolean;
   terminalFontSize: number;
   terminalFontFamily: string;
   /** Terminal colour palette: match the shell, or force dark/light. */
@@ -465,6 +567,8 @@ export interface AppSettings {
   defaultShell?: string;
   confirmBeforeDelete: boolean;
   showSystemNamespaces: boolean;
+  /** Cluster id → the last namespaces chosen in the tables (newest first, max 5). */
+  recentNamespaces: Record<ClusterId, string[]>;
   sidebarWidth: number;
   dockHeight: number;
   /** Font size for the terminal dock's tab strip and toolbar. */
@@ -478,6 +582,8 @@ export interface AppSettings {
   tableToolbarFontSize: number;
   /** Row and column-header font size in resource tables (global font scale still applies). */
   tableTextSize: number;
+  /** `apiVersion|kind` → the details action strip is collapsed. */
+  detailActionsCollapsed: Record<string, boolean>;
   /** Show the `Filter by …` shortcut buttons in the resource table toolbar. */
   tableFilterButtons: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
@@ -512,6 +618,8 @@ export interface AppSettings {
   hotbarIconSize: number;
   /** How many cluster slots one hotbar page holds (default 10). */
   hotbarSlotsPerPage: number;
+  /** Draw empty hotbar slots as dashed placeholders; off = only on hover. */
+  hotbarShowEmptySlots: boolean;
   /**
    * Saved annotations offered by the bulk "Annotate" action in the resource
    * browser. One `key=value` entry each; the list is editable in the UI.
@@ -527,13 +635,19 @@ export interface AppSettings {
   hiddenCatalogItems: string[];
   /** Top-level catalog group ids pinned above the rest. */
   pinnedCatalogGroups: string[];
-  /** `group:<childId>` or `kind:<apiVersion>|<kind>` → target top-level group id. */
+  /** `group:<childId>` or `kind:<apiVersion>|<kind>` → target group id. */
   catalogMoves: Record<string, string>;
+  /** Kind order inside a group: group id → ordered `kind:<apiVersion>|<kind>` keys. */
+  catalogKindOrder: Record<string, string[]>;
   sidebarGroupOrder: string[];
   tableColumnWidths: Record<string, number>;
   tableColumnOrder: Record<string, string[]>;
   /** Last explicit sort per `<apiVersion>|<kind>`; absent = newest first. */
   tableSorts: Record<string, TableSort>;
+  /** Optional Helm CLI used by chart upgrade/reinstall; empty = `helm` on PATH. */
+  helmPath: string;
+  /** Pass Helm's `--server-side` apply flag to chart upgrades. */
+  helmServerSide: boolean;
 }
 
 export interface TableSort {
@@ -556,6 +670,15 @@ export interface AppInfo {
   platform: string;
   arch: string;
 }
+
+/** Main-menu actions forwarded to the renderer. */
+export type AppMenuCommand =
+  | "open-settings"
+  | "open-command-palette"
+  | "open-changelog"
+  | "open-notices"
+  | "toggle-sidebar"
+  | "open-catalog";
 
 export interface PortForwardRequest {
   clusterId: ClusterId;
@@ -666,6 +789,21 @@ export interface RbacRoleResponse {
   bindings: Array<{ binding: RbacBindingRef; subjects: RbacSubjectEntry[] }>;
   /** True when the role itself could not be found in the cluster. */
   roleMissing?: boolean;
+}
+
+/** SelfSubjectRulesReview for the current kubeconfig user. */
+export interface SelfSubjectRulesRequest {
+  clusterId: ClusterId;
+  /** Empty/omitted asks for cluster-wide rules. */
+  namespace?: string;
+}
+
+export interface SelfSubjectRulesResponse {
+  namespace?: string;
+  resourceRules: RbacPolicyRule[];
+  nonResourceRules: RbacPolicyRule[];
+  incomplete: boolean;
+  evaluationError?: string;
 }
 
 // ── Policy reports (what the cluster's policy engine says about one resource) ─

@@ -11,12 +11,14 @@ import {
   Info,
   LoaderCircle,
   RotateCcw,
+  Upload,
 } from "lucide-react";
 import { DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { YamlDiffEditor } from "../../design-system/components/YamlDiffEditor";
+import { HelmUpgradeDialog } from "./HelmUpgradeDialog";
 import { formatAge, formatTimestamp } from "../../lib/format";
 import { cn } from "../../lib/cn";
 import { HELM_STATUS_TONES } from "../../lib/columns";
@@ -91,6 +93,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
 
   const [viewed, setViewed] = useState<HelmReleaseDetail | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState<number | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [comparePick, setComparePick] = useState<number | null>(null);
@@ -211,7 +214,16 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
         </div>
       ) : null}
 
-      <DetailSection title="Release" icon={<Info />}>
+      <DetailSection
+        title="Release"
+        icon={<Info />}
+        actions={
+          <Button size="xs" variant="secondary" onClick={() => setUpgradeOpen(true)}>
+            <Upload className="h-3 w-3" />
+            Upgrade / reinstall
+          </Button>
+        }
+      >
         <PropertyList>
           <Property
             label="Status"
@@ -536,6 +548,18 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
           </p>
         </div>
       </Modal>
+      <HelmUpgradeDialog
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        clusterId={clusterId}
+        namespace={namespace}
+        name={name}
+        values={String((object as Record<string, any>).values ?? "")}
+        onUpgraded={() => {
+          setViewed(null);
+          onRefresh?.();
+        }}
+      />
     </div>
   );
 }

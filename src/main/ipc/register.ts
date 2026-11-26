@@ -6,14 +6,17 @@ import path from "node:path";
 import type {
   ApplyYamlRequest,
   ClusterConnectResult,
+  ClusterUsageRequest,
   DeleteResourceRequest,
   ExecRequest,
+  HelmUpgradeRequest,
   ListResourcesRequest,
   LocalTerminalRequest,
   LogRequest,
   PolicyResourceRequest,
   RbacRoleRequest,
   RbacSubjectRequest,
+  SelfSubjectRulesRequest,
   HelmReleaseRequest,
   HelmReleasesRequest,
   HelmRollbackRequest,
@@ -32,6 +35,7 @@ import type { KubeconfigManager } from "../kubernetes/kubeconfig";
 import type { ClusterManager } from "../kubernetes/cluster-manager";
 import type { PtyManager } from "../terminal/pty-manager";
 import type { PortForwardManager } from "../kubernetes/port-forwards";
+import { helmCliInfo, helmUpgrade } from "../kubernetes/helm-cli";
 
 interface Dependencies {
   settings: SettingsStore;
@@ -192,6 +196,17 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
     kubeconfigs.removePath(target);
   });
 
+  ipcMain.handle(IPC.kubeconfigPickSyncFolders, async (event) => {
+    const window = windowFor(event);
+    const result = window
+      ? await dialog.showOpenDialog(window, {
+          title: "Choose folders to sync kubeconfigs from",
+          properties: ["openDirectory", "multiSelections"],
+        })
+      : await dialog.showOpenDialog({ properties: ["openDirectory", "multiSelections"] });
+    return { canceled: result.canceled, paths: result.filePaths };
+  });
+
   // ── Cluster sessions ──────────────────────────────────────────
   // Return failures instead of throwing: an unreachable API server must not
   // produce Electron's "Error occurred in handler" stack dump in the terminal,
@@ -285,6 +300,12 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
     return clusters.metricsHistory(request);
   });
 
+  ipcMain.handle(IPC.metricsClusterHistory, (_event, raw: unknown) => {
+    const request = assertObject<ClusterUsageRequest>(raw, "request");
+    assertString(request.clusterId, "cluster id");
+    return clusters.clusterMetricsHistory(request);
+  });
+
   ipcMain.handle(IPC.rbacSubject, (_event, raw: unknown) =>
     clusters.rbacSubject(assertObject<RbacSubjectRequest>(raw, "request")),
   );
@@ -292,6 +313,12 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.rbacRole, (_event, raw: unknown) =>
     clusters.rbacRole(assertObject<RbacRoleRequest>(raw, "request")),
   );
+
+  ipcMain.handle(IPC.rbacSelfRules, (_event, raw: unknown) => {
+    const request = assertObject<SelfSubjectRulesRequest>(raw, "request");
+    assertString(request.clusterId, "cluster id");
+    return clusters.selfSubjectRules(request);
+  });
 
   ipcMain.handle(IPC.policyResource, (_event, raw: unknown) =>
     clusters.policyResource(assertObject<PolicyResourceRequest>(raw, "request")),
@@ -308,6 +335,42 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.helmRollback, (_event, raw: unknown) =>
     clusters.helmRollback(assertObject<HelmRollbackRequest>(raw, "request")),
   );
+
+  ipcMain.handle(IPC.helmCli, () => helmCliInfo(settings.get().helmPath));
+
+  ipcMain.handle(IPC.helmPickChart, async (event) => {
+    const window = windowFor(event);
+    const options: Electron.OpenDialogOptions = {
+      title: "Choose a Helm chart",
+      properties: ["openFile"],
+      filters: [
+        { name: "Helm chart", extensions: ["tgz", "gz"] },
+        { name: "All files", extensions: ["*"] },
+      ],
+    };
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+
+  ipcMain.handle(IPC.helmUpgrade, async (_event, raw: unknown) => {
+    const request = assertObject<HelmUpgradeRequest>(raw, "request");
+    assertString(request.clusterId, "cluster id");
+    assertString(request.namespace, "namespace");
+    assertString(request.name, "release name");
+    assertString(request.chartPath, "chart path");
+    const kubeconfigPath = await kubeconfigs.writeTerminalKubeconfig(
+      request.clusterId,
+      path.join(app.getPath("userData"), "terminal-kubeconfigs"),
+      request.namespace,
+    );
+    const current = settings.get();
+    return helmUpgrade({
+      ...request,
+      kubeconfigPath,
+      serverSide: request.serverSide ?? current.helmServerSide,
+      helmPath: current.helmPath,
+    });
+  });
 
   // ── Logs ──────────────────────────────────────────────────────
   ipcMain.handle(IPC.logsStart, (_event, raw: unknown) =>
@@ -336,10 +399,10 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.execClose, (_event, id: unknown) => clusters.exec.close(String(id)));
 
   // ── Local terminals ───────────────────────────────────────────
-  ipcMain.handle(IPC.terminalCreate, (_event, raw: unknown) => {
+  ipcMain.handle(IPC.terminalCreate, async (_event, raw: unknown) => {
     const request = assertObject<LocalTerminalRequest>(raw, "request");
     if (request.clusterId) {
-      const kubeconfigPath = kubeconfigs.writeTerminalKubeconfig(
+      const kubeconfigPath = await kubeconfigs.writeTerminalKubeconfig(
         request.clusterId,
         path.join(app.getPath("userData"), "terminal-kubeconfigs"),
         request.namespace,

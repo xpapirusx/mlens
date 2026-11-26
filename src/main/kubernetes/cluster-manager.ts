@@ -4,6 +4,8 @@ import type {
   ClusterConnectionInfo,
   ClusterHealth,
   ClusterId,
+  ClusterUsageHistory,
+  ClusterUsageRequest,
   DeleteResourceRequest,
   EvictPodRequest,
   KubeObject,
@@ -22,8 +24,11 @@ import type {
   PolicyResourceResponse,
   RbacSubjectRequest,
   RbacSubjectResponse,
+  RbacPolicyRule,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectRulesRequest,
+  SelfSubjectRulesResponse,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceKey,
@@ -42,6 +47,7 @@ import { policyResource } from "./policy";
 import { getHelmRelease, listHelmReleases, prepareHelmRollback, createReleaseSecret } from "./helm";
 import { rbacRole, rbacSubject } from "./rbac";
 import type { SettingsStore } from "../settings/store";
+import { applyConnectionProxy } from "../proxy";
 
 interface ConnectedSession {
   connection: ClusterConnection;
@@ -95,6 +101,7 @@ export class ClusterManager {
     if (existing) return existing.info;
 
     const resolved = this.kubeconfigs.resolve(id);
+    await applyConnectionProxy(resolved.kubeConfig, this.settings.get(), id);
     const connection = new ClusterConnection(id, resolved.kubeConfig);
 
     // A newer connect attempt (or disconnect) cancels the previous one.
@@ -273,15 +280,38 @@ export class ClusterManager {
     const connection = this.connection(request.clusterId);
     const info = await connection.catalog.get(request.apiVersion, request.kind);
     const apiPath = `${buildApiPath(info.apiVersion, info.plural, info.namespaced ? request.namespace : undefined)}/${encodeURIComponent(request.name)}`;
-    await kubeRequest(connection.kc, apiPath, {
-      method: "DELETE",
-      body: {
-        apiVersion: "v1",
-        kind: "DeleteOptions",
-        propagationPolicy: request.propagationPolicy ?? "Background",
-        ...(request.force ? { gracePeriodSeconds: 0 } : {}),
-      },
-    });
+    const mode = request.deleteMode ?? (request.force ? "force_delete" : "delete");
+
+    if (mode === "force_finalize") {
+      // A terminating object with finalizers cannot be removed by DELETE; the
+      // API server waits for finalizers forever. Clear them (Freelens' Force
+      // Finalize); the pending deletion then completes on its own.
+      try {
+        await kubeRequest<KubeObject>(connection.kc, apiPath, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/merge-patch+json" },
+          body: { metadata: { finalizers: [] } },
+        });
+      } catch (error) {
+        if (!(error instanceof KubeApiError && error.statusCode === 404)) throw error;
+      }
+      return;
+    }
+
+    try {
+      await kubeRequest(connection.kc, apiPath, {
+        method: "DELETE",
+        body: {
+          apiVersion: "v1",
+          kind: "DeleteOptions",
+          propagationPolicy: request.propagationPolicy ?? "Background",
+          ...(mode === "force_delete" ? { gracePeriodSeconds: 0 } : {}),
+        },
+      });
+    } catch (error) {
+      if (mode === "force_delete" && error instanceof KubeApiError && error.statusCode === 404) return;
+      throw error;
+    }
   }
 
   async apply(request: ApplyYamlRequest): Promise<ApplyYamlResult[]> {
@@ -339,11 +369,20 @@ export class ClusterManager {
         );
       }
       action = "updated";
-      payload.metadata = {
-        ...existing.metadata,
-        ...payload.metadata,
+      // Only server-owned bookkeeping is inherited from the live object. The
+      // document is authoritative for user metadata, so deleting `finalizers`
+      // (or labels/annotations) in the YAML tab actually removes them.
+      const existingMetadata = existing.metadata as unknown as Record<string, unknown>;
+      const nextMetadata: Record<string, unknown> = {
+        ...(payload.metadata as unknown as Record<string, unknown>),
         resourceVersion: existing.metadata.resourceVersion,
       };
+      for (const key of ["uid", "generation", "creationTimestamp", "managedFields", "selfLink"]) {
+        if (nextMetadata[key] === undefined && existingMetadata[key] !== undefined) {
+          nextMetadata[key] = existingMetadata[key];
+        }
+      }
+      payload.metadata = nextMetadata as unknown as KubeObject["metadata"];
     } catch (error) {
       if (!(error instanceof KubeApiError && error.statusCode === 404)) throw error;
     }
@@ -434,6 +473,10 @@ export class ClusterManager {
     return this.metrics.history(request);
   }
 
+  async clusterMetricsHistory(request: ClusterUsageRequest): Promise<ClusterUsageHistory> {
+    return this.metrics.clusterHistory(request);
+  }
+
   async podContainers(clusterId: ClusterId, namespace: string, name: string): Promise<PodContainerInfo[]> {
     const pod = await this.get({ clusterId, apiVersion: "v1", kind: "Pod", namespace, name });
     const appContainers =
@@ -499,6 +542,42 @@ export class ClusterManager {
     }
     if (request.kind === "Role" && !request.namespace) throw new Error("A Role namespace is required.");
     return rbacRole(this.connection(request.clusterId), request);
+  }
+
+  /**
+   * What the current kubeconfig identity may do in one namespace (or
+   * cluster-wide when namespace is empty), computed by the apiserver itself.
+   */
+  async selfSubjectRules(request: SelfSubjectRulesRequest): Promise<SelfSubjectRulesResponse> {
+    const namespace = request.namespace?.trim() || undefined;
+    const response = await kubeRequest<{
+      status?: {
+        resourceRules?: RbacPolicyRule[];
+        nonResourceRules?: RbacPolicyRule[];
+        incomplete?: boolean;
+        evaluationError?: string;
+      };
+    }>(
+      this.connection(request.clusterId).kc,
+      "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews",
+      {
+        method: "POST",
+        body: {
+          apiVersion: "authorization.k8s.io/v1",
+          kind: "SelfSubjectRulesReview",
+          spec: namespace ? { namespace } : {},
+        },
+        timeoutMs: 15_000,
+      },
+    );
+    const status = response.status ?? {};
+    return {
+      namespace,
+      resourceRules: status.resourceRules ?? [],
+      nonResourceRules: status.nonResourceRules ?? [],
+      incomplete: Boolean(status.incomplete),
+      evaluationError: status.evaluationError,
+    };
   }
 
   /** Helm releases parsed from release secrets — no Helm binary involved. */

@@ -501,7 +501,7 @@ function StructuredFields({
                 </span>
                 <span
                   className={cn(
-                    "min-w-0 break-words text-[calc(12px*var(--font-scale))] leading-5 text-theme-text-primary",
+                    "min-w-0 break-words text-[calc(13px*var(--font-scale))] leading-5 text-theme-text-primary",
                     valueMono && "font-mono",
                   )}
                 >

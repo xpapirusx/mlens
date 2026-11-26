@@ -42,6 +42,16 @@ async function readyWebPod() {
   throw new Error("No Ready p0-web pod");
 }
 
+/** Open a kind in the resource sidebar without depending on group state. */
+async function openSidebarKind(page: AppHandle["page"], groupName: RegExp, kindName: string) {
+  const sidebar = page.locator("aside").last();
+  const group = sidebar.getByRole("button", { name: groupName }).first();
+  await group.waitFor({ timeout: 15000 });
+  const kind = sidebar.getByRole("button", { name: kindName, exact: true });
+  if (!(await kind.isVisible().catch(() => false))) await group.click();
+  await kind.click();
+}
+
 async function setupEvents() {
   await app.page.evaluate(() => {
     const w = window as any;
@@ -130,7 +140,8 @@ test("CON-02: unreachable, bad auth and cancellation are readable and recoverabl
 });
 
 test("DISC-01: core, apps and CRD printer columns are discovered", async () => {
-  const resources = await mlens<any>(app.page, ["resources", "discover"], clusterId);
+  const discovered = await mlens<any>(app.page, ["resources", "discover"], clusterId);
+  const resources: any[] = Array.isArray(discovered) ? discovered : discovered.resources;
   const pod = resources.find((entry: any) => entry.apiVersion === "v1" && entry.kind === "Pod");
   const deployment = resources.find((entry: any) => entry.apiVersion === "apps/v1" && entry.kind === "Deployment");
   const vstask = resources.find((entry: any) => entry.apiVersion === "example.com/v1" && entry.kind === "VSTask");
@@ -258,7 +269,7 @@ test("MUT-01: scale, restart, pause/resume, suspend and force delete reach the A
     kind: "ConfigMap",
     namespace: NS,
     name: cm,
-    force: true,
+    deleteMode: "force_delete",
   });
   expect(kubectlJSON(KUBE, ["get", "configmaps", "-n", NS]).items.some((item: any) => item.metadata.name === cm)).toBe(false);
   await mlens(app.page, ["resources", "scale"], { ...target, replicas: 2 });
@@ -303,6 +314,261 @@ data:
   expect(kubectlJSON(KUBE, ["get", "configmap", second, "-n", NS]).data.x).toBe("2");
   remove(KUBE, "configmap", first, NS);
   remove(KUBE, "configmap", second, NS);
+});
+
+test("MUT-04: YAML apply removes finalizers and force finalize clears a stuck CR", async () => {
+  const suffix = Date.now();
+  const crYaml = (name: string, finalizer: boolean) => `apiVersion: example.com/v1
+kind: VSTask
+metadata:
+  name: ${name}
+  namespace: ${NS}
+${finalizer ? "  finalizers:\n    - example.com/hold\n" : ""}spec:
+  target: p0
+`;
+
+  // The YAML tab's Apply replaces the object; deleting the finalizer from the
+  // document must actually remove it (server-owned metadata is the only thing
+  // inherited from the live object).
+  const edited = `p0-finalizer-edit-${suffix}`;
+  apply(KUBE, crYaml(edited, true));
+  expect(kubectlJSON(KUBE, ["get", "vstasks.example.com", edited, "-n", NS]).metadata.finalizers).toEqual([
+    "example.com/hold",
+  ]);
+  await mlens(app.page, ["resources", "apply"], { clusterId, yaml: crYaml(edited, false), dryRun: false });
+  expect(kubectlJSON(KUBE, ["get", "vstasks.example.com", edited, "-n", NS]).metadata.finalizers ?? []).toEqual([]);
+  await mlens(app.page, ["resources", "delete"], {
+    clusterId,
+    apiVersion: "example.com/v1",
+    kind: "VSTask",
+    namespace: NS,
+    name: edited,
+  });
+  await waitFor(
+    app.page,
+    () =>
+      kubectl(KUBE, ["get", "vstasks.example.com", edited, "-n", NS, "--ignore-not-found", "-o", "name"]).trim() === "",
+    "edited CR deletion",
+  );
+
+  // A normal DELETE cannot finish a CR whose finalizer never releases. Force
+  // delete clears the finalizer first, so the object actually disappears.
+  const stuck = `p0-finalizer-stuck-${suffix}`;
+  apply(KUBE, crYaml(stuck, true));
+  await mlens(app.page, ["resources", "delete"], {
+    clusterId,
+    apiVersion: "example.com/v1",
+    kind: "VSTask",
+    namespace: NS,
+    name: stuck,
+  });
+  const terminating = kubectlJSON(KUBE, ["get", "vstasks.example.com", stuck, "-n", NS]);
+  expect(terminating.metadata.deletionTimestamp).toBeTruthy();
+
+  await mlens(app.page, ["resources", "delete"], {
+    clusterId,
+    apiVersion: "example.com/v1",
+    kind: "VSTask",
+    namespace: NS,
+    name: stuck,
+    deleteMode: "force_finalize",
+  });
+  await waitFor(
+    app.page,
+    () =>
+      kubectl(KUBE, ["get", "vstasks.example.com", stuck, "-n", NS, "--ignore-not-found", "-o", "name"]).trim() === "",
+    "force-finalized stuck CR",
+  );
+});
+
+test("MUT-05: YAML apply updates labels, annotations and spec on a built-in and a CR", async () => {
+  const suffix = Date.now();
+  const cm = `p0-meta-cm-${suffix}`;
+  const cmYaml = (value: string) => `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${cm}
+  namespace: ${NS}
+  labels:
+    app: ${value}
+  annotations:
+    note: ${value}
+data:
+  value: "${value}"
+`;
+  apply(KUBE, cmYaml("before"));
+  await mlens(app.page, ["resources", "apply"], { clusterId, yaml: cmYaml("after"), dryRun: false });
+  const cmObject = kubectlJSON(KUBE, ["get", "configmap", cm, "-n", NS]);
+  expect(cmObject.metadata.labels.app).toBe("after");
+  expect(cmObject.metadata.annotations.note).toBe("after");
+  expect(cmObject.data.value).toBe("after");
+  remove(KUBE, "configmap", cm, NS);
+
+  const cr = `p0-meta-cr-${suffix}`;
+  const crYaml = (value: string) => `apiVersion: example.com/v1
+kind: VSTask
+metadata:
+  name: ${cr}
+  namespace: ${NS}
+  labels:
+    app: ${value}
+  annotations:
+    note: ${value}
+spec:
+  target: ${value}
+`;
+  apply(KUBE, crYaml("before"));
+  await mlens(app.page, ["resources", "apply"], { clusterId, yaml: crYaml("after"), dryRun: false });
+  const crObject = kubectlJSON(KUBE, ["get", "vstasks.example.com", cr, "-n", NS]);
+  expect(crObject.metadata.labels.app).toBe("after");
+  expect(crObject.metadata.annotations.note).toBe("after");
+  expect(crObject.spec.target).toBe("after");
+  remove(KUBE, "vstask", cr, NS);
+});
+
+test("UI-CRUD-01: Create from YAML, scale and delete through the UI", async () => {
+  const name = `p0-ui-crud-${Date.now()}`;
+  const yaml = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${name}
+  namespace: ${NS}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ${name}
+  template:
+    metadata:
+      labels:
+        app: ${name}
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27-alpine
+`;
+  const exists = () => {
+    try {
+      return kubectlJSON(KUBE, ["get", "deployment", name, "-n", NS]).metadata.name === name;
+    } catch {
+      return false;
+    }
+  };
+  const replicas = () => {
+    try {
+      return Number(kubectlJSON(KUBE, ["get", "deployment", name, "-n", NS]).spec.replicas);
+    } catch {
+      return -1;
+    }
+  };
+
+  try {
+    // Open the already-connected cluster and the Deployments table.
+    await app.page.getByText("mlens-p0", { exact: false }).first().click();
+    await openSidebarKind(app.page, /workloads/i, "Deployments");
+    await app.page.locator("[data-resource-row]").first().waitFor();
+
+    // Create: the Create button opens the YAML dock; type into Monaco and Apply.
+    await app.page.getByRole("button", { name: "Create", exact: true }).click();
+    const dock = app.page.locator("[data-terminal-dock]");
+    await dock.getByRole("tab", { name: "Create from YAML" }).waitFor();
+    await dock.locator(".monaco-editor").first().click();
+    await app.page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
+    // Paste instead of insertText: Monaco's auto-indent strips leading spaces
+    // from multi-line insertText input, which corrupts the YAML.
+    await app.app.evaluate(({ clipboard }, text) => clipboard.writeText(text), yaml);
+    await app.page.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V");
+    await dock.getByRole("button", { name: "Apply", exact: true }).click();
+    await waitFor(app.page, () => exists(), "created deployment");
+
+    // Update: open the row and use the Scale action in the details header.
+    const row = app.page.locator("[data-resource-row]").filter({ hasText: name }).first();
+    await row.waitFor();
+    await row.click();
+    const setImage = app.page.getByRole("button", { name: "Set image", exact: true });
+    await setImage.scrollIntoViewIfNeeded();
+    await expect(setImage).toBeVisible();
+    expect(await setImage.locator("xpath=..").evaluate((element) => getComputedStyle(element).overflowX)).toBe("auto");
+    await app.page.getByRole("button", { name: "Scale", exact: true }).first().click();
+    const dialog = app.page.getByRole("dialog");
+    await dialog.locator("#scale-replicas").fill("2");
+    await dialog.getByRole("button", { name: "Scale", exact: true }).click();
+    await waitFor(
+      app.page,
+      () => replicas() === 2,
+      "scaled deployment",
+    );
+
+    // Delete: close the details so the actions column is fully visible, then
+    // row ⋮ menu → Delete… → confirm.
+    await app.page.getByTitle("Close tab", { exact: true }).first().click();
+    await row.locator("[data-row-menu]").click();
+    await app.page.getByRole("menuitem", { name: /^Delete…$/ }).click();
+    const confirm = app.page.getByRole("dialog");
+    await confirm.getByRole("button", { name: "Delete resource", exact: true }).click();
+    await waitFor(app.page, () => !exists(), "deleted deployment");
+  } finally {
+    try {
+      remove(KUBE, "deployment", name, NS);
+    } catch {
+      // The UI already deleted it, or the cluster is gone.
+    }
+  }
+});
+
+test("UI-YAML-01: YAML editor cursor alignment and edit location", async () => {
+  await app.page.getByText("mlens-p0", { exact: false }).first().click();
+  await openSidebarKind(app.page, /workloads/i, "Pods");
+  await app.page.locator("[data-resource-row]").first().waitFor();
+  await app.page.getByRole("button", { name: "Create", exact: true }).click();
+  const dock = app.page.locator("[data-terminal-dock]");
+  await dock.getByRole("tab", { name: "Create from YAML" }).waitFor();
+  await dock.locator(".monaco-editor").first().click();
+  await app.page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
+
+  const yaml = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: p0-yaml-editor
+  namespace: ${NS}
+data:
+  first: one
+  second: two
+`;
+  await app.app.evaluate(({ clipboard }, text) => clipboard.writeText(text), yaml);
+  await app.page.keyboard.press(process.platform === "darwin" ? "Meta+V" : "Control+V");
+  await app.page.waitForTimeout(150);
+
+  const lineInfo = await app.page.evaluate(() => {
+    const editor = document.querySelector("[data-terminal-dock] .monaco-editor");
+    const line = [...(editor?.querySelectorAll(".view-line") ?? [])][6];
+    if (!editor || !line) return null;
+    const rect = line.getBoundingClientRect();
+    return { x: rect.left + 80, y: rect.top + rect.height / 2 };
+  });
+  expect(lineInfo).not.toBeNull();
+  await app.page.mouse.click(lineInfo!.x, lineInfo!.y);
+  await app.page.keyboard.press("End");
+  await app.page.keyboard.type(" #cursor-check");
+  await app.page.waitForTimeout(150);
+
+  const aligned = await app.page.evaluate(() => {
+    const editor = document.querySelector("[data-terminal-dock] .monaco-editor");
+    const cursor = editor?.querySelector(".cursors-layer .cursor");
+    const current = editor?.querySelector(".current-line");
+    const line = [...(editor?.querySelectorAll(".view-line") ?? [])][6];
+    return {
+      cursor: cursor?.getBoundingClientRect().top,
+      current: current?.getBoundingClientRect().top,
+      line: line?.getBoundingClientRect().top,
+      text: line?.textContent ?? "",
+    };
+  });
+  // The cursor and the current-line highlight must sit on the line that was
+  // clicked; lineHeight: 0 used to drift from the rendered text.
+  expect(Math.abs((aligned.cursor ?? 0) - (aligned.line ?? 0))).toBeLessThanOrEqual(1);
+  expect(Math.abs((aligned.current ?? 0) - (aligned.line ?? 0))).toBeLessThanOrEqual(1);
+  expect(aligned.text).toContain("#cursor-check");
 });
 
 test("LOG-01/LOG-02: live logs, timestamps, previous container, stop/restart", async () => {
@@ -550,17 +816,14 @@ test("MUT-03 (P1): bulk Labels dialog applies multiple labels and keeps selectio
 
   // Open the already-connected cluster through the catalog row.
   await app.page.getByText("mlens-p0", { exact: false }).first().click();
-  const sidebar = app.page.locator("aside").last();
-  await sidebar.getByRole("button", { name: /workloads/i }).first().waitFor({ timeout: 15000 });
-  await sidebar.getByRole("button", { name: /workloads/i }).first().click();
-  await sidebar.getByRole("button", { name: "Pods", exact: true }).click();
+  await openSidebarKind(app.page, /workloads/i, "Pods");
   await app.page.locator("[data-resource-row]").first().waitFor();
 
   const rows = app.page.locator("[data-resource-row]");
   const firstRow = rows.nth(0);
   const secondRow = rows.nth(1);
-  const firstName = (await firstRow.locator('[role="cell"]').first().innerText()).trim();
-  const secondName = (await secondRow.locator('[role="cell"]').first().innerText()).trim();
+  const firstName = (await firstRow.locator('[role="gridcell"]').nth(1).innerText()).trim();
+  const secondName = (await secondRow.locator('[role="gridcell"]').nth(1).innerText()).trim();
   await firstRow.locator('input[type="checkbox"]').check();
   await secondRow.locator('input[type="checkbox"]').check();
 

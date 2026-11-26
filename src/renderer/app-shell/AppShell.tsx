@@ -5,6 +5,7 @@ import { Hotbar } from "./Hotbar";
 import { StatusBar } from "./StatusBar";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { NoticesDialog } from "./NoticesDialog";
 import { ClusterWorkspace } from "./ClusterWorkspace";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { SettingsDialog } from "../features/settings/SettingsDialog";
@@ -13,7 +14,7 @@ import { ToastViewport } from "../design-system/components/Toast";
 import { useCatalogStore } from "../stores/catalog-store";
 import { hasEditorTab, useSessionStore, useChromeSessions, activePaneOf, sameRef } from "../stores/session-store";
 import { closeClusterTab } from "../lib/cluster-actions";
-import { Spinner } from "../design-system/components/Spinner";
+import { api } from "../lib/api";import { Spinner } from "../design-system/components/Spinner";
 import { MlensLogo } from "../design-system/components/MlensLogo";
 import { cn } from "../lib/cn";
 import { uiFontStack } from "../lib/fonts";
@@ -57,6 +58,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [forwardsOpen, setForwardsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const lastG = useRef(0);
 
   // Cross-cluster split: local `ratio` while dragging, committed on pointerup.
@@ -99,6 +101,35 @@ export function AppShell() {
     void loadSettings();
     void loadCatalog();
   }, [loadSettings, loadCatalog]);
+
+  // Settings can change outside this renderer (IPC from tests, a future second
+  // window). Main emits the sanitised document; adopt it so toggles such as
+  // label presets and Reduce API load do not need a reload.
+  useEffect(() => {
+    return api.settings.onChanged((next) => {
+      const previousPaths = useCatalogStore.getState().settings?.kubeconfigPaths.join("\n") ?? "";
+      useCatalogStore.setState((state) => ({
+        settings: next,
+        clusters: state.allClusters.filter((cluster) => !next.hiddenClusters.includes(cluster.id)),
+      }));
+      if (previousPaths !== next.kubeconfigPaths.join("\n")) void loadCatalog();
+    });
+  }, [loadCatalog]);
+
+  // Native File/Edit/View/Help menu → renderer actions.
+  useEffect(() => {
+    return api.app.onMenuCommand((command) => {
+      if (command === "open-settings") openSettings(true);
+      else if (command === "open-command-palette") setPaletteOpen(true);
+      else if (command === "open-changelog") window.dispatchEvent(new CustomEvent("mlens:open-changelog"));
+      else if (command === "open-notices") setNoticesOpen(true);
+      else if (command === "open-catalog") setActiveCluster(null);
+      else if (command === "toggle-sidebar") {
+        const collapsed = useCatalogStore.getState().settings?.sidebarCollapsed ?? false;
+        void updateSettings({ sidebarCollapsed: !collapsed });
+      }
+    });
+  }, [openSettings, setActiveCluster, updateSettings]);
 
   // ⌘⇧B toggles the editor area. Capture phase so it also fires while Monaco,
   // a log viewer, or the terminal owns the keyboard, and independent of the
@@ -160,6 +191,9 @@ export function AppShell() {
       // cluster-tab strip, so the two rows always line up.
       document.documentElement.style.setProperty("--shell-hotbar-width", `${settings.hotbarWidth ?? 75}px`);
       document.documentElement.style.setProperty("--shell-hotbar-icon", `${settings.hotbarIconSize ?? 40}px`);
+      // Corner style is applied with a data attribute; the design-system CSS
+      // overrides the Tailwind radius utilities without touching the circles.
+      document.documentElement.dataset.corners = settings.cornerStyle ?? "soft";
       // UI family: Ubuntu/DM Sans/System UI. Tailwind's --font-sans var is
       // defined on :root, so an inline property on <html> wins.
       document.documentElement.style.setProperty("--font-sans", uiFontStack(settings.uiFontFamily));
@@ -420,6 +454,7 @@ export function AppShell() {
       <SettingsDialog />
       <PortForwardsPanel open={forwardsOpen} onClose={() => setForwardsOpen(false)} />
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <NoticesDialog open={noticesOpen} onClose={() => setNoticesOpen(false)} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

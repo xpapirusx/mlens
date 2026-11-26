@@ -28,6 +28,14 @@ export function useResourceObject(
   useEffect(() => {
     objectRef.current = object;
   }, [object]);
+  // `active` only gates polling — it must not be an effect dependency. Dock
+  // tabs stay mounted while hidden, so toggling it used to clear the cached
+  // object, swap the YAML editor for a spinner and unmount the buffer; an
+  // unsaved document was reloaded from the API on every tab switch.
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
   const refresh = useCallback(async () => {
     if (!ref) return;
@@ -64,22 +72,40 @@ export function useResourceObject(
     }
   }, [clusterId, ref]);
 
+  const resourceKey = ref
+    ? `${clusterId}|${ref.apiVersion}|${ref.kind}|${ref.namespace ?? ""}|${ref.name}`
+    : `${clusterId}|`;
+  // The resource identity, not the object reference: a parent re-render that
+  // reconstructs an identical ResourceKey must not reset the loaded object.
+  const loadedKey = useRef<string | null>(null);
+
   useEffect(() => {
-    // Switching resources: drop the cached object synchronously so the next
-    // refresh shows the first-load spinner instead of a stale "Live data".
-    objectRef.current = null;
-    setObject(null);
-    setError(null);
-    setLastUpdated(null);
+    if (loadedKey.current !== resourceKey) {
+      // Switching resources: drop the cached object synchronously so the next
+      // refresh shows the first-load spinner instead of a stale "Live data".
+      loadedKey.current = resourceKey;
+      objectRef.current = null;
+      setObject(null);
+      setError(null);
+      setLastUpdated(null);
+    }
     void refresh();
     if (!refreshSeconds) return;
     const timer = window.setInterval(() => {
       // A18: hidden clusters and a hidden window must not poll the drawer.
-      if (!active || document.hidden) return;
+      if (!activeRef.current || document.hidden) return;
       void refresh();
     }, Math.max(5, refreshSeconds) * 1000);
     return () => window.clearInterval(timer);
-  }, [refresh, refreshSeconds, active]);
+  }, [refresh, refreshSeconds, resourceKey]);
+
+  // Returning to a tab/workspace refreshes in place. The cached object stays,
+  // so a mounted YAML editor keeps its buffer (and edit mode) across switches.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current && ref) void refresh();
+    wasActive.current = active;
+  }, [active, ref, refresh]);
 
   return { object, loading, error, lastUpdated, refresh };
 }

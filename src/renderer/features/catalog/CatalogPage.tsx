@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   FolderOpen,
+  Globe2,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -33,6 +34,7 @@ import { SearchInput } from "../../design-system/components/SearchInput";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { Modal } from "../../design-system/components/Modal";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
+import { ClusterProxyDialog } from "./ClusterProxyDialog";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { toast } from "../../design-system/components/Toast";
@@ -68,6 +70,7 @@ export function CatalogPage() {
   const [busy, setBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [proxyCluster, setProxyCluster] = useState<ClusterSummary | null>(null);
   // Persisted in settings so the catalog reopens with the same order.
   const sortBy = settings?.catalogSort ?? "status";
   const searchRef = useRef<HTMLInputElement>(null);
@@ -387,7 +390,7 @@ export function CatalogPage() {
           </Button>
           <button
             type="button"
-            className="mt-1 flex h-7 w-full items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+            className="mt-1 flex h-7 w-full items-center justify-end rounded-md pr-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
             title="Collapse catalog (⌘B)"
             aria-label="Collapse catalog"
             onClick={() => void updateSettings({ sidebarCollapsed: true })}
@@ -874,6 +877,15 @@ export function CatalogPage() {
                             >
                               Copy context
                             </MenuItem>
+                            <MenuItem
+                              icon={<Globe2 className="h-3.5 w-3.5" />}
+                              onClick={() => {
+                                setProxyCluster(cluster);
+                                close();
+                              }}
+                            >
+                              Proxy settings…
+                            </MenuItem>
                             <MenuSeparator />
                             {connected ? (
                               <MenuItem
@@ -954,6 +966,12 @@ export function CatalogPage() {
             </ul>
           </>
         }
+      />
+
+      <ClusterProxyDialog
+        cluster={proxyCluster}
+        open={proxyCluster !== null}
+        onClose={() => setProxyCluster(null)}
       />
 
       <Modal

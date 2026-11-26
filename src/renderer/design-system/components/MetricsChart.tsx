@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import type { MetricsDataPoint } from "@shared/types";
 import { cn } from "../../lib/cn";
+import { formatTimeOfDay } from "../../lib/format";
 
 /**
  * Radar's mini metrics chart: a compact area sparkline over the samples mLens
@@ -28,14 +29,29 @@ function median(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-function spanLabel(milliseconds: number): string {
-  const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return `${Math.max(1, seconds)}s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+interface ChartPoint {
+  x: number;
+  y: number;
+}
+
+export function metricsLinePath(points: ChartPoint[]): string {
+  return points
+    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`)
+    .join(" ");
+}
+
+/**
+ * Fill outline for one continuous segment. It must start at the line's first
+ * point and add both bottom corners before `Z`: a leading `M(first, baseline)`
+ * is discarded by the line's own `M`, and `Z` then closes diagonally from the
+ * last bottom corner to the first point (the "triangle under the line" bug).
+ */
+export function metricsAreaPath(points: ChartPoint[], baseline: number): string {
+  if (points.length === 0) return "";
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last) return "";
+  return `${metricsLinePath(points)} L${last.x.toFixed(2)},${baseline} L${first.x.toFixed(2)},${baseline} Z`;
 }
 
 function useElementWidth(): [RefObject<HTMLDivElement | null>, number] {
@@ -67,6 +83,13 @@ export interface MetricsChartProps {
   /** Value formatter for the axis, the tooltip and the "current" row. */
   format: (value: number) => string;
   emptyLabel?: string;
+  /**
+   * Fixed time window in ms (`15m`/`1h` selectors). Without it the chart
+   * stretches the collected samples across the full width; with it the x axis
+   * is anchored to `now - windowMs … now`, so a short series sits on the right
+   * and the bottom label matches the selected range instead of the coverage.
+   */
+  windowMs?: number;
   className?: string;
 }
 
@@ -78,6 +101,7 @@ export function MetricsChart({
   limit,
   format,
   emptyLabel = "No samples yet",
+  windowMs,
   className,
 }: MetricsChartProps) {
   const [containerRef, width] = useElementWidth();
@@ -98,16 +122,24 @@ export function MetricsChart({
     const domainMax = niceRoundUp(Math.max(dataMax, limit ?? 0) * 1.05) || 1;
     const first = sorted[0]?.timestamp ?? 0;
     const last = sorted[sorted.length - 1]?.timestamp ?? 0;
+    // A fixed range keeps the axis honest: a 15m/1h selector must not stretch
+    // three samples across the whole width as if they covered the range.
+    const hasWindow = windowMs !== undefined && windowMs > 0;
+    const end = hasWindow ? Date.now() : last;
+    const start = hasWindow ? end - windowMs : first;
     const step = median(
       sorted.slice(1).map((point, index) => point.timestamp - (sorted[index]?.timestamp ?? point.timestamp)),
     );
     const gapThreshold = step > 0 ? step * 2.5 : Number.POSITIVE_INFINITY;
-    return { sorted, values, domainMax, first, last, gapThreshold };
-  }, [points, metric, limit]);
+    return { sorted, values, domainMax, first: start, last: end, gapThreshold };
+  }, [points, metric, limit, windowMs]);
 
   const scaleX = (timestamp: number): number => {
-    if (data.sorted.length < 2 || data.last === data.first) return plotWidth;
-    return ((timestamp - data.first) / (data.last - data.first)) * plotWidth;
+    if (data.last === data.first) return plotWidth;
+    const x = ((timestamp - data.first) / (data.last - data.first)) * plotWidth;
+    // A sample captured between the caller's filter and this render can sit a
+    // few ms outside the window; never draw it over the y-axis labels.
+    return Math.max(0, Math.min(plotWidth, x));
   };
   const scaleY = (value: number): number =>
     padTop + plotHeight - Math.max(0, Math.min(1, value / data.domainMax)) * plotHeight;
@@ -135,16 +167,9 @@ export function MetricsChart({
     // scaleX/scaleY close over `data` and the plot size; those are the deps.
   }, [data, plotWidth, plotHeight]);
 
-  const line = (pointsInSegment: Array<{ x: number; y: number }>): string =>
-    pointsInSegment.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
-  const area = (pointsInSegment: Array<{ x: number; y: number }>): string => {
-    if (pointsInSegment.length === 0) return "";
-    const baseline = padTop + plotHeight;
-    const first = pointsInSegment[0];
-    const last = pointsInSegment[pointsInSegment.length - 1];
-    if (!first || !last) return "";
-    return `M${first.x.toFixed(2)},${baseline} ${line(pointsInSegment)} L${last.x.toFixed(2)},${baseline} Z`;
-  };
+  const line = (pointsInSegment: Array<{ x: number; y: number }>): string => metricsLinePath(pointsInSegment);
+  const area = (pointsInSegment: Array<{ x: number; y: number }>): string =>
+    metricsAreaPath(pointsInSegment, padTop + plotHeight);
 
   const color = metric === "cpu" ? "var(--chart-cpu)" : "var(--chart-memory)";
   const requestY = request && request > 0 ? scaleY(request) : undefined;
@@ -303,11 +328,16 @@ export function MetricsChart({
       </div>
 
       <div
-        className="mt-1 flex items-center justify-between text-[calc(9px*var(--font-scale))] text-theme-text-disabled"
+        className="mt-1 flex items-center justify-between font-mono text-[calc(9px*var(--font-scale))] text-theme-text-disabled"
         style={{ paddingLeft: axisWidth }}
       >
-        <span>{data.sorted.length > 1 ? spanLabel(data.last - data.first) : ""}</span>
-        <span>{data.sorted.length > 1 ? "now" : ""}</span>
+        {hasPoints ? (
+          <>
+            <span>{formatTimeOfDay(data.first, data.last - data.first < 120_000)}</span>
+            <span>{formatTimeOfDay((data.first + data.last) / 2, data.last - data.first < 120_000)}</span>
+            <span>{formatTimeOfDay(data.last, data.last - data.first < 120_000)}</span>
+          </>
+        ) : null}
       </div>
     </div>
   );

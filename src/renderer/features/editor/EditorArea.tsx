@@ -1,11 +1,14 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { editorLayout, useSessionStore } from "../../stores/session-store";
+import { editorLayout, useSessionStore, type EditorPaneState, type EditorState } from "../../stores/session-store";
 import { cn } from "../../lib/cn";
 import { EditorPane } from "./EditorPane";
 
 const DEFAULT_WIDTH = 560;
 /** Keep at least this much of the resource table visible while resizing. */
 const MIN_TABLE_WIDTH = 240;
+/** Radar's drawer enters from the right in 200ms; dismissing slides down. */
+const EDITOR_ENTER_MS = 150;
+const EDITOR_LEAVE_DOWN_MS = 150;
 
 /**
  * VS Code-like editor area: a resizable column beside the resource table,
@@ -34,6 +37,17 @@ export const EditorArea = memo(function EditorArea({
   const widthRef = useRef(width);
   const [resizing, setResizing] = useState(false);
   const drag = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  // Freelens' drawer uses a 100ms slide-right. The area is mounted beside the
+  // table, so opening the first tab slides it in from the right and closing
+  // the last one slides it back out instead of popping.
+  const [mounted, setMounted] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [folding, setFolding] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [fall, setFall] = useState<"right" | "down">("right");
+  const wasMinimized = useRef(false);
+  const lastContent = useRef<{ editor: EditorState; panes: EditorPaneState[] } | null>(null);
 
   const [columnSplit, setColumnSplitState] = useState(editor?.columnSplit ?? 0.5);
   const [rowSplit, setRowSplitState] = useState(editor?.rowSplit ?? 0.5);
@@ -98,22 +112,82 @@ export const EditorArea = memo(function EditorArea({
     };
   }, [splitDrag, clusterId, setEditorSplit]);
 
-  if (!editor) return null;
-  const panes = editor.panes.filter((pane) => pane.tabs.length > 0);
-  if (editor.minimized || panes.length === 0) return null;
+  const panes = editor?.panes.filter((pane) => pane.tabs.length > 0) ?? [];
+  const hasContent = Boolean(editor) && !editor.minimized && panes.length > 0;
+  if (editor && hasContent) lastContent.current = { editor, panes };
+  const displayed = hasContent && editor ? { editor, panes } : lastContent.current;
 
-  const layout = editorLayout(panes);
+  useEffect(() => {
+    if (hasContent) {
+      const restoredFromTray = wasMinimized.current;
+      wasMinimized.current = false;
+      setFolding(false);
+      setRestoring(restoredFromTray);
+      setMounted(true);
+      if (restoredFromTray) {
+        // The tray is below; unfold upward from its bottom edge. No slide from
+        // the right and no fade — the blind reveals the existing tabs.
+        setShown(true);
+        return;
+      }
+      // First tab: Radar's slide from the right.
+      setFall("right");
+      const frame = window.requestAnimationFrame(() => setShown(true));
+      const fallback = window.setTimeout(() => setShown(true), 30);
+      return () => {
+        window.cancelAnimationFrame(frame);
+        window.clearTimeout(fallback);
+      };
+    }
+    const minimized = Boolean(editor?.minimized);
+    wasMinimized.current = minimized;
+    setRestoring(false);
+    if (minimized) {
+      // Fold the panel top-to-bottom into the minimized tray.
+      setFolding(true);
+      setShown(true);
+    } else {
+      // Closing the last tab has no tray to fold into: dismiss downward.
+      setFolding(false);
+      setFall("down");
+      setShown(false);
+    }
+    const timer = window.setTimeout(() => setMounted(false), EDITOR_LEAVE_DOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [hasContent, editor?.minimized]);
+
+  if (!editor || !mounted || !displayed) return null;
+
+  const layout = editorLayout(displayed.panes);
+  // Freeze the whole pane (including the active resource) during the leave.
+  // The EditorPane/ResourceDetails tree is keyed by pane id and stays mounted,
+  // so the same ref does not remount or refetch while it folds/slides away.
+  const renderPanes = displayed.panes;
 
   return (
     <div
       ref={rootRef}
       data-editor-area="true"
+      aria-hidden={!hasContent || undefined}
       className={cn(
-        "flex min-h-0 shrink-0 flex-col border-l border-theme-border bg-theme-surface shadow-drawer",
+        "flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-theme-border bg-theme-surface shadow-drawer",
+        "transition-[transform,opacity] will-change-transform motion-reduce:transition-none",
+        folding && "editor-fold-down",
+        restoring && "editor-fold-up",
+        shown
+          ? "translate-x-0 translate-y-0 opacity-100"
+          : fall === "down"
+            ? "translate-y-full opacity-0"
+            : "translate-x-full opacity-0",
+        (!shown || folding) && "pointer-events-none",
         expanded ? "absolute inset-y-0 right-0 z-30" : "relative",
         resizing && "select-none",
       )}
-      style={{ width: expanded ? "100%" : width }}
+      style={{
+        width: expanded ? "100%" : width,
+        transitionDuration: resizing ? "0ms" : shown ? `${EDITOR_ENTER_MS}ms` : `${EDITOR_LEAVE_DOWN_MS}ms`,
+        transitionTimingFunction: shown ? "ease-out" : "ease-in",
+      }}
       aria-label="Resource editor"
     >
       <div
@@ -121,7 +195,7 @@ export const EditorArea = memo(function EditorArea({
         aria-orientation="vertical"
         title="Resize the editor area"
         className={cn(
-          "absolute inset-y-0 left-0 z-30 w-1.5 -translate-x-1/2 cursor-col-resize hover:bg-skyhook-500/50",
+          "absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize hover:bg-skyhook-500/50",
           resizing && "bg-skyhook-500/50",
           expanded && "hidden",
         )}
@@ -145,7 +219,7 @@ export const EditorArea = memo(function EditorArea({
               : "minmax(0, 1fr)",
         }}
       >
-        {panes.map((pane) => (
+        {renderPanes.map((pane) => (
           <div
             key={pane.id}
             className="flex min-h-0 min-w-0"

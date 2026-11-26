@@ -44,6 +44,18 @@ export function formatTimestamp(timestamp?: string): string {
   });
 }
 
+/** Compact time-of-day for chart x-axes; honours the UTC preference. */
+export function formatTimeOfDay(timestamp: number, withSeconds = false): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(withSeconds ? { second: "2-digit" } : {}),
+    ...(preferredTimeZone ? { timeZone: preferredTimeZone } : {}),
+  });
+}
+
 export function formatBytes(bytes?: number): string {
   if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return "–";
   if (bytes < 1024) return `${bytes} B`;

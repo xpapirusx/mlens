@@ -143,3 +143,62 @@
   --breakpoint-lg: 1280px;
   --breakpoint-xl: 1536px;
 }
+
+/*
+ * Global corner style (Settings → Appearance). Tailwind's `@theme inline`
+ * inlines the radius variables into the generated utilities, so the classes
+ * themselves are overridden here instead of the `--radius-*` variables.
+ * Square is intentionally global: badges, status pills, kind outlines, dock
+ * tabs and circular dots all lose their rounding. Round grows the same
+ * design-system primitives; `rounded-full` circles stay circular because a
+ * larger radius is clamped to the box and would not change their shape.
+ */
+html[data-corners="square"] *:not(svg *) {
+  border-radius: 0 !important;
+}
+
+html[data-corners="round"] :where(
+    [class~="rounded"],
+    .rounded-sm,
+    .rounded-md
+  ) {
+  border-radius: 0.5rem !important;
+}
+
+html[data-corners="round"] :where(.rounded-lg) {
+  border-radius: 0.75rem !important;
+}
+
+html[data-corners="round"] :where(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: 1rem !important;
+}
+
+/* Design-system primitives carry their radius in components.css, not in a
+   Tailwind class, so they need their own round rules. */
+html[data-corners="round"] :where(
+    .badge,
+    .badge-sm,
+    .kind-outline,
+    .inline-code,
+    .kbd,
+    .menu-item,
+    .dock-tab,
+    .shell-icon-button
+  ) {
+  border-radius: 0.5rem !important;
+}
+
+html[data-corners="round"] :where(
+    .btn-brand,
+    .btn-brand-muted,
+    .btn-secondary,
+    .btn-ghost,
+    .btn-subtle,
+    .btn-danger
+  ) {
+  border-radius: 0.625rem !important;
+}
+
+html[data-corners="round"] :where(.dialog, .shell-panel, .menu-surface) {
+  border-radius: 1rem !important;
+}

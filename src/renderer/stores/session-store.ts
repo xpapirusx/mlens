@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ApiResourceInfo, ClusterConnectionInfo, ClusterId, ResourceKey } from "@shared/types";
+import type { ResourceSearchField } from "../lib/resource-search";
 import { api, call, errorText } from "../lib/api";
 import { toast } from "../design-system/components/Toast";
 
@@ -10,6 +11,8 @@ export type SplitDirection = "right" | "down";
 
 export interface KindState {
   search: string;
+  /** What the search box matches: name (default), label keys or annotation keys. */
+  searchField: ResourceSearchField;
   regex: boolean;
   sort: { key: string; direction: "asc" | "desc" } | null;
   filters: Record<string, string[]>;
@@ -59,6 +62,8 @@ export interface LogsDockTab {
   kind: "logs";
   title: string;
   target: ResourceKey;
+  /** Container requested from the Logs action menu. */
+  container?: string;
 }
 
 export type DockTab = TerminalTab | YamlTab | LogsDockTab;
@@ -71,6 +76,8 @@ export interface EditorPaneState {
   active: ResourceKey | null;
   /** Inner details tab (Overview / Details / YAML / …) kept per pane. */
   tab: DetailTab;
+  /** Container requested from the Logs action when logs open in the pane. */
+  logsContainer?: string;
   /** Back history for this pane. */
   history: ResourceKey[];
 }
@@ -151,6 +158,7 @@ interface SessionStore {
   openDetailsInNewPane: (id: ClusterId, ref: ResourceKey, direction: SplitDirection) => void;
   setDetailsTab: (id: ClusterId, tab: DetailTab) => void;
   setPaneTab: (id: ClusterId, paneId: string, tab: DetailTab) => void;
+  setPaneLogsContainer: (id: ClusterId, paneId: string, container?: string) => void;
   /** Closes the active tab of the active pane (kept as the Escape/⌘W action). */
   closeDetails: (id: ClusterId) => void;
   minimizeDetails: (id: ClusterId) => void;
@@ -172,7 +180,7 @@ interface SessionStore {
   openTerminal: (id: ClusterId, target: TerminalTarget) => void;
   /** Opens (or focuses) the dock's multi-document YAML editor tab. */
   openYamlTab: (id: ClusterId, target?: ResourceKey, startEditing?: boolean) => void;
-  openLogsTab: (id: ClusterId, target: ResourceKey) => void;
+  openLogsTab: (id: ClusterId, target: ResourceKey, container?: string) => void;
   closeTerminal: (id: ClusterId, tabId: string) => void;
   selectTerminal: (id: ClusterId, tabId: string) => void;
   setDock: (id: ClusterId, patch: Partial<ClusterSession["dock"]>) => void;
@@ -180,6 +188,7 @@ interface SessionStore {
 
 export const emptyKindState = (): KindState => ({
   search: "",
+  searchField: "name",
   regex: false,
   sort: null,
   filters: {},
@@ -745,6 +754,18 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     });
   },
 
+  setPaneLogsContainer: (id, paneId, container) => {
+    set((state) => {
+      const session = state.sessions[id];
+      if (!session) return state;
+      return applyEditor(state, id, session, {
+        panes: session.editor.panes.map((entry) =>
+          entry.id === paneId ? { ...entry, logsContainer: container } : entry,
+        ),
+      });
+    });
+  },
+
   closeDetails: (id) => {
     set((state) => {
       const session = state.sessions[id];
@@ -1066,7 +1087,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     });
   },
 
-  openLogsTab: (id, target) => {
+  openLogsTab: (id, target, container) => {
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
@@ -1077,7 +1098,19 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         return {
           sessions: {
             ...state.sessions,
-            [id]: { ...session, dock: { ...session.dock, open: true, activeTabId: existing.id } },
+            [id]: {
+              ...session,
+              dock: {
+                ...session.dock,
+                open: true,
+                tabs: session.dock.tabs.map((tab) =>
+                  tab.id === existing.id && tab.kind === "logs"
+                    ? { ...tab, container: container ?? tab.container }
+                    : tab,
+                ),
+                activeTabId: existing.id,
+              },
+            },
           },
         };
       }
@@ -1086,6 +1119,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         kind: "logs",
         title: `${target.name} · Logs`,
         target,
+        container,
       };
       return {
         sessions: {

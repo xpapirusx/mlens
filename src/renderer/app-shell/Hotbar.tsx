@@ -142,6 +142,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   const [narrowRail, setNarrowRail] = useState((settings?.hotbarWidth ?? 75) < 60);
   const narrowRef = useRef(narrowRail);
   const slotCount = Math.min(20, Math.max(4, settings?.hotbarSlotsPerPage ?? DEFAULT_SLOTS_PER_PAGE));
+  const showEmptySlots = settings?.hotbarShowEmptySlots ?? true;
   const iconSize = settings?.hotbarIconSize ?? 40;
   const [letterCount, setLetterCount] = useState(
     lettersForTile(Math.min(iconSize, (settings?.hotbarWidth ?? 75) - 12)),
@@ -641,7 +642,10 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       setActiveCluster(null);
                     }}
                     className={cn(
-                      "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-transparent text-transparent transition-colors hover:border-dashed hover:border-theme-border/70 hover:text-theme-text-disabled",
+                      "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border transition-colors",
+                      showEmptySlots
+                        ? "border-dashed border-theme-border/60 text-theme-text-disabled hover:border-theme-border hover:text-theme-text-secondary"
+                        : "border-transparent text-transparent hover:border-dashed hover:border-theme-border/70 hover:text-theme-text-disabled",
                       pressed === `empty-${pageIndex}-${slotIndex}` && "hotbar-shake",
                     )}
                   >

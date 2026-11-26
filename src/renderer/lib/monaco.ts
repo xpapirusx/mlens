@@ -8,6 +8,12 @@ import "monaco-editor/features/find/register.js";
 // Indentation folding: the gutter fold controls and Ctrl+Shift+[ / ] folding
 // of YAML blocks. Without this contribution `folding: true` does nothing.
 import "monaco-editor/editor/contrib/folding/browser/folding.js";
+// VS Code line gestures: Shift+Alt+↑/↓ duplicates a line, Alt+↑/↓ moves it.
+// `editor.api` registers no editing contributions, so without this import the
+// shortcuts are missing in the YAML editor.
+import "monaco-editor/editor/contrib/linesOperations/browser/linesOperations.js";
+// Ctrl/Cmd+/ toggles a line comment, Shift+Alt+A a block comment.
+import "monaco-editor/editor/contrib/comment/browser/comment.js";
 // The find widget draws its chevrons and arrows with codicon glyphs; the font
 // only exists once this stylesheet is bundled (editor.api never pulls it in).
 // The `features/*` entry point is the one the package exports map resolves —

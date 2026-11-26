@@ -42,7 +42,13 @@ const pod = (name, phase) => ({
     labels: { app: "web", tier: "frontend" },
     annotations: { "example.com/keep": "yes", "example.com/remove": "bye" },
   },
-  spec: { containers: [{ name: "app", image: "nginx:1.27" }], nodeName: "fake-node" },
+  spec: {
+    containers: [
+      { name: "app", image: "nginx:1.27", ports: [{ name: "http", containerPort: 8080, protocol: "TCP" }] },
+      { name: "metrics", image: "nginx:1.27", ports: [{ name: "metrics", containerPort: 9090, protocol: "TCP" }] },
+    ],
+    nodeName: "fake-node",
+  },
   status: {
     phase,
     containerStatuses: [
@@ -53,9 +59,45 @@ const pod = (name, phase) => ({
         image: "nginx:1.27",
         state: phase === "Running" ? { running: { startedAt: now } } : { waiting: { reason: "ContainerCreating" } },
       },
+      {
+        name: "metrics",
+        ready: phase === "Running",
+        restartCount: 0,
+        image: "nginx:1.27",
+        state: phase === "Running" ? { running: { startedAt: now } } : { waiting: { reason: "ContainerCreating" } },
+      },
     ],
   },
 });
+
+// zap console output (controller-runtime style) with kubelet timestamps, so
+// the log viewer can be exercised without a real cluster: level/logger tabs,
+// a trailing JSON field object and a Go stack separated by blank lines.
+const SAMPLE_LOG_LINES = [
+  "INFO\tsetup\tstarting manager",
+  "INFO\tcontroller-runtime.metrics\tStarting metrics server",
+  'INFO\tstarting server\t{"name": "health probe", "addr": "[::]:8081"}',
+  'DEBUG\tcontroller-runtime.cache\tUnexpected EOF during watch stream event decoding\t{"err": "unexpected EOF"}',
+  'ERROR\tcontroller-runtime.cache.UnhandledError\tFailed to watch\t{"reflector": "pkg/mod/k8s.io/client-go@v0.34.0/tools/cache/reflector.go:290", "type": "*v1beta1.Machine", "error": "dial tcp [fd00::1]:443: connect: operation not permitted"}',
+  "",
+  "k8s.io/apimachinery/pkg/util/runtime.logError",
+  "",
+  "\t/go/pkg/mod/k8s.io/apimachinery@v0.34.0/pkg/util/runtime/runtime.go:221",
+  "",
+  "k8s.io/apimachinery/pkg/util/runtime.handleError",
+  "",
+  "\t/go/pkg/mod/k8s.io/apimachinery@v0.34.0/pkg/util/runtime/runtime.go:212",
+  'INFO\thealth check ok\t{"request.path": "/healthz"}',
+  'INFO\tadmission response denied\t{"Group": "controlplane.cluster.x-k8s.io", "Kind": "KubeadmControlPlane", "Namespace": "msk-mlz-dev-kore-net", "Allowed": false, "Error": "config spec changed"}',
+];
+
+function logStream() {
+  const base = Date.parse(now);
+  return SAMPLE_LOG_LINES.map((line, index) => {
+    const timestamp = new Date(base + index * 1000).toISOString().replace(".000Z", "Z");
+    return `${timestamp} ${line}`;
+  }).join("\n") + "\n";
+}
 
 const vstask = (name, status) => ({
   apiVersion: "example.com/v1",
@@ -107,6 +149,66 @@ const vstasks = [
 
 const pods = [pod("web-1", "Running"), pod("web-2", "Pending")];
 
+const deployments = [
+  {
+    apiVersion: "apps/v1",
+    kind: "Deployment",
+    metadata: {
+      name: "web",
+      namespace: "default",
+      uid: "uid-deployment-web",
+      resourceVersion: "1",
+      creationTimestamp: now,
+      labels: { app: "web" },
+    },
+    spec: {
+      replicas: 2,
+      selector: { matchLabels: { app: "web" } },
+      template: {
+        metadata: { labels: { app: "web" } },
+        spec: { containers: [{ name: "app", image: "nginx:1.27" }] },
+      },
+    },
+    status: {
+      replicas: 2,
+      readyReplicas: 2,
+      availableReplicas: 2,
+      updatedReplicas: 2,
+      observedGeneration: 1,
+      conditions: [],
+    },
+  },
+];
+
+const nodes = [
+  {
+    apiVersion: "v1",
+    kind: "Node",
+    metadata: {
+      name: "199r2288-mws-06",
+      uid: "uid-node-1",
+      resourceVersion: "1",
+      creationTimestamp: now,
+      labels: {
+        "beta.kubernetes.io/arch": "amd64",
+        "beta.kubernetes.io/os": "linux",
+        "kubernetes.io/arch": "amd64",
+        "kubernetes.io/hostname": "199r2288-mws-06",
+        "kubernetes.io/os": "linux",
+        "node-role.kubernetes.io/control-plane": "",
+        "salt.mws.ru/deploy-group": "gamma",
+      },
+    },
+    spec: { podCIDR: "10.244.0.0/24" },
+    status: {
+      conditions: [{ type: "Ready", status: "True", lastTransitionTime: now, reason: "KubeletReady" }],
+      capacity: { cpu: "8", memory: "32Gi", pods: "110" },
+      allocatable: { cpu: "8", memory: "32Gi", pods: "110" },
+      nodeInfo: { kubeletVersion: "v1.30.0", osImage: "Ubuntu 24.04", containerRuntimeVersion: "containerd://1.7" },
+    },
+  },
+];
+
 const payload = {
   "/version": { major: "1", minor: "30", gitVersion: "v1.30.0" },
   "/api": { kind: "APIVersions", versions: ["v1"] },
@@ -126,12 +228,42 @@ const payload = {
     kind: "APIGroupList",
     groups: [
       {
+        name: "apps",
+        versions: [{ groupVersion: "apps/v1", version: "v1" }],
+        preferredVersion: { groupVersion: "apps/v1", version: "v1" },
+      },
+      {
         name: "example.com",
         versions: [{ groupVersion: "example.com/v1", version: "v1" }],
         preferredVersion: { groupVersion: "example.com/v1", version: "v1" },
       },
     ],
   },
+  "/apis/apps/v1": {
+    kind: "APIResourceList",
+    groupVersion: "apps/v1",
+    resources: [
+      {
+        name: "deployments",
+        singularName: "deployment",
+        namespaced: true,
+        kind: "Deployment",
+        verbs: ["get", "list", "watch"],
+        shortNames: ["deploy"],
+      },
+    ],
+  },
+  "/apis/apps/v1/namespaces/default/deployments": {
+    kind: "DeploymentList",
+    metadata: { resourceVersion: "1" },
+    items: deployments,
+  },
+  "/apis/apps/v1/deployments": {
+    kind: "DeploymentList",
+    metadata: { resourceVersion: "1" },
+    items: deployments,
+  },
+  "/apis/apps/v1/namespaces/default/deployments/web": deployments[0],
   "/apis/example.com/v1": {
     kind: "APIResourceList",
     groupVersion: "example.com/v1",
@@ -163,10 +295,15 @@ const payload = {
   },
   "/api/v1/namespaces/default": {
     kind: "Namespace",
-    metadata: { name: "default", uid: "ns1", resourceVersion: "1" },
+    metadata: {
+      name: "default",
+      uid: "ns1",
+      resourceVersion: "1",
+      labels: { "kubernetes.io/metadata.name": "default", team: "platform" },
+    },
     status: { phase: "Active" },
   },
-  "/api/v1/nodes": { kind: "NodeList", metadata: { resourceVersion: "1" }, items: [] },
+  "/api/v1/nodes": { kind: "NodeList", metadata: { resourceVersion: "1" }, items: nodes },
   "/api/v1/pods": {
     kind: "PodList",
     metadata: { resourceVersion: "1" },
@@ -207,6 +344,12 @@ function mergePatch(target, patch) {
 http
   .createServer((req, res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+    const logMatch = /^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/]+\/log$/.exec(url.pathname);
+    if (logMatch) {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(logStream());
+      return;
+    }
     if (req.method === "PATCH") {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));

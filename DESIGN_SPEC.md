@@ -154,7 +154,7 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
   gutter is reserved on both edges and the thumb only appears on hover, so
   tiles never shift sideways (Freelens' `.HotbarItems` behaviour).
 - Each cell: a solid seeded-colour tile (`hsl(FNV1a(name) , 60%, 27%)`) with the
-  Freelens three-letter short name (`msk-avg-dev…` → `MAD`), a status LED at the
+  Freelens three-letter short name (`msk-aaa-dev…` → `MAD`), a status LED at the
   top-left with a glow when connected, a press animation on click (empty slots
   shake), hover/active ring shadows, and a tooltip with context/server/state.
 - Tile colours are configurable: the context menu offers a palette and
@@ -241,9 +241,14 @@ selected files are still imported. Pasting YAML applies the same check.
 - The sidebar has a **Customize catalog** dialog (sliders button in the header):
   untick any kind or group to hide it (`settings.hiddenCatalogItems`), pin a
   top-level group to keep it above the rest (`settings.pinnedCatalogGroups`), or
-  reset accidental moves. Drag a kind or a CRD API-group folder onto a group
-  header to move it there (`settings.catalogMoves`, e.g. Istio CRDs → Network);
-  the customize dialog's "Reset moves" undoes all moves.
+  reset accidental moves. Drag a kind or a CRD API-group folder onto any group
+  (a top-level header or a Custom Resources API folder) in the sidebar **or in
+  this dialog** to move it there (`settings.catalogMoves`, e.g. Istio CRDs →
+  Network); the dialog's "Reset moves" undoes all moves. Use the ↑/↓ buttons on
+  a kind row to reorder kinds inside its folder (`settings.catalogKindOrder`).
+  The tree is one folder level deep, so folders themselves only move to
+  top-level groups. **Favorites** reorder by dragging one pinned kind onto
+  another; dropping a non-favorite kind onto a favorite pins it there.
 - Cluster header: avatar + health dot, cluster name, Kubernetes version and
   context, overflow menu (favourite, copy context, refresh namespaces, settings,
   catalog, disconnect).
@@ -339,8 +344,10 @@ contains a single kind.
   `…` menu lists every tab and the split actions. A new split opens the same
   resource in the new pane.
 - Header per pane: kind outline pill, status badge, API version,
-  **previous/next open-resource arrows**, Reload, **Edit YAML** (pencil: opens
-  the YAML tab already in edit mode), Delete, then a single grouped control
+  **previous/next open-resource arrows**, Reload, **Edit YAML** (pencil: with
+  `settings.yamlInDock` on, opens the bottom-dock YAML editor in edit mode;
+  otherwise the YAML tab already in edit mode), Delete, then a single grouped
+  control
   with **Expand / Minimize / Close**. Minimize (`⌘⇧B` / `Ctrl+Shift+B`)
   hides the whole editor area without closing anything — tabs stay and the
   shadow tray above the dock restores it (no floating pill). A primary click
@@ -348,12 +355,23 @@ contains a single kind.
   too; clicking a resource row is excluded and opens/restores the editor.
   Dialogs, menus and the tray do not trigger auto-minimize. Delete sits next
   to Close and always asks for confirmation.
-  A right-aligned kind-action row sits under the resource name: Logs / Exec /
+  A right-aligned kind-action toolbar strip sits under the tabs: Logs / Exec /
   Forward (Pods; Exec opens a dialog with container and command),
-  Scale / Restart / Set image (Deployments, StatefulSets,
+  Set image / Scale / Restart (Deployments, StatefulSets,
   ReplicaSets where applicable), Restart / Set image (DaemonSets), Pause/Resume
   rollout (Deployments), Suspend/Resume / Trigger / Set image (Jobs, CronJobs),
-  Cordon/Uncordon, Drain and Debug shell (Nodes). Reload (clockwise arrow) refetches data;
+  Cordon/Uncordon, Drain and Debug shell (Nodes). Set image is a normal action
+  button after the primary actions, not a More menu. A chevron where the divider
+  used to be collapses/expands the strip (default expanded; per-kind state in
+  `settings.detailActionsCollapsed`). When the kind has no actions at all
+  (generic custom resources, Helm releases), the strip and the chevron are not
+  rendered and the tabs take the whole row. The tab strip keeps
+  priority (up to 65% of the row); the action strip takes the rest and scrolls
+  horizontally when the pane is narrow, so Overview/Details stay put while
+  Scale/Restart/Suspend scroll. The row has a fixed height that already reserves
+  space for the horizontal scrollbar; the bar stays visible and the row never
+  grows/jumps when it appears. Reload (clockwise arrow)
+  refetches data;
   Restart uses the counter-clockwise arrow.
 - Tabs: **Overview, Details, YAML, Events, Related, Logs (Pods only), Metrics**. Related is shown for every kind and lists owners, selectors, services, mounted config, node pods and bound volumes when they exist; the list uses Freelens-style rows (kind, name, namespace, relation, status).
 - `Escape`, `⌘W`/`Ctrl+W` close the active editor tab; with no open tab, `⌘W`
@@ -367,7 +385,9 @@ contains a single kind.
 The `?` overlay lists every shortcut; the same sheet opens from the keyboard
 button in the top bar and from the command palette ("Keyboard shortcuts").
 Tooltips on shortcut-bearing controls include the key combo (new cluster tab,
-settings, new terminal, close tab).
+settings, new terminal, close tab). The `⌘K` palette fuzzy-matches cluster
+entries by name, context, kubeconfig path and server (`mskprod`, `msk prod`,
+`m-a-p-c`); non-cluster commands keep substring matching.
 
 | Shortcut | Action |
 |---|---|
@@ -562,10 +582,14 @@ table      : fixed header + virtualised rows (add/remove animates the shift, 150
 footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accent "Load 2000 more" chip
 ```
 
-- Search is case-insensitive on the **resource name** (`salt-operator` finds
-  pods named `salt-operator…`, not every pod in the `salt-operator` namespace);
-  regex mode tests the same name and is flagged red when invalid. Namespace,
-  status, labels and other cells are narrowed with the per-column filters.
+- Search is case-insensitive on the **resource name** by default; the two
+  toggles inside the field switch it to label or annotation keys. `key=value`
+  and `key: value` narrow the value and `=value` matches any key (an empty side
+  matches everything); regex mode applies to both sides and, without a
+  separator, spans the whole `key=value` pair (`salt.*gamma`), flagged red when
+  invalid. Metadata is read from already-loaded objects only while one of those
+  modes is active — no extra API request. Namespace, status and other cells are
+  narrowed with the per-column filters.
 - Per-column filters open from the funnel in the header or the toolbar. A column
   is filterable when it has 2–60 distinct values. Filters are include-only
   multi-select with value counts.
@@ -585,7 +609,10 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   YAML, labels/annotations, logs, attach, exec shell, scale, restart, pause,
   suspend, cordon, copy kubectl, delete, force delete) — the same menu as
   right-click.
-- Force delete sends `gracePeriodSeconds: 0` after an explicit confirmation.
+- Delete actions follow Freelens: **Delete** is always available; **Force
+  delete** (grace period 0) is offered for running Pods; **Force finalize**
+  clears `metadata.finalizers` on a terminating object so Kubernetes can finish
+  the deletion. Generic resources show only Delete until they are terminating.
 - Discovered custom kinds show the kind name as-is in the sidebar; the tooltip
   carries `<apiVersion> <Kind> (CRD)`. Built-in kinds win over same-named CRDs
   (e.g. `v1 Node` is the Nodes row, a CRD called Node lives in its API group).
@@ -680,7 +707,12 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   command, delete).
 - Auto-update: live watch stream plus polling at the configured interval
   (10/30/60/120s or manual). The freshness indicator is explicit: `Live`,
-  `Polling`, `Paused`, `Loading`, plus “Ns ago”.
+  `Polling`, `Paused`, `Loading`, plus “Ns ago”. The Wifi/WifiOff button beside
+  it and Settings → Data → **Live watches** turn watch streams off and poll at
+  the interval; the separate **Reduce API load** option (leaf button, off by
+  default) only stretches the intervals — fallback polls to 5 minutes, details
+  to 60s and events/counts/warnings to 120–300s — without changing the watch
+  choice.
 
 ### 3.6 Resource details content
 
@@ -689,7 +721,7 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   uses Radar-style cards: CRD definitions show Group, Kind, Scope and version
   count plus versions/printer columns/conditions; CR instances show kind, API
   version, namespace, age, printer-column values, conditions, status and spec.
-  A CRD may reuse a built-in kind name (`metalmonk.pinata.mws.cloud/v1beta1`
+  A CRD may reuse a built-in kind name (`metalmonk.pinata.mms.cloud/v1beta1`
   serves `Node`): such instances take the CRD's own printer columns, the generic
   status, overview and actions — never the built-in Node columns, Drain, or
   Metrics/Logs tabs.
@@ -809,7 +841,14 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   (also in the row menu): a `key=value`-per-line editor where `-key` removes a
   key, followed by a confirm step that spells out `+N set / −N removed` before
   the merge patch is sent.
-- **YAML** — Monaco, read-only by default, edit + dry-run + apply. Search is
+- **YAML** — Monaco, read-only by default, edit + dry-run + apply. The tab's
+  **Edit** button always edits in place. With `settings.yamlInDock` the header
+  pencil opens the bottom-dock editor instead (the tab stays available for
+  in-place edits). The editor uses an explicit line height (`fontSize × 1.5`)
+  and re-measures fonts/layout when the dock becomes visible; never set
+  `lineHeight: 0` (it offsets the cursor/selection from the rendered text).
+  Indentation is fixed to `settings.editorTabSize` with spaces
+  (`detectIndentation: false`), and format-on-paste/type is off. Search is
   Monaco's own find widget (the contribution is registered in `lib/monaco.ts`,
   exactly as Radar registers it): `Ctrl/Cmd+F` opens it with match case, whole
   word, **regex**, the `n of m` counter, next/previous and replace; replace is

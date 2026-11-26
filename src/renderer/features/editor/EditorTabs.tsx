@@ -85,7 +85,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
 
   return (
     <div
-      className="flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-theme-border bg-theme-base px-1"
+      className="flex h-10 shrink-0 items-center gap-0.5 border-b border-theme-border bg-theme-base px-1"
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
@@ -96,7 +96,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
       <div
         role="tablist"
         aria-label="Open resources"
-        className="flex min-w-0 items-center gap-0.5"
+        className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
             return;
@@ -138,7 +138,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             }}
             title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
             className={cn(
-              "group/tab relative flex h-7 max-w-[14rem] shrink-0 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
+              "group/tab relative flex h-7 min-w-[6.5rem] max-w-[14rem] flex-1 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
               isActive
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
                 : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/60 hover:text-theme-text-secondary",
@@ -155,7 +155,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
               role="tab"
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
-              className="flex min-w-0 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
               onClick={() => activateResource(clusterId, tab)}
             >
               <Icon

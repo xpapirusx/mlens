@@ -4,7 +4,9 @@ import {
   Columns3,
   FileCode,
   FolderTree,
+  Globe2,
   Moon,
+  Package,
   Palette,
   PanelBottom,
   PanelLeft,
@@ -20,8 +22,9 @@ import {
   Tags,
   Trash2,
   Upload,
+  ShieldCheck,
 } from "lucide-react";
-import type { ClusterColorRule, LogThemeMode, TerminalThemeMode } from "@shared/types";
+import type { ClusterColorRule, HelmCliInfo, LogThemeMode, TerminalThemeMode } from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
@@ -38,6 +41,8 @@ import { COLOR_THEME_OPTIONS, THEME_PREVIEWS, themeForcesMode } from "../../lib/
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { PresetDialog } from "../resource-browser/PresetDialog";
 import { toast } from "../../design-system/components/Toast";
+import { api } from "../../lib/api";
+import { MyPermissionsPanel } from "./MyPermissionsPanel";
 
 /** GNOME-style settings pages: one sidebar entry per group. */
 type SettingsPage =
@@ -51,9 +56,15 @@ type SettingsPage =
   | "editor"
   | "terminal"
   | "clusters"
+  | "permissions"
+  | "proxy"
+  | "helm"
   | "kubeconfig"
   | "colors"
   | "about";
+
+/** Stable fallback: a selector must not allocate a new array each call. */
+const EMPTY_NAMESPACES: string[] = [];
 
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [
   { id: "appearance", label: "Appearance", icon: <Sun /> },
@@ -66,6 +77,9 @@ const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.React
   { id: "editor", label: "Editor", icon: <FileCode /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
   { id: "clusters", label: "Clusters", icon: <Blocks /> },
+  { id: "permissions", label: "My permissions", icon: <ShieldCheck /> },
+  { id: "proxy", label: "Proxy", icon: <Globe2 /> },
+  { id: "helm", label: "Helm", icon: <Package /> },
   { id: "kubeconfig", label: "Kubeconfig sources", icon: <Plug /> },
   { id: "colors", label: "Cluster colors", icon: <Palette /> },
   { id: "about", label: "About", icon: <Star /> },
@@ -83,6 +97,10 @@ export function SettingsDialog() {
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
   const clusters = useCatalogStore((state) => state.clusters);
   const allClusters = useCatalogStore((state) => state.allClusters);
+  const activeClusterId = useCatalogStore((state) => state.activeClusterId);
+  const namespaces = useSessionStore(
+    (state) => (activeClusterId ? state.sessions[activeClusterId]?.namespaces : undefined) ?? EMPTY_NAMESPACES,
+  );
   const sessions = useChromeSessions();
   const info = useAppInfo();
   // Rules are edited as a local draft: an empty row must survive until the
@@ -94,6 +112,8 @@ export function SettingsDialog() {
   const [resetting, setResetting] = useState(false);
   const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
   const [pageSearch, setPageSearch] = useState("");
+  const [helmInfo, setHelmInfo] = useState<HelmCliInfo | null>(null);
+  const [helmChecking, setHelmChecking] = useState(false);
 
   useEffect(() => {
     if (!open) setPresetEditor(null);
@@ -114,6 +134,35 @@ export function SettingsDialog() {
         .map((rule) => ({ pattern: rule.pattern.trim(), color: rule.color }))
         .filter((rule) => rule.pattern.length > 0),
     });
+  };
+
+  const addSyncFolders = async () => {
+    try {
+      const result = await api.clusters.pickSyncFolders();
+      if (result.canceled || result.paths.length === 0) return;
+      const next = [...new Set([...(settings?.kubeconfigSyncPaths ?? []), ...result.paths])];
+      await updateSettings({ kubeconfigSyncPaths: next });
+      await loadCatalog();
+    } catch (error) {
+      toast.error("Cannot add sync folders", error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const removeSyncFolder = async (target: string) => {
+    const next = (settings?.kubeconfigSyncPaths ?? []).filter((entry) => entry !== target);
+    await updateSettings({ kubeconfigSyncPaths: next });
+    await loadCatalog();
+  };
+
+  const checkHelm = async () => {
+    setHelmChecking(true);
+    try {
+      setHelmInfo(await api.helm.cli());
+    } catch (error) {
+      setHelmInfo({ available: false, error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setHelmChecking(false);
+    }
   };
 
   if (!settings) return null;
@@ -286,6 +335,42 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
+            label="Corner style"
+            hint="Square removes decorative rounding from panels, tables, inputs and docks; Round makes every rounded surface softer. Circular status dots, spinners and avatars keep their shape."
+          >
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { value: "square", label: "Square", radius: 0 },
+                  { value: "soft", label: "Soft", radius: 5 },
+                  { value: "round", label: "Round", radius: 12 },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  title={option.label}
+                  aria-label={option.label}
+                  aria-pressed={(settings.cornerStyle ?? "soft") === option.value}
+                  onClick={() => void updateSettings({ cornerStyle: option.value })}
+                  className={cn(
+                    "flex h-8 flex-col items-center justify-center gap-1 rounded-md border px-2.5 text-[calc(10px*var(--font-scale))] transition-colors",
+                    (settings.cornerStyle ?? "soft") === option.value
+                      ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
+                      : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
+                  )}
+                >
+                  <span
+                    className="h-3.5 w-6 border border-current"
+                    style={{ borderRadius: option.radius }}
+                    aria-hidden="true"
+                  />
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field
             label="Smooth mouse wheel"
             hint="Animate scrolling from a mouse wheel. Trackpads keep their native scrolling; off by default."
           >
@@ -361,6 +446,15 @@ export function SettingsDialog() {
                 </option>
               ))}
             </Select>
+          </Field>
+          <Field
+            label="Show empty slots"
+            hint="Draw empty hotbar slots as dashed placeholders. Off: the plus appears only when hovering the slot."
+          >
+            <Switch
+              checked={settings.hotbarShowEmptySlots ?? true}
+              onChange={(checked) => void updateSettings({ hotbarShowEmptySlots: checked })}
+            />
           </Field>
         </Card>
         ) : null}
@@ -466,6 +560,24 @@ export function SettingsDialog() {
               <option value={60}>Every minute</option>
               <option value={120}>Every 2 minutes</option>
             </Select>
+          </Field>
+          <Field
+            label="Live watches"
+            hint="Use Kubernetes watch streams for resource tables. Turn off to poll only at the interval above (lower API load, less instant updates)."
+          >
+            <Switch
+              checked={settings.liveWatch ?? true}
+              onChange={(checked) => void updateSettings({ liveWatch: checked })}
+            />
+          </Field>
+          <Field
+            label="Reduce API load"
+            hint="Keep watches live, but poll the details drawer every 60s and counts, warnings and fallback lists every 5 minutes. The leaf icon in the table toolbar toggles it too."
+          >
+            <Switch
+              checked={settings.reduceApiLoad ?? false}
+              onChange={(checked) => void updateSettings({ reduceApiLoad: checked })}
+            />
           </Field>
         </Card>
         ) : null}
@@ -686,7 +798,7 @@ export function SettingsDialog() {
           </Field>
           <Field
             label="Edit YAML in the bottom dock"
-            hint="Open the resource YAML editor beside the terminals instead of the right panel, so the table stays visible. On by default."
+            hint="The header pencil opens the YAML editor in the bottom dock; the right-panel YAML tab stays available and its Edit button edits in place. On by default."
           >
             <Switch
               checked={settings.yamlInDock ?? true}
@@ -776,6 +888,129 @@ export function SettingsDialog() {
         </Card>
         ) : null}
 
+        {page === "permissions" ? (
+          <Card>
+            <MyPermissionsPanel
+              clusterId={activeClusterId}
+              namespaces={namespaces}
+              active={open && page === "permissions"}
+            />
+          </Card>
+        ) : null}
+
+        {page === "proxy" ? (
+          <Card>
+            <p className="px-4 py-3 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              Used for the Kubernetes API, log streams, exec/attach and port-forwarding. Values
+              apply to new connections — reconnect an open cluster to switch proxies. The kubeconfig's
+              own <span className="font-mono">proxy-url</span> stays in effect when the mode is Direct.
+            </p>
+            <Field
+              label="Mode"
+              hint="Direct ignores proxy settings; Manual uses the URL below; System resolves the OS/PAC proxy for the API server."
+            >
+              <Select
+                value={settings.proxyMode ?? "none"}
+                onChange={(event) =>
+                  void updateSettings({ proxyMode: event.target.value as "none" | "manual" | "system" })
+                }
+              >
+                <option value="none">Direct</option>
+                <option value="manual">Manual</option>
+                <option value="system">System</option>
+              </Select>
+            </Field>
+            {(settings.proxyMode ?? "none") === "manual" ? (
+              <Field label="Proxy URL" hint="http://, https:// or socks5://. A bare host:port defaults to http://.">
+                <TextInput
+                  value={settings.proxyUrl ?? ""}
+                  placeholder="http://proxy.example:3128"
+                  spellCheck={false}
+                  onChange={(event) => void updateSettings({ proxyUrl: event.target.value })}
+                  className="w-72 font-mono"
+                />
+              </Field>
+            ) : null}
+            {(settings.proxyMode ?? "none") !== "none" ? (
+              <>
+                <Field label="Proxy username" hint="Optional. Sent as Basic proxy authentication.">
+                  <TextInput
+                    value={settings.proxyUsername ?? ""}
+                    autoComplete="off"
+                    onChange={(event) => void updateSettings({ proxyUsername: event.target.value })}
+                    className="w-56"
+                  />
+                </Field>
+                <Field label="Proxy password" hint="Optional. Stored in settings.json (mode 0600).">
+                  <TextInput
+                    type="password"
+                    value={settings.proxyPassword ?? ""}
+                    autoComplete="new-password"
+                    onChange={(event) => void updateSettings({ proxyPassword: event.target.value })}
+                    className="w-56"
+                  />
+                </Field>
+              </>
+            ) : null}
+            <Field
+              label="Allow untrusted certificates"
+              hint="Skip TLS verification for every API server. Prefer a correct CA; use this only for lab clusters."
+            >
+              <Switch
+                checked={settings.allowUntrustedCAs ?? false}
+                onChange={(checked) => void updateSettings({ allowUntrustedCAs: checked })}
+              />
+            </Field>
+          </Card>
+        ) : null}
+
+        {page === "helm" ? (
+          <Card>
+            <p className="px-4 py-3 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              Chart upgrade/reinstall needs the Helm CLI: mLens renders releases from Secrets without
+              it, but rendering a new chart is Helm's template engine. Leave the path empty to use
+              <span className="font-mono"> helm </span> from PATH.
+            </p>
+            <Field label="Helm binary" hint="Absolute path or a command name available on PATH.">
+              <TextInput
+                value={settings.helmPath ?? ""}
+                placeholder="helm"
+                spellCheck={false}
+                onChange={(event) => void updateSettings({ helmPath: event.target.value })}
+                className="w-72 font-mono"
+              />
+            </Field>
+            <Field
+              label="Server-side Helm"
+              hint="Pass --server-side to helm upgrade so the cluster performs server-side apply."
+            >
+              <Switch
+                checked={settings.helmServerSide ?? false}
+                onChange={(checked) => void updateSettings({ helmServerSide: checked })}
+              />
+            </Field>
+            <Field label="Availability" hint={helmInfo?.error ?? "Probe the configured binary with helm version --short."}>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" onClick={() => void checkHelm()} disabled={helmChecking}>
+                  {helmChecking ? "Checking…" : "Check Helm"}
+                </Button>
+                {helmInfo ? (
+                  <span
+                    className={cn(
+                      "text-[calc(11px*var(--font-scale))]",
+                      helmInfo.available ? "text-status-success" : "text-status-warning",
+                    )}
+                  >
+                    {helmInfo.available
+                      ? `${helmInfo.version || "available"} · ${helmInfo.path ?? "helm"}`
+                      : "Not available"}
+                  </span>
+                ) : null}
+              </div>
+            </Field>
+          </Card>
+        ) : null}
+
         {page === "kubeconfig" ? (
           <Card>
           <div className="divide-y divide-theme-border">
@@ -813,6 +1048,43 @@ export function SettingsDialog() {
               <RefreshCw className="h-3.5 w-3.5" />
               Rescan
             </Button>
+          </div>
+          <div className="border-t border-theme-border">
+            <div className="flex items-center gap-2 px-4 pt-3">
+              <span className="text-xs font-medium text-theme-text-primary">Sync folders</span>
+              <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                scanned every 30s and watched for changes
+              </span>
+              <Button size="sm" variant="secondary" className="ml-auto" onClick={() => void addSyncFolders()}>
+                <Plus className="h-3.5 w-3.5" />
+                Add folder
+              </Button>
+            </div>
+            {(settings.kubeconfigSyncPaths ?? []).length === 0 ? (
+              <div className="px-4 py-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                No sync folders. Add a directory (or a single kubeconfig file) and every usable
+                kubeconfig inside it is picked up automatically.
+              </div>
+            ) : (
+              <div className="mt-2 divide-y divide-theme-border">
+                {(settings.kubeconfigSyncPaths ?? []).map((entry) => (
+                  <div key={entry} className="flex items-center gap-2 px-4 py-2">
+                    <FolderTree className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
+                    <span className="min-w-0 flex-1 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary" title={entry}>
+                      {entry}
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
+                      title="Remove sync folder"
+                      onClick={() => void removeSyncFolder(entry)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </Card>
         ) : null}

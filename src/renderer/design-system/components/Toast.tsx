@@ -67,7 +67,7 @@ export function ToastViewport() {
           <div
             key={entry.id}
             className={cn(
-              "pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-theme-surface px-3 py-2.5 shadow-theme-lg",
+              "motion-toast pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-theme-surface px-3 py-2.5 shadow-theme-lg",
               TONE_CLASSES[entry.tone],
             )}
             role={entry.tone === "error" ? "alert" : "status"}

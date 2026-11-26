@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
-import { Pin, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Pin, SlidersHorizontal } from "lucide-react";
 import {
+  CATALOG_MOVE_MIME,
   catalogGroupKey,
   catalogKindKey,
   type ResourceGroup,
@@ -15,21 +16,41 @@ import { cn } from "../../lib/cn";
 
 type Row =
   | { kind: "group"; key: string; label: string; level: number; groupId: string; icon: React.ReactNode }
-  | { kind: "resource"; key: string; label: string; level: number; icon: React.ReactNode };
+  | {
+      kind: "resource";
+      key: string;
+      label: string;
+      level: number;
+      groupId: string;
+      apiVersion: string;
+      resourceKind: string;
+      icon: React.ReactNode;
+    };
 
-function resourceRow(resource: ApiResourceInfo, level: number): Row {
+function resourceRow(resource: ApiResourceInfo, level: number, groupId: string): Row {
   const Icon = getKindIcon(resource.kind, resource.group);
   return {
     kind: "resource",
     key: catalogKindKey(resource),
     label: resource.isCrd ? resource.kind : kindLabel(resource.kind, resource.plural),
     level,
+    groupId,
+    apiVersion: resource.apiVersion,
+    resourceKind: resource.kind,
     icon: <Icon className="h-3.5 w-3.5" />,
   };
 }
 
-function buildRows(groups: ResourceGroup[]): Row[] {
-  const rows: Row[] = [];
+function findGroup(groups: ResourceGroup[], id: string): ResourceGroup | undefined {
+  for (const group of groups) {
+    if (group.id === id) return group;
+    const child = group.children?.find((entry) => entry.id === id);
+    if (child) return child;
+  }
+  return undefined;
+}
+
+function buildRows(groups: ResourceGroup[]): Row[] {  const rows: Row[] = [];
   for (const group of groups) {
     const GroupIcon = group.icon;
     rows.push({
@@ -40,7 +61,7 @@ function buildRows(groups: ResourceGroup[]): Row[] {
       groupId: group.id,
       icon: <GroupIcon className="h-3.5 w-3.5" />,
     });
-    for (const resource of group.resources) rows.push(resourceRow(resource, 1));
+    for (const resource of group.resources) rows.push(resourceRow(resource, 1, group.id));
     for (const child of group.children ?? []) {
       const ChildIcon = child.icon;
       rows.push({
@@ -51,7 +72,7 @@ function buildRows(groups: ResourceGroup[]): Row[] {
         groupId: child.id,
         icon: <ChildIcon className="h-3.5 w-3.5" />,
       });
-      for (const resource of child.resources) rows.push(resourceRow(resource, 2));
+      for (const resource of child.resources) rows.push(resourceRow(resource, 2, child.id));
     }
   }
   return rows;
@@ -73,6 +94,7 @@ export function CatalogCustomizeDialog({
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const [search, setSearch] = useState("");
+  const [dragOver, setDragOver] = useState<string | null>(null);
 
   const hidden = settings?.hiddenCatalogItems ?? [];
   const pinned = settings?.pinnedCatalogGroups ?? [];
@@ -96,13 +118,53 @@ export function CatalogCustomizeDialog({
     });
   };
 
+  const moveItem = (raw: string, targetGroupId: string, targetLevel: number) => {
+    try {
+      const payload = JSON.parse(raw) as {
+        type?: string;
+        apiVersion?: string;
+        kind?: string;
+        groupId?: string;
+      };
+      let key: string | null = null;
+      if (payload.type === "kind" && payload.apiVersion && payload.kind) {
+        key = catalogKindKey({ apiVersion: payload.apiVersion, kind: payload.kind });
+      } else if (payload.type === "group" && payload.groupId && targetLevel === 0) {
+        // A folder only moves to a top-level group; the catalog tree has one
+        // folder level, so dropping it onto another folder would nest it.
+        key = catalogGroupKey(payload.groupId);
+      }
+      if (!key) return;
+      void updateSettings({
+        catalogMoves: { ...(settings?.catalogMoves ?? {}), [key]: targetGroupId },
+      });
+    } catch {
+      // Ignore malformed drag data.
+    }
+  };
+
+  /** Reorder one kind inside its folder, like the table column picker. */
+  const moveKind = (row: Row, direction: -1 | 1) => {
+    if (row.kind !== "resource") return;
+    const group = findGroup(groups, row.groupId);
+    if (!group) return;
+    const keys = group.resources.map((entry) => catalogKindKey(entry));
+    const index = keys.indexOf(row.key);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= keys.length) return;
+    [keys[index], keys[target]] = [keys[target], keys[index]];
+    void updateSettings({
+      catalogKindOrder: { ...(settings?.catalogKindOrder ?? {}), [row.groupId]: keys },
+    });
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       width={560}
       title="Customize catalog"
-      subtitle="Untick to hide a kind or group. Pinned groups stay at the top of the sidebar."
+      subtitle="Untick to hide a kind or group. Drag a kind onto any group to move it. Pinned groups stay at the top."
       footer={
         <div className="flex w-full items-center gap-2">
           <Button
@@ -137,10 +199,65 @@ export function CatalogCustomizeDialog({
         {visible.map((row) => {
           const checked = !hidden.includes(row.key);
           const isTopGroup = row.kind === "group" && row.level === 0;
+          const isDropTarget = row.kind === "group";
+          const draggable = row.kind === "resource" || (row.kind === "group" && row.level > 0);
+          const resourceGroup = row.kind === "resource" ? findGroup(groups, row.groupId) : undefined;
+          const resourceIndex =
+            resourceGroup && row.kind === "resource"
+              ? resourceGroup.resources.findIndex((entry) => catalogKindKey(entry) === row.key)
+              : -1;
+          const canMoveUp = resourceIndex > 0;
+          const canMoveDown =
+            resourceGroup !== undefined &&
+            resourceIndex >= 0 &&
+            resourceIndex < resourceGroup.resources.length - 1;
           return (
             <div
               key={row.key}
-              className="flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 last:border-0 hover:bg-theme-hover/50"
+              draggable={draggable}
+              onDragStart={(event) => {
+                if (!draggable) return;
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData(
+                  CATALOG_MOVE_MIME,
+                  JSON.stringify(
+                    row.kind === "resource"
+                      ? { type: "kind", apiVersion: row.apiVersion, kind: row.resourceKind }
+                      : { type: "group", groupId: row.groupId },
+                  ),
+                );
+              }}
+              onDragEnd={() => setDragOver(null)}
+              onDragOver={
+                isDropTarget
+                  ? (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.dataTransfer.dropEffect = "move";
+                      setDragOver(row.key);
+                    }
+                  : undefined
+              }
+              onDragLeave={
+                isDropTarget
+                  ? () => setDragOver((current) => (current === row.key ? null : current))
+                  : undefined
+              }
+              onDrop={
+                isDropTarget
+                  ? (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setDragOver(null);
+                      moveItem(event.dataTransfer.getData(CATALOG_MOVE_MIME), row.groupId, row.level);
+                    }
+                  : undefined
+              }
+              className={cn(
+                "flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 last:border-0 hover:bg-theme-hover/50",
+                draggable && "cursor-grab active:cursor-grabbing",
+                dragOver === row.key && "bg-skyhook-500/10 ring-1 ring-inset ring-skyhook-500/40",
+              )}
               style={{ paddingLeft: 8 + row.level * 18 }}
             >
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[calc(12px*var(--font-scale))] text-theme-text-secondary">
@@ -157,6 +274,41 @@ export function CatalogCustomizeDialog({
                   {row.label}
                 </span>
               </label>
+              {row.kind === "resource" ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canMoveUp}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      moveKind(row, -1);
+                    }}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30"
+                    title="Move up inside this group"
+                    aria-label={`Move ${row.label} up`}
+                  >
+                    <ChevronUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canMoveDown}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      moveKind(row, 1);
+                    }}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30"
+                    title="Move down inside this group"
+                    aria-label={`Move ${row.label} down`}
+                  >
+                    <ChevronDown className="h-3 w-3" />
+                  </button>
+                </>
+              ) : null}
+              {draggable ? (
+                <GripVertical className="h-3 w-3 shrink-0 cursor-grab text-theme-text-disabled" />
+              ) : null}
               {isTopGroup ? (
                 <button
                   type="button"
@@ -181,8 +333,9 @@ export function CatalogCustomizeDialog({
       </div>
       <p className="mt-2 flex items-start gap-1.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
         <SlidersHorizontal className="mt-0.5 h-3 w-3 shrink-0" />
-        Drag a kind or a CRD folder onto a group header in the sidebar to move it
-        there (for example Istio CRDs into Network).
+        Drag a kind or a CRD folder onto any group here or in the sidebar to move
+        it there. Use ↑/↓ to reorder kinds inside a folder (for example Istio
+        CRDs into Network).
       </p>
     </Modal>
   );

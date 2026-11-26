@@ -9,6 +9,7 @@ import {
   Copy,
   Diff,
   FileCode,
+  Leaf,
   ListFilter,
   LoaderCircle,
   MoreHorizontal,
@@ -24,13 +25,18 @@ import {
   ScrollText,
   SquareTerminal,
   Trash2,
+  Wifi,
+  WifiOff,
   X,
+  Eraser,
 } from "lucide-react";
 import type { ApiResourceInfo, KubeObject, ResourceKey, TableSort } from "@shared/types";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { activePaneOf, useSessionStore, type DetailTab, type KindState, emptyKindState } from "../../stores/session-store";
 import { findResource, HELM_RELEASES_RESOURCE } from "../../lib/catalog";
 import { cachedResourceStatus } from "../../lib/status";
+import { createResourceSearchMatcher, searchPatternError, type ResourceSearchField } from "../../lib/resource-search";
+import { deleteModesFor, type DeleteMode } from "../../lib/delete-modes";
 import { getColumnsForKind, sortObjects, WARNING_KINDS, type CellContext, type ColumnDef } from "../../lib/columns";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
@@ -81,7 +87,7 @@ interface DialogState {
     | "diff"
     | "bulk-metadata";
   object?: KubeObject;
-  force?: boolean;
+  deleteMode?: DeleteMode;
   /** bulk-metadata: which metadata field the dialog edits. */
   applyField?: "labels" | "annotations";
   /** diff: the exact pair to compare (same or different clusters). */
@@ -101,6 +107,7 @@ function shellArg(value: string): string {
 // notifications (a fresh `[]` per call is the classic React #185 loop).
 const EMPTY_RESOURCES: ApiResourceInfo[] = [];
 const EMPTY_NAMESPACES: string[] = [];
+const EMPTY_RECENT_NAMESPACES: string[] = [];
 const EMPTY_SELECTED: KubeObject[] = [];
 const EMPTY_KIND_STATES: Record<string, KindState> = {};
 const EMPTY_FILTER_OPTIONS: ReturnType<typeof buildFilterOptions> = [];
@@ -150,11 +157,23 @@ export function ResourceBrowser({
   const sessionInfo = useSessionStore((state) => state.sessions[clusterId]?.info) ?? null;
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
+  const recentNamespaces = settings?.recentNamespaces?.[clusterId] ?? EMPTY_RECENT_NAMESPACES;
   const allClusters = useCatalogStore((state) => state.allClusters);
   const compareSelection = useCatalogStore((state) => state.compareSelection);
   const setCompareSelection = useCatalogStore((state) => state.setCompareSelection);
   const updateKindState = useSessionStore((state) => state.updateKindState);
   const setSelectedNamespaces = useSessionStore((state) => state.setSelectedNamespaces);
+
+  /** Apply a namespace scope and remember newly chosen namespaces (max 5). */
+  const applyNamespaceSelection = (next: string[]) => {
+    setSelectedNamespaces(clusterId, next);
+    const added = next.filter((namespace) => !selectedNamespaces.includes(namespace));
+    if (added.length === 0) return;
+    const merged = [...added, ...recentNamespaces.filter((namespace) => !added.includes(namespace))].slice(0, 5);
+    void updateSettings({
+      recentNamespaces: { ...(settings?.recentNamespaces ?? {}), [clusterId]: merged },
+    });
+  };
   const openDetails = useSessionStore((state) => state.openDetails);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const closeDetails = useSessionStore((state) => state.closeDetails);
@@ -172,9 +191,24 @@ export function ResourceBrowser({
     return undefined;
   }, [resources, selectedKind]);
 
-  const refreshSeconds = active ? (settings?.refreshIntervalSeconds ?? 30) : 0;
+  const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 30;
+  const lowApiLoad = settings?.reduceApiLoad ?? false;
+  // Low API load keeps the watches (the primary source) but stretches every
+  // fallback poll: list fallback, warnings, counts, metrics and details.
+  const refreshSeconds = active
+    ? lowApiLoad && baseRefreshSeconds > 0
+      ? Math.max(baseRefreshSeconds, 300)
+      : baseRefreshSeconds
+    : 0;
   const toolbarFontScale = (settings?.fontScale ?? 1) * ((settings?.tableToolbarFontSize ?? 14) / 14);
-  const list = useResourceList({ clusterId, resource, namespaces: selectedNamespaces, refreshSeconds });
+  const watchEnabled = settings?.liveWatch ?? true;
+  const list = useResourceList({
+    clusterId,
+    resource,
+    namespaces: selectedNamespaces,
+    refreshSeconds,
+    watchEnabled,
+  });
 
   const kindState: KindState = hasSession && resource
     ? (kindStates[`${resource.apiVersion}|${resource.kind}`] ?? emptyKindState())
@@ -269,12 +303,14 @@ export function ResourceBrowser({
   const warningEvents = useWarningEvents({
     clusterId,
     namespaces: selectedNamespaces,
-    active: active && !resource?.isCrd && WARNING_KINDS.has(resource?.kind ?? ""),
+    active,
+    applicable: !resource?.isCrd && WARNING_KINDS.has(resource?.kind ?? ""),
     refreshSeconds,
   });
   const nodePodCounts = useNodePodCounts({
     clusterId,
-    active: active && !resource?.isCrd && resource?.kind === "Node",
+    active,
+    applicable: !resource?.isCrd && resource?.kind === "Node",
     refreshSeconds,
   });
   const openRef = (target: { kind: string; name: string; namespace?: string; apiVersion?: string }) => {
@@ -324,15 +360,12 @@ export function ResourceBrowser({
     [showNamespace, claimPods, serviceEndpoints, warningEvents, nodePodCounts, metrics],
   );
 
-  const searchError = useMemo(() => {
-    if (!kindState.search || !kindState.regex) return false;
-    try {
-      new RegExp(kindState.search);
-      return false;
-    } catch {
-      return true;
-    }
-  }, [kindState.search, kindState.regex]);
+  const searchField: ResourceSearchField = kindState.searchField ?? "name";
+
+  const searchError = useMemo(
+    () => searchPatternError(kindState.search, searchField, kindState.regex),
+    [kindState.search, searchField, kindState.regex],
+  );
 
   // A10: the input writes the store per keystroke (the box stays instant),
   // but the inventory scan runs only after typing pauses.
@@ -356,30 +389,22 @@ export function ResourceBrowser({
     return keys;
   }, [columns]);
 
-  // The search box narrows by resource name only. Namespace, status, labels and
-  // every other cell are narrowed with the column filters — a term like
-  // `salt-operator` must not pull in every pod that merely lives in that
-  // namespace (Radar-style table semantics for names, explicit filters for the
-  // rest).
-  const searching = debouncedSearch.trim().length > 0;
+  // The search box scans one field at a time. Name is the default; the label
+  // and annotation buttons switch it to metadata keys, and `key=value` narrows
+  // the value. Metadata comes from the already-loaded objects and is read only
+  // while one of those modes is active — switching the mode never fetches.
+  const searchMatcher = useMemo(
+    () => createResourceSearchMatcher(debouncedSearch, searchField, kindState.regex),
+    [debouncedSearch, searchField, kindState.regex],
+  );
 
   // Status parsing is the expensive part of the filter scan; the shared cache
   // in lib/status.ts reuses results for object references P2 kept stable.
   const { rows: filtered, problemCount } = useMemo(() => {
-    const term = debouncedSearch.trim();
-    let regex: RegExp | null = null;
-    if (term && kindState.regex) {
-      try {
-        regex = new RegExp(term, "i");
-      } catch {
-        regex = null;
-      }
-    }
-    const needle = term.toLowerCase();
     const filterColumns = Object.entries(kindState.filters)
       .filter(([, values]) => values.length > 0)
       .map(([key, values]) => ({ column: columns.find((entry) => entry.key === key), values }));
-    const narrowing = searching || (problemsOnly && Boolean(resource)) || filterColumns.length > 0;
+    const narrowing = searchMatcher !== null || (problemsOnly && Boolean(resource)) || filterColumns.length > 0;
 
     let problems = 0;
     const rows: KubeObject[] = [];
@@ -392,10 +417,7 @@ export function ResourceBrowser({
         if (isProblem) problems += 1;
       }
       if (!narrowing) continue;
-      if (searching) {
-        const name = String(row.metadata?.name ?? "");
-        if (regex ? !regex.test(name) : !name.toLowerCase().includes(needle)) continue;
-      }
+      if (searchMatcher && !searchMatcher(row)) continue;
       if (problemsOnly && resource && !isProblem) continue;
       let passes = true;
       for (const { column, values } of filterColumns) {
@@ -409,16 +431,7 @@ export function ResourceBrowser({
       rows.push(row);
     }
     return narrowing ? { rows, problemCount: problems } : { rows: list.items, problemCount: problems };
-  }, [
-    list.items,
-    resource,
-    debouncedSearch,
-    searching,
-    kindState.regex,
-    kindState.filters,
-    problemsOnly,
-    columns,
-  ]);
+  }, [list.items, resource, searchMatcher, kindState.filters, problemsOnly, columns]);
 
   const sortedRef = useRef<ReturnType<typeof sortObjects>>([]);
   const sortedInputRef = useRef<KubeObject[]>([]);
@@ -813,6 +826,7 @@ export function ResourceBrowser({
 
   const deleteObject = async () => {
     if (!resource || !dialog?.object) return;
+    const mode = dialog.deleteMode ?? "delete";
     setDialogError(null);
     setBusy(true);
     try {
@@ -824,10 +838,17 @@ export function ResourceBrowser({
           namespace: dialog.object.metadata?.namespace,
           name: dialog.object.metadata?.name,
           propagationPolicy: "Background",
-          force: dialog.force,
+          deleteMode: mode,
         }),
       );
-      toast.success(dialog.force ? "Resource force-deleted" : "Resource deleted", `${resource.kind}/${dialog.object.metadata?.name}`);
+      toast.success(
+        mode === "force_delete"
+          ? "Resource force-deleted"
+          : mode === "force_finalize"
+            ? "Finalizers cleared — deletion will complete"
+            : "Resource deleted",
+        `${resource.kind}/${dialog.object.metadata?.name}`,
+      );
       setDialog(null);
       await list.refresh(true);
     } catch (error) {
@@ -986,6 +1007,7 @@ export function ResourceBrowser({
   const contextObject = menu?.object;
   const contextTarget = diffTarget(contextObject);
   const contextIsPinned = Boolean(contextTarget && compareSelection && sameTarget(contextTarget, compareSelection));
+  const deleteMode = dialog?.deleteMode ?? "delete";
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface">
@@ -1039,18 +1061,24 @@ export function ResourceBrowser({
         </div>
         <SiblingSwitcher clusterId={clusterId} resources={resources} />
 
-        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 shrink items-center gap-1.5">
           {resource.namespaced ? (
             <NamespacePicker
               namespaces={namespaces}
               value={selectedNamespaces}
-              onChange={(next) => setSelectedNamespaces(clusterId, next)}
+              recent={recentNamespaces}
+              onChange={applyNamespaceSelection}
               showSystemNamespaces={settings?.showSystemNamespaces ?? false}
               onShowSystemNamespacesChange={(show) => void updateSettings({ showSystemNamespaces: show })}
             />
           ) : null}
 
-          <div className="w-64 min-w-40 shrink xl:w-80">
+          <div
+            className={cn(
+              "min-w-0 shrink-0",
+              resource.namespaced && selectedNamespaces.length > 0 ? "w-[280px]" : "w-[300px]",
+            )}
+          >
             <SearchInput
               ref={searchRef}
               value={kindState.search}
@@ -1058,8 +1086,78 @@ export function ResourceBrowser({
               regex={kindState.regex}
               onRegexChange={(regex) => setKindPatch({ regex })}
               regexError={searchError}
-              placeholder={`Search ${kindLabel(resource.kind, resource.plural).toLowerCase()}…`}
-              title="Matches the resource name; use column filters for namespace, status and other cells"
+              trailing={
+                <div className="flex items-center gap-0.5" role="group" aria-label="Search field">
+                  <Tooltip
+                    side="bottom"
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="font-medium text-theme-text-primary">Search by label</div>
+                        <div><span className="font-mono">key</span> — any label key</div>
+                        <div><span className="font-mono">key=value</span> or <span className="font-mono">key: value</span></div>
+                        <div><span className="font-mono">=value</span> — any key with that value</div>
+                        <div>Regex works; without a separator it spans the whole <span className="font-mono">key=value</span> pair.</div>
+                      </div>
+                    }
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={searchField === "labels"}
+                      aria-label="Search by label keys"
+                      onClick={() => setKindPatch({ searchField: searchField === "labels" ? "name" : "labels" })}
+                      className={cn(
+                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                        searchField === "labels"
+                          ? "bg-skyhook-500/20 text-accent-text"
+                          : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+                      )}
+                    >
+                      <Tags className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip
+                    side="bottom"
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="font-medium text-theme-text-primary">Search by annotation</div>
+                        <div><span className="font-mono">key</span> — any annotation key</div>
+                        <div><span className="font-mono">key=value</span> or <span className="font-mono">key: value</span></div>
+                        <div><span className="font-mono">=value</span> — any key with that value</div>
+                        <div>Regex works; without a separator it spans the whole <span className="font-mono">key=value</span> pair.</div>
+                      </div>
+                    }
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={searchField === "annotations"}
+                      aria-label="Search by annotation keys"
+                      onClick={() => setKindPatch({ searchField: searchField === "annotations" ? "name" : "annotations" })}
+                      className={cn(
+                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                        searchField === "annotations"
+                          ? "bg-skyhook-500/20 text-accent-text"
+                          : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+                      )}
+                    >
+                      <ScrollText className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
+                </div>
+              }
+              placeholder={
+                searchField === "labels"
+                  ? "Search label keys or key=value…"
+                  : searchField === "annotations"
+                    ? "Search annotation keys or key=value…"
+                    : `Search ${kindLabel(resource.kind, resource.plural).toLowerCase()}…`
+              }
+              title={
+                searchField === "labels"
+                  ? "Matches label keys; add =value or : value to narrow the value. Regex applies."
+                  : searchField === "annotations"
+                    ? "Matches annotation keys; add =value or : value to narrow the value. Regex applies."
+                    : "Matches the resource name; use column filters for namespace, status and other cells"
+              }
               size="md"
             />
           </div>
@@ -1285,6 +1383,7 @@ export function ResourceBrowser({
             <Button
               variant="primary"
               size="sm"
+              className="w-[98px] justify-center"
               title="Create resources from YAML in the bottom dock"
               onClick={() => openYamlTab(clusterId)}
             >
@@ -1457,7 +1556,7 @@ export function ResourceBrowser({
           borders={settings?.tableBorders ?? true}
           podMetrics={metrics.pods}
           nodeMetrics={metrics.nodes}
-          onSelectNamespace={(namespace) => setSelectedNamespaces(clusterId, [namespace])}
+          onSelectNamespace={(namespace) => applyNamespaceSelection([namespace])}
           onOpenNode={(name) =>
             openDetails(clusterId, { clusterId, apiVersion: "v1", kind: "Node", name })
           }
@@ -1520,6 +1619,10 @@ export function ResourceBrowser({
           watchState={list.watchState}
           lastUpdated={list.lastUpdated}
           refreshSeconds={refreshSeconds}
+          lowLoad={lowApiLoad}
+          onToggleLowLoad={() => void updateSettings({ reduceApiLoad: !lowApiLoad })}
+          watchEnabled={watchEnabled}
+          onToggleWatch={() => void updateSettings({ liveWatch: !watchEnabled })}
         />
         {list.loadingAll || list.loadingMore ? (
           <LoadProgress
@@ -1582,7 +1685,11 @@ export function ResourceBrowser({
         <MenuItem
           icon={<FileCode className="h-3.5 w-3.5" />}
           onClick={() => {
-            if (contextObject) openTab(contextObject, "yaml");
+            if (contextObject) {
+              const key = diffTarget(contextObject);
+              if (key && (settings?.yamlInDock ?? true)) openYamlTab(clusterId, key, true);
+              else openTab(contextObject, "yaml");
+            }
             setMenu(null);
           }}
         >
@@ -1795,26 +1902,27 @@ export function ResourceBrowser({
           Copy kubectl command
         </MenuItem>
         <MenuSeparator />
-        <MenuItem
-          danger
-          icon={<Trash2 className="h-3.5 w-3.5" />}
-          onClick={() => {
-            setDialog({ type: "delete", object: contextObject });
-            setMenu(null);
-          }}
-        >
-          Delete…
-        </MenuItem>
-        <MenuItem
-          danger
-          icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
-          onClick={() => {
-            setDialog({ type: "delete", object: contextObject, force: true });
-            setMenu(null);
-          }}
-        >
-          Force delete…
-        </MenuItem>
+        {contextObject
+          ? deleteModesFor(contextObject, resource.kind).map((mode) => (
+              <MenuItem
+                key={mode}
+                danger
+                icon={
+                  mode === "force_finalize" ? (
+                    <Eraser className="h-3.5 w-3.5" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" />
+                  )
+                }
+                onClick={() => {
+                  setDialog({ type: "delete", object: contextObject, deleteMode: mode });
+                  setMenu(null);
+                }}
+              >
+                {mode === "delete" ? "Delete…" : mode === "force_delete" ? "Force delete…" : "Force finalize…"}
+              </MenuItem>
+            ))
+          : null}
       </ContextMenu>
 
       <SetImageDialog
@@ -1919,27 +2027,47 @@ export function ResourceBrowser({
         open={dialog?.type === "delete"}
         onClose={() => setDialog(null)}
         onConfirm={() => void deleteObject()}
-        title={dialog?.force ? `Force delete ${resource.kind}` : `Delete ${resource.kind}`}
-        confirmLabel={dialog?.force ? "Force delete" : "Delete resource"}
+        title={
+          deleteMode === "force_delete"
+            ? `Force delete ${resource.kind}`
+            : deleteMode === "force_finalize"
+              ? `Force finalize ${resource.kind}`
+              : `Delete ${resource.kind}`
+        }
+        confirmLabel={
+          deleteMode === "force_delete"
+            ? "Force delete"
+            : deleteMode === "force_finalize"
+              ? "Force finalize"
+              : "Delete resource"
+        }
         danger
         busy={busy}
         error={dialogError}
         acknowledgeLabel={
-          dialog?.force
+          deleteMode === "force_delete"
             ? "I understand force delete uses grace period 0 and may terminate pods abruptly. This cannot be undone."
-            : undefined
+            : deleteMode === "force_finalize"
+              ? "I understand clearing finalizers skips controller cleanup and cannot be undone."
+              : undefined
         }
         description={
           <>
             <p>
-              {dialog?.force ? "Force delete " : "Delete "}
+              {deleteMode === "force_delete"
+                ? "Force delete "
+                : deleteMode === "force_finalize"
+                  ? "Force finalize "
+                  : "Delete "}
               <span className="font-medium text-theme-text-primary">{dialog?.object?.metadata?.name}</span>
               {dialog?.object?.metadata?.namespace ? ` in ${dialog.object.metadata.namespace}` : ""}?
             </p>
             <p className="mt-2 text-xs text-theme-text-tertiary">
-              {dialog?.force
-                ? "The API server is asked for grace period 0 (kubectl delete --force --grace-period=0). Pods may be terminated abruptly."
-                : "Dependents use the Background propagation policy. This action cannot be undone."}
+              {deleteMode === "force_delete"
+                ? "The API server is asked for grace period 0 (kubectl delete --force --grace-period=0). Pods may be terminated abruptly. Finalizers are not touched."
+                : deleteMode === "force_finalize"
+                  ? "Removes metadata.finalizers from this terminating object so Kubernetes can finish the deletion. Controllers do not get a chance to clean up."
+                  : "Dependents use the Background propagation policy. This action cannot be undone."}
             </p>
           </>
         }
@@ -2142,11 +2270,19 @@ function Freshness({
   watchState,
   lastUpdated,
   refreshSeconds,
+  lowLoad,
+  onToggleLowLoad,
+  watchEnabled,
+  onToggleWatch,
 }: {
   loading: boolean;
   watchState: "connecting" | "live" | "error" | "off";
   lastUpdated: number | null;
   refreshSeconds: number;
+  lowLoad: boolean;
+  onToggleLowLoad: () => void;
+  watchEnabled: boolean;
+  onToggleWatch: () => void;
 }) {
   const [, setTick] = useState(0);
 
@@ -2157,22 +2293,26 @@ function Freshness({
 
   const label = loading
     ? "Loading…"
-    : watchState === "live"
-      ? "Live · watch"
-      : watchState === "connecting"
-        ? "Connecting watch…"
-        : watchState === "error"
-          ? refreshSeconds
-            ? `Polling ${refreshSeconds}s`
-            : "Paused"
-          : refreshSeconds
-            ? `Auto ${refreshSeconds}s`
-            : "Manual";
+    : !watchEnabled
+      ? refreshSeconds
+        ? `Polling ${refreshSeconds}s`
+        : "Manual"
+      : watchState === "live"
+        ? "Live · watch"
+        : watchState === "connecting"
+          ? "Connecting watch…"
+          : watchState === "error"
+            ? refreshSeconds
+              ? `Polling ${refreshSeconds}s`
+              : "Paused"
+            : refreshSeconds
+              ? `Auto ${refreshSeconds}s`
+              : "Manual";
 
   const age = lastUpdated ? Math.max(0, Math.round((Date.now() - lastUpdated) / 1000)) : null;
   // A live watch is not polled; its age grows without a 30s/60s boundary, so the
   // "ago" counter is only meaningful for polling/manual modes.
-  const showAge = age !== null && watchState !== "live";
+  const showAge = age !== null && (watchState !== "live" || !watchEnabled);
 
   return (
     <div className="ml-2 hidden items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:flex">
@@ -2180,6 +2320,8 @@ function Freshness({
         <LoaderCircle className="h-3 w-3 animate-spin" />
       ) : watchState === "error" ? (
         <Pause className="h-2.5 w-2.5 text-status-warning" />
+      ) : !watchEnabled ? (
+        <Pause className="h-2.5 w-2.5 text-theme-text-tertiary" />
       ) : (
         <span className="relative flex h-1.5 w-1.5">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-success-fill opacity-60" />
@@ -2188,6 +2330,66 @@ function Freshness({
       )}
       <span key={label} className="status-fade">{label}</span>
       {showAge ? <span className="tabular">· {age}s ago</span> : null}
+      <Tooltip
+        side="top"
+        content={
+          <div className="space-y-0.5">
+            <div className="font-medium text-theme-text-primary">
+              {watchEnabled ? "Live watches are on" : "Live watches are off"}
+            </div>
+            <div>
+              {watchEnabled
+                ? "Click to stop watch streams and poll at the selected interval."
+                : "Click to resume Kubernetes watch streams for this table."}
+            </div>
+          </div>
+        }
+      >
+        <button
+          type="button"
+          aria-pressed={watchEnabled}
+          aria-label={watchEnabled ? "Disable live watches" : "Enable live watches"}
+          onClick={onToggleWatch}
+          className={cn(
+            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            watchEnabled
+              ? "text-status-success hover:bg-status-success-bg"
+              : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+          )}
+        >
+          {watchEnabled ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+        </button>
+      </Tooltip>
+      <Tooltip
+        side="top"
+        content={
+          <div className="space-y-0.5">
+            <div className="font-medium text-theme-text-primary">
+              {lowLoad ? "Low API load is on" : "Low API load is off"}
+            </div>
+            <div>
+              {lowLoad
+                ? "Watches stay live; details poll every 60s and counts/fallback lists every 5 minutes. Click to turn it off."
+                : "Click to keep watches live but poll the details drawer every 60s and counts, warnings and fallback lists every 5 minutes."}
+            </div>
+          </div>
+        }
+      >
+        <button
+          type="button"
+          aria-pressed={lowLoad}
+          aria-label={lowLoad ? "Disable low API load" : "Enable low API load"}
+          onClick={onToggleLowLoad}
+          className={cn(
+            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            lowLoad
+              ? "text-status-success hover:bg-status-success-bg"
+              : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+          )}
+        >
+          <Leaf className="h-3 w-3" />
+        </button>
+      </Tooltip>
     </div>
   );
 }

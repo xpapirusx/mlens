@@ -83,7 +83,7 @@ export function Menu({ trigger, children, align = "start", side = "bottom", widt
             ref={panelRef}
             role="menu"
             tabIndex={-1}
-            className={cn("menu-surface fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none", className)}
+            className={cn("menu-surface motion-menu fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none", className)}
             style={{ left: position?.left ?? -9999, top: position?.top ?? -9999, width }}
           >
             {typeof children === "function" ? children({ close }) : children}

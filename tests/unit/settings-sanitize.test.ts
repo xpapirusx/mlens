@@ -1,0 +1,462 @@
+import { describe, expect, it } from "vitest";
+import type { AppSettings } from "@shared/types";
+import {
+  DEFAULT_CLUSTER_COLOR_RULES,
+  mergeSettings,
+  normalizeSettings,
+  sanitizeSettings,
+} from "../../src/main/settings/sanitize";
+
+const base = (patch: Partial<AppSettings> = {}): AppSettings =>
+  ({
+    theme: "dark",
+    colorTheme: "radar",
+    kubeconfigPaths: ["/a"],
+    favorites: [],
+    recentClusters: [],
+    clusterTabOrder: [],
+    catalogSort: "status",
+    clusterColors: {},
+    clusterColorRules: [...DEFAULT_CLUSTER_COLOR_RULES],
+    tableBorders: true,
+    smoothMouseWheel: false,
+    showPerformanceMetrics: false,
+    portForwardOpenBrowser: true,
+    refreshIntervalSeconds: 60,
+    reduceApiLoad: false,
+    liveWatch: true,
+    terminalFontSize: 13,
+    terminalFontFamily: "DM Mono",
+    terminalTheme: "match",
+    logTheme: "match",
+    confirmBeforeDelete: true,
+    showSystemNamespaces: false,
+    recentNamespaces: {},
+    sidebarWidth: 224,
+    dockHeight: 340,
+    dockFontSize: 13,
+    yamlInDock: true,
+    logsInDock: true,
+    tableRowHeight: 36,
+    tableToolbarFontSize: 14,
+    tableTextSize: 14,
+    tableFilterButtons: false,
+    fontScale: 1,
+    uiFontFamily: "DM Sans",
+    editorFontFamily: "DM Mono",
+    editorFontSize: 12,
+    editorLineNumbers: true,
+    editorMinimap: false,
+    editorTabSize: 2,
+    terminalCopyOnSelect: false,
+    timeZone: "local",
+    collapseCatalogGroups: true,
+    colorfulCatalogIcons: false,
+    favoriteKinds: [],
+    hiddenClusters: [],
+    hotbarOrder: [],
+    hotbarSlots: [],
+    hotbarPages: [[]],
+    hotbarPageIndex: 0,
+    hotbarWidth: 75,
+    hotbarIconSize: 40,
+    hotbarSlotsPerPage: 10,
+    annotationPresets: {},
+    labelPresets: {},
+    sidebarGroupOrder: [],
+    sidebarExpandedGroups: {},
+    sidebarCollapsed: false,
+    hiddenCatalogItems: [],
+    pinnedCatalogGroups: [],
+    catalogMoves: {},
+    catalogKindOrder: {},
+    tableColumnWidths: {},
+    tableColumnOrder: {},
+    tableSorts: {},
+    detailActionsCollapsed: {},
+    ...patch,
+  }) as AppSettings;
+
+describe("sanitizeSettings — enums and identifiers", () => {
+  it("drops unknown theme values but keeps known ones", () => {
+    expect(sanitizeSettings({ theme: "dark", colorTheme: "dracula" })).toMatchObject({
+      theme: "dark",
+      colorTheme: "dracula",
+    });
+    expect(sanitizeSettings({ theme: "neon" as never })).not.toHaveProperty("theme");
+    expect(sanitizeSettings({ colorTheme: "neon" as never })).not.toHaveProperty("colorTheme");
+    expect(sanitizeSettings({ catalogSort: "size" as never })).not.toHaveProperty("catalogSort");
+  });
+
+  it("deduplicates kubeconfig paths, favorites and saved identifiers", () => {
+    expect(
+      sanitizeSettings({
+        kubeconfigPaths: ["/a", "/a", 7 as never, "/b"],
+        favorites: ["c1", "c1"] as never,
+        hiddenClusters: ["c1", "c1", 3 as never] as never,
+        hotbarOrder: ["c2", "c2"] as never,
+        clusterTabOrder: ["c3", "c3", 8 as never] as never,
+        favoriteKinds: ["v1|Pod", "v1|Pod", 4 as never] as never,
+      }),
+    ).toMatchObject({
+      kubeconfigPaths: ["/a", "/b"],
+      favorites: ["c1"],
+      hiddenClusters: ["c1"],
+      hotbarOrder: ["c2"],
+      clusterTabOrder: ["c3"],
+      favoriteKinds: ["v1|Pod"],
+    });
+    expect(sanitizeSettings({ clusterTabOrder: "c1" as never })).not.toHaveProperty("clusterTabOrder");
+  });
+
+  it("drops malformed recent clusters and keeps the newest 20", () => {
+    const recent = Array.from({ length: 25 }, (_, index) => ({ id: `c${index}`, openedAt: index }));
+    const clean = sanitizeSettings({
+      recentClusters: [...recent, { id: 1 }, { openedAt: 1 }, null] as never,
+    });
+    expect(clean.recentClusters).toHaveLength(20);
+    expect(clean.recentClusters?.[0]).toEqual({ id: "c0", openedAt: 0 });
+  });
+
+  it("keeps at most five unique, non-empty recent namespaces per cluster", () => {
+    expect(
+      sanitizeSettings({
+        recentNamespaces: {
+          c1: ["a", "b", "a", "", 3, "c", "d", "e", "f"],
+          c2: "bad" as never,
+        } as never,
+      }),
+    ).toEqual({
+      recentNamespaces: {
+        c1: ["a", "b", "c", "d", "e"],
+      },
+    });
+  });
+});
+
+describe("sanitizeSettings — colour settings", () => {
+  it("keeps only well-formed manual colours", () => {
+    expect(
+      sanitizeSettings({
+        clusterColors: { c1: "#AABBCC", c2: "red", "": "#ffffff", c3: "#12345" } as never,
+      }),
+    ).toEqual({ clusterColors: { c1: "#AABBCC" } });
+  });
+
+  it("validates and caps colour rules", () => {
+    const rules = Array.from({ length: 105 }, (_, index) => ({
+      pattern: `p${index}`,
+      color: "#15803d",
+    }));
+    const clean = sanitizeSettings({
+      clusterColorRules: [
+        ...rules,
+        { pattern: "", color: "#15803d" },
+        { pattern: "x".repeat(201), color: "#15803d" },
+        { pattern: "ok", color: "green" },
+      ] as never,
+    });
+    expect(clean.clusterColorRules).toHaveLength(100);
+    expect(clean.clusterColorRules?.[0]).toEqual({ pattern: "p0", color: "#15803d" });
+  });
+});
+
+describe("sanitizeSettings — numbers", () => {
+  it("clamps intervals and sizes", () => {
+    expect(
+      sanitizeSettings({
+        refreshIntervalSeconds: 999,
+        terminalFontSize: 2,
+        sidebarWidth: 100,
+        dockHeight: 5000,
+        dockFontSize: 99,
+        tableToolbarFontSize: 1,
+        tableTextSize: 99,
+        hotbarWidth: 5,
+        hotbarIconSize: 100,
+        hotbarSlotsPerPage: 50,
+        fontScale: 9,
+        editorFontSize: 100,
+        editorTabSize: 0,
+      }),
+    ).toMatchObject({
+      refreshIntervalSeconds: 300,
+      terminalFontSize: 9,
+      sidebarWidth: 170,
+      dockHeight: 900,
+      dockFontSize: 16,
+      tableToolbarFontSize: 10,
+      tableTextSize: 22,
+      hotbarWidth: 30,
+      hotbarIconSize: 64,
+      hotbarSlotsPerPage: 20,
+      fontScale: 2,
+      editorFontSize: 24,
+      editorTabSize: 1,
+    });
+  });
+
+  it("rounds fractions and rejects a non-whitelisted row height", () => {
+    expect(sanitizeSettings({ refreshIntervalSeconds: 12.6, tableRowHeight: 37, fontScale: 1.234 })).toMatchObject({
+      refreshIntervalSeconds: 13,
+      tableRowHeight: 36,
+      fontScale: 1.23,
+    });
+  });
+
+  it("keeps a supported table row height", () => {
+    expect(sanitizeSettings({ tableRowHeight: 44 })).toMatchObject({ tableRowHeight: 44 });
+  });
+});
+
+describe("sanitizeSettings — fonts and booleans", () => {
+  it("validates font families and terminal themes", () => {
+    expect(
+      sanitizeSettings({
+        uiFontFamily: "Ubuntu",
+        editorFontFamily: "JetBrains Mono",
+        terminalFontFamily: "Fira Code",
+        terminalTheme: "light",
+        logTheme: "dark",
+        timeZone: "utc",
+      }),
+    ).toMatchObject({
+      uiFontFamily: "Ubuntu",
+      editorFontFamily: "JetBrains Mono",
+      terminalFontFamily: "Fira Code",
+      terminalTheme: "light",
+      logTheme: "dark",
+      timeZone: "utc",
+    });
+    expect(
+      sanitizeSettings({
+        uiFontFamily: "Comic Sans",
+        editorFontFamily: "Comic Sans",
+        terminalFontFamily: "Comic Sans",
+        terminalTheme: "solarized" as never,
+        logTheme: "solarized" as never,
+        timeZone: "mars" as never,
+      }),
+    ).toEqual({});
+  });
+
+  it("drops boolean settings with a non-boolean value", () => {
+    expect(
+      sanitizeSettings({
+        portForwardOpenBrowser: "yes" as never,
+        tableBorders: 1 as never,
+        smoothMouseWheel: null as never,
+        sidebarCollapsed: "no" as never,
+        liveWatch: "on" as never,
+        reduceApiLoad: 0 as never,
+        yamlInDock: "on" as never,
+        logsInDock: 1 as never,
+        tableFilterButtons: "yes" as never,
+        editorLineNumbers: "yes" as never,
+        terminalCopyOnSelect: 1 as never,
+      }),
+    ).toEqual({});
+  });
+});
+
+describe("sanitizeSettings — hotbar", () => {
+  it("slices the legacy slot list to the page capacity and blanks non-strings", () => {
+    expect(
+      sanitizeSettings({ hotbarSlotsPerPage: 4, hotbarSlots: ["a", "b", "c", "d", "e", 3] as never }),
+    ).toMatchObject({ hotbarSlots: ["a", "b", "c", "d"] });
+    expect(sanitizeSettings({ hotbarSlotsPerPage: 4, hotbarSlots: ["a", 3] as never })).toMatchObject({
+      hotbarSlots: ["a", null],
+    });
+  });
+
+  it("slices every page and caps the number of pages", () => {
+    const pages = Array.from({ length: 15 }, (_, index) =>
+      Array.from({ length: 12 }, (_value, slot) => `c${index}-${slot}`),
+    );
+    const clean = sanitizeSettings({ hotbarSlotsPerPage: 10, hotbarPages: pages as never });
+    expect(clean.hotbarPages).toHaveLength(12);
+    expect(clean.hotbarPages?.[0]).toHaveLength(10);
+    expect(clean.hotbarPages?.[0]?.[9]).toBe("c0-9");
+  });
+
+  it("always leaves at least one page and clamps the page index", () => {
+    expect(sanitizeSettings({ hotbarPages: [] as never })).toMatchObject({ hotbarPages: [[]] });
+    expect(sanitizeSettings({ hotbarPageIndex: -3 })).toMatchObject({ hotbarPageIndex: 0 });
+    expect(sanitizeSettings({ hotbarPageIndex: 2.7 })).toMatchObject({ hotbarPageIndex: 3 });
+    expect(sanitizeSettings({ hotbarPageIndex: Number.NaN })).not.toHaveProperty("hotbarPageIndex");
+    expect(sanitizeSettings({ hotbarPageIndex: Number.POSITIVE_INFINITY })).not.toHaveProperty(
+      "hotbarPageIndex",
+    );
+  });
+});
+
+describe("sanitizeSettings — maps and presets", () => {
+  it("keeps only string preset entries with a non-empty key", () => {
+    expect(
+      sanitizeSettings({
+        labelPresets: { app: "web", "": "x", count: 3 as never } as never,
+        annotationPresets: { note: "keep", other: null as never } as never,
+      }),
+    ).toEqual({
+      labelPresets: { app: "web" },
+      annotationPresets: { note: "keep" },
+    });
+  });
+
+  it("validates catalog maps and order lists", () => {
+    expect(
+      sanitizeSettings({
+        hiddenCatalogItems: ["a", "a", 1 as never] as never,
+        pinnedCatalogGroups: ["g", "g"] as never,
+        catalogMoves: { "kind:v1|Pod": "workloads", empty: "" } as never,
+        catalogKindOrder: { g: ["a", "a", 2 as never] } as never,
+        sidebarGroupOrder: ["x", 2 as never] as never,
+        sidebarExpandedGroups: { g: true, h: "yes" } as never,
+        detailActionsCollapsed: { "v1|Pod": true, "v1|Node": "yes" } as never,
+      }),
+    ).toMatchObject({
+      hiddenCatalogItems: ["a"],
+      pinnedCatalogGroups: ["g"],
+      catalogMoves: { "kind:v1|Pod": "workloads" },
+      catalogKindOrder: { g: ["a"] },
+      sidebarGroupOrder: ["x"],
+      sidebarExpandedGroups: { g: true },
+      detailActionsCollapsed: { "v1|Pod": true },
+    });
+  });
+
+  it("clamps column widths and keeps only valid sort/order entries", () => {
+    const clean = sanitizeSettings({
+      tableColumnWidths: { a: 40, b: 5000, c: "wide" as never, d: Number.NaN } as never,
+      tableColumnOrder: { a: ["x", "y"], b: "bad" } as never,
+      tableSorts: {
+        a: { key: "age", direction: "desc" },
+        b: { key: "", direction: "asc" },
+        c: { key: "name", direction: "up" },
+        d: null,
+      } as never,
+    });
+    expect(clean.tableColumnWidths).toEqual({ a: 60, b: 1200 });
+    expect(clean.tableColumnOrder).toEqual({ a: ["x", "y"] });
+    expect(clean.tableSorts).toEqual({ a: { key: "age", direction: "desc" } });
+  });
+});
+
+describe("sanitizeSettings — network, sync and Helm", () => {
+  it("validates the proxy mode and trims its fields", () => {
+    expect(
+      sanitizeSettings({
+        proxyMode: "manual",
+        proxyUrl: "  http://proxy:3128  ",
+        proxyUsername: " user ",
+        proxyPassword: " secret ",
+        allowUntrustedCAs: true,
+      }),
+    ).toMatchObject({
+      proxyMode: "manual",
+      proxyUrl: "http://proxy:3128",
+      proxyUsername: "user",
+      proxyPassword: " secret ",
+      allowUntrustedCAs: true,
+    });
+    expect(sanitizeSettings({ proxyMode: "bogus" as never })).not.toHaveProperty("proxyMode");
+    expect(sanitizeSettings({ allowUntrustedCAs: "yes" as never })).not.toHaveProperty("allowUntrustedCAs");
+  });
+
+  it("keeps only valid per-cluster proxy entries", () => {
+    const clean = sanitizeSettings({
+      clusterProxies: {
+        c1: { mode: "none", allowUntrustedCAs: true, url: "", username: 4 },
+        c2: { mode: "bogus", url: " proxy:8080 " },
+        "": { mode: "manual" },
+      } as never,
+    });
+    expect(clean.clusterProxies).toEqual({
+      c1: { mode: "none", allowUntrustedCAs: true },
+      c2: { url: "proxy:8080" },
+    });
+  });
+
+  it("deduplicates sync paths and validates the Helm settings", () => {
+    expect(
+      sanitizeSettings({
+        kubeconfigSyncPaths: [" /a ", "/a", "/b", 3 as never],
+        kubeconfigSyncManaged: ["/a", "/a", 5 as never] as never,
+        helmPath: "  /usr/local/bin/helm  ",
+        helmServerSide: true,
+        hotbarShowEmptySlots: true,
+      }),
+    ).toMatchObject({
+      kubeconfigSyncPaths: ["/a", "/b"],
+      kubeconfigSyncManaged: ["/a"],
+      helmPath: "/usr/local/bin/helm",
+      helmServerSide: true,
+      hotbarShowEmptySlots: true,
+    });
+    expect(sanitizeSettings({ helmServerSide: "yes" as never })).not.toHaveProperty("helmServerSide");
+    expect(sanitizeSettings({ hotbarShowEmptySlots: "yes" as never })).not.toHaveProperty(
+      "hotbarShowEmptySlots",
+    );
+  });
+});
+
+describe("normalizeSettings", () => {
+  it("seeds the starter colour rule only when the list is empty", () => {
+    expect(normalizeSettings(base({ clusterColorRules: [] })).clusterColorRules).toEqual(
+      DEFAULT_CLUSTER_COLOR_RULES,
+    );
+    const existing = [{ pattern: "prod", color: "#b91c1c" }];
+    expect(normalizeSettings(base({ clusterColorRules: existing })).clusterColorRules).toBe(existing);
+  });
+
+  it("migrates the legacy hotbarSlots array into page one", () => {
+    const settings = base({
+      hotbarPages: [[]],
+      hotbarSlots: ["a", "b", "c", "d", "e"],
+      hotbarSlotsPerPage: 4,
+    });
+    expect(normalizeSettings(settings).hotbarPages).toEqual([["a", "b", "c", "d"]]);
+  });
+
+  it("does not overwrite an already populated page", () => {
+    const pages = [["x"], ["y"]];
+    const settings = base({ hotbarPages: pages, hotbarSlots: ["legacy"] });
+    expect(normalizeSettings(settings).hotbarPages).toBe(pages);
+  });
+
+  it("keeps one page and a valid index", () => {
+    const settings = base({ hotbarPages: [], hotbarPageIndex: 5 });
+    expect(normalizeSettings(settings).hotbarPages).toEqual([[]]);
+    expect(normalizeSettings(settings).hotbarPageIndex).toBe(0);
+
+    const pages = [["a"], ["b"], ["c"]];
+    expect(normalizeSettings(base({ hotbarPages: pages, hotbarPageIndex: 9 })).hotbarPageIndex).toBe(2);
+    expect(normalizeSettings(base({ hotbarPages: pages, hotbarPageIndex: -1 })).hotbarPageIndex).toBe(0);
+    expect(normalizeSettings(base({ hotbarPages: pages, hotbarPageIndex: 1 })).hotbarPageIndex).toBe(1);
+  });
+});
+
+describe("mergeSettings", () => {
+  it("sanitises the patch and leaves rejected values out", () => {
+    const state = base({ theme: "dark" });
+    const next = mergeSettings(state, { theme: "neon" as never, fontScale: 9 });
+    expect(next.theme).toBe("dark");
+    expect(next.fontScale).toBe(2);
+  });
+
+  it("clamps the page index to the new page list and mirrors the active page", () => {
+    const state = base({ hotbarPages: [["a"], ["b"]], hotbarPageIndex: 1, hotbarSlots: ["old"] });
+    const next = mergeSettings(state, { hotbarPages: [["x"], ["y"]] });
+    expect(next.hotbarPageIndex).toBe(1);
+    expect(next.hotbarSlots).toEqual(["y"]);
+
+    const clamped = mergeSettings(state, { hotbarPages: [["only"]] });
+    expect(clamped.hotbarPageIndex).toBe(0);
+    expect(clamped.hotbarSlots).toEqual(["only"]);
+  });
+
+  it("keeps the legacy hotbarSlots mirror in sync even for unrelated patches", () => {
+    const state = base({ hotbarPages: [["a"], ["b"]], hotbarPageIndex: 1, hotbarSlots: ["stale"] });
+    expect(mergeSettings(state, { fontScale: 1.1 }).hotbarSlots).toEqual(["b"]);
+  });
+});

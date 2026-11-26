@@ -1219,22 +1219,6 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
           value: (object) => Number(object.status?.availableReplicas ?? 0),
           cell: (object) => <Mono>{object.status?.availableReplicas ?? 0}</Mono>,
         },
-        {
-          key: "images",
-          label: "Images",
-          width: 280,
-          defaultHidden: true,
-          value: (object) =>
-            ((object.spec?.template?.spec?.containers ?? []) as Array<{ image?: string }>)
-              .map((container) => container.image)
-              .join(", "),
-          cell: (object) => {
-            const images = ((object.spec?.template?.spec?.containers ?? []) as Array<{ image?: string }>).map(
-              (container) => container.image,
-            );
-            return <TextCell title={images.join("\n")}>{images.join(", ") || "–"}</TextCell>;
-          },
-        },
       );
       break;
     }

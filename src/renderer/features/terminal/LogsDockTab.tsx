@@ -13,10 +13,12 @@ export function LogsDockTab({
   clusterId,
   target,
   active,
+  container,
 }: {
   clusterId: string;
   target: ResourceKey;
   active: boolean;
+  container?: string;
 }) {
   const data = useResourceObject(clusterId, target, 0, active);
 
@@ -43,7 +45,7 @@ export function LogsDockTab({
   }
   return (
     <div className={cn("h-full min-h-0", !active && "hidden")}>
-      <LogsTab clusterId={clusterId} object={data.object} active={active} />
+      <LogsTab clusterId={clusterId} object={data.object} active={active} initialContainer={container} />
     </div>
   );
 }

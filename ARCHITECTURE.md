@@ -497,8 +497,10 @@ disconnects the cluster.
 - No component library is used for the product UI. Primitives (Button, Badge,
   Tooltip, Menu, Modal, ContextMenu, Collapse, Tabs, SearchInput, Toast,
   EmptyState) are small local components.
-- Monaco is bundled locally (no CDN) with its own worker; YAML highlighting is
-  registered explicitly. CSP allows blob workers for it.
+- Monaco is bundled locally (no CDN) with its own worker; YAML highlighting,
+  find/replace, folding and the VS Code line/comment editing contributions
+  (`linesOperations`, `comment`) are registered explicitly. CSP allows blob
+  workers for it.
 - xterm.js is bundled with fit/search/web-links addons.
 - Icons are `lucide-react`; a single kind→icon map is shared by the sidebar,
   sibling tabs, details header and command palette.

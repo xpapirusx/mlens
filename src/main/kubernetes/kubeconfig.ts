@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ClusterId, ClusterSummary, KubeconfigSource } from "@shared/types";
 import type { SettingsStore } from "../settings/store";
+import { applyConnectionProxy } from "../proxy";
 
 const ID_SEPARATOR = "::";
 
@@ -132,9 +133,14 @@ export class KubeconfigManager {
    * never modified: we export a copy with `current-context` (and optionally the
    * namespace) set to the mLens session.
    */
-  writeTerminalKubeconfig(id: ClusterId, directory: string, namespace?: string): string {
+  async writeTerminalKubeconfig(
+    id: ClusterId,
+    directory: string,
+    namespace?: string,
+  ): Promise<string> {
     const resolved = this.resolve(id);
     const kubeConfig = resolved.kubeConfig;
+    await applyConnectionProxy(kubeConfig, this.settings.get(), id);
     kubeConfig.makePathsAbsolute(path.dirname(resolved.kubeconfigPath));
     const context = kubeConfig.getContextObject(resolved.contextName);
     if (context && namespace) {

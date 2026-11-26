@@ -78,6 +78,37 @@ const WORKLOAD_KINDS = new Set([
   "CronJob",
 ]);
 
+/**
+ * Popular CRD stacks get a first-class sidebar placement instead of being
+ * buried in Custom Resources: networking controllers in Network, policy and
+ * scan reports in Access, Velero backups in Storage.
+ */
+function integrationCategory(group: string | undefined): string | null {
+  const value = group ?? "";
+  if (
+    value === "networking.istio.io" ||
+    value === "security.istio.io" ||
+    value.endsWith(".istio.io") ||
+    value === "traefik.io" ||
+    value === "traefik.containo.us" ||
+    value === "projectcontour.io" ||
+    value === "knative.dev" ||
+    value.endsWith(".knative.dev")
+  ) {
+    return "network";
+  }
+  if (
+    value === "kyverno.io" ||
+    value === "wgpolicyk8s.io" ||
+    value.endsWith(".kyverno.io") ||
+    value === "aquasecurity.github.io"
+  ) {
+    return "access-control";
+  }
+  if (value === "velero.io") return "storage";
+  return null;
+}
+
 /** Configuration and autoscaling kinds — the Config group. */
 const CONFIG_KINDS = new Set([
   "ConfigMap",
@@ -262,6 +293,20 @@ function sortResources(resources: ApiResourceInfo[]): ApiResourceInfo[] {
   });
 }
 
+function orderResources(resources: ApiResourceInfo[], order?: string[]): ApiResourceInfo[] {
+  const sorted = sortResources(resources);
+  if (!order?.length) return sorted;
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return sorted.sort((left, right) => {
+    const leftRank = rank.get(catalogKindKey(left));
+    const rightRank = rank.get(catalogKindKey(right));
+    if (leftRank === undefined && rightRank === undefined) return 0;
+    if (leftRank === undefined) return 1;
+    if (rightRank === undefined) return -1;
+    return leftRank - rightRank;
+  });
+}
+
 function makeGroup(meta: CategoryMeta): ResourceGroup {
   return { id: meta.id, title: meta.title, icon: meta.icon, order: meta.order, resources: [], total: 0 };
 }
@@ -294,6 +339,11 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
     if (kind === "CustomResourceDefinition" && !resource.isCrd) { crd = resource; continue; }
 
     if (resource.isCrd) {
+      const integration = integrationCategory(resource.group);
+      if (integration) {
+        byId.get(integration)!.resources.push(resource);
+        continue;
+      }
       const groupName = resource.group || "core";
       const id = `custom:${groupName}`;
       if (!customGroups.has(id)) {
@@ -517,12 +567,13 @@ function categoryGroup(id: string): ResourceGroup {
   };
 }
 
-/** Apply `catalogMoves` (kind/folder → top-level group) to the built tree. */
+/** Apply `catalogMoves` (kind/folder → group) and `catalogKindOrder` to the built tree. */
 export function applyCatalogMoves(
   groups: ResourceGroup[],
   moves: Record<string, string>,
+  kindOrder: Record<string, string[]> = {},
 ): ResourceGroup[] {
-  if (Object.keys(moves).length === 0) return groups;
+  if (Object.keys(moves).length === 0 && Object.keys(kindOrder).length === 0) return groups;
   const clones = groups.map(cloneCatalogGroup);
   const movedKinds: Array<{ resource: ApiResourceInfo; target: string }> = [];
   const movedChildren: Array<{ group: ResourceGroup; target: string }> = [];
@@ -553,8 +604,43 @@ export function applyCatalogMoves(
   }
 
   const ensureTarget = (id: string): ResourceGroup => {
-    const existing = clones.find((group) => group.id === id);
+    const findGroup = (groupId: string): ResourceGroup | undefined => {
+      for (const group of clones) {
+        if (group.id === groupId) return group;
+        const child = group.children?.find((entry) => entry.id === groupId);
+        if (child) return child;
+      }
+      return undefined;
+    };
+    const existing = findGroup(id);
     if (existing) return existing;
+    if (id.startsWith("custom:")) {
+      // A folder moved into an API-group folder that does not exist yet (or a
+      // kind dropped into a not-yet-created Custom Resources subgroup).
+      let parent = clones.find((group) => group.id === "custom");
+      if (!parent) {
+        parent = {
+          id: "custom",
+          title: "Custom Resources",
+          icon: Puzzle,
+          order: 90,
+          resources: [],
+          children: [],
+          total: 0,
+        };
+        clones.push(parent);
+      }
+      const created: ResourceGroup = {
+        id,
+        title: formatGroupName(id.slice("custom:".length)),
+        icon: Puzzle,
+        order: 0,
+        resources: [],
+        total: 0,
+      };
+      parent.children = [...(parent.children ?? []), created];
+      return created;
+    }
     const created = categoryGroup(id);
     clones.push(created);
     return created;
@@ -602,12 +688,12 @@ export function applyCatalogMoves(
   }
 
   for (const group of clones) {
-    group.resources = sortResources(group.resources);
+    group.resources = orderResources(group.resources, kindOrder[group.id]);
     if (group.children) {
       group.children = group.children
         .map((child) => ({
           ...child,
-          resources: sortResources(child.resources),
+          resources: orderResources(child.resources, kindOrder[child.id]),
           total: child.resources.length,
         }))
         .sort((a, b) => {

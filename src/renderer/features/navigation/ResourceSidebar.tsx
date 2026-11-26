@@ -31,6 +31,7 @@ import { countFor, useResourceCounts } from "./useResourceCounts";
 import { CatalogCustomizeDialog } from "./CatalogCustomizeDialog";
 import { errorText } from "../../lib/api";
 import { clusterShortName } from "../../lib/short-name";
+import { resolveClusterColor } from "../../lib/cluster-color";
 import { toast } from "../../design-system/components/Toast";
 
 // Stable fallbacks: selector results must keep their identity (React #185).
@@ -40,6 +41,7 @@ const EMPTY_GROUPS: Record<string, boolean> = {};
 const EMPTY_HIDDEN: string[] = [];
 const EMPTY_PINNED: string[] = [];
 const EMPTY_MOVES: Record<string, string> = {};
+const EMPTY_KIND_ORDER: Record<string, string[]> = {};
 const EMPTY_WARNINGS: string[] = [];
 
 export function ResourceSidebar({
@@ -79,8 +81,10 @@ export function ResourceSidebar({
   const hiddenItems = settings?.hiddenCatalogItems ?? EMPTY_HIDDEN;
   const pinnedGroups = settings?.pinnedCatalogGroups ?? EMPTY_PINNED;
   const catalogMoves = settings?.catalogMoves ?? EMPTY_MOVES;
+  const catalogKindOrder = settings?.catalogKindOrder ?? EMPTY_KIND_ORDER;
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [draggingItem, setDraggingItem] = useState<string | null>(null);
+  const [dragOverFavorite, setDragOverFavorite] = useState<number | null>(null);
 
   /** Persist a group's state globally so a new cluster opens the same way. */
   const rememberGroup = (group: string, expanded: boolean) => {
@@ -96,12 +100,16 @@ export function ResourceSidebar({
   const [search, setSearch] = useState("");
   const searching = search.trim().length > 0;
   const [draggingGroup, setDraggingGroup] = useState<string | null>(null);
-  const refreshSeconds = settings?.refreshIntervalSeconds ?? 30;
+  const [dragOverGroup, setDragOverGroup] = useState<string | null>(null);
+  const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 30;
+  const refreshSeconds = settings?.reduceApiLoad && baseRefreshSeconds > 0
+    ? Math.max(baseRefreshSeconds, 300)
+    : baseRefreshSeconds;
 
   const baseGroups = useMemo(() => buildResourceGroups(resources), [resources]);
   const movedGroups = useMemo(
-    () => applyCatalogMoves(baseGroups, catalogMoves),
-    [baseGroups, catalogMoves],
+    () => applyCatalogMoves(baseGroups, catalogMoves, catalogKindOrder),
+    [baseGroups, catalogMoves, catalogKindOrder],
   );
   const visibleGroups = useMemo(
     () => filterCatalogItems(movedGroups, hiddenItems),
@@ -197,7 +205,8 @@ export function ResourceSidebar({
     clusterId,
     namespaces: selectedNamespaces,
     resources: countResources,
-    refreshSeconds: active ? refreshSeconds : 0,
+    active,
+    refreshSeconds,
   });
 
   const selected = selectedKind;
@@ -226,6 +235,19 @@ export function ResourceSidebar({
       return resources.find((resource) => resource.apiVersion === apiVersion && resource.kind === kind);
     })
     .filter((resource): resource is (typeof resources)[number] => Boolean(resource));
+
+  /** Reorder a favorite (or pin a dragged kind) before the given favorite row. */
+  const reorderFavorite = (apiVersion: string, kind: string, targetIndex: number) => {
+    const key = `${apiVersion}|${kind}`;
+    const targetKey = favoriteKeys[targetIndex];
+    const from = favoriteKeys.indexOf(key);
+    if (from === targetIndex || (from === -1 && !targetKey)) return;
+    const next = [...favoriteKeys];
+    if (from !== -1) next.splice(from, 1);
+    const insertAt = targetKey ? next.indexOf(targetKey) : next.length;
+    next.splice(insertAt < 0 ? next.length : insertAt, 0, key);
+    void updateSettings({ favoriteKinds: next });
+  };
 
   // Collapsed mode: an icon rail of the catalog's top-level groups. Groups with
   // more than one kind (and Favorites) open an icon list; the active entry is
@@ -384,13 +406,45 @@ export function ResourceSidebar({
   // only exists to hide them when the rail gets busy.
   const favoritesExpanded = expandedGroups["__favorites"] ?? rememberedGroups["__favorites"] ?? true;
 
-  const renderKindRow = (resource: (typeof resources)[number], depth = 0) => {
+  const renderKindRow = (resource: (typeof resources)[number], depth = 0, favoriteIndex?: number) => {
     const Icon = getKindIcon(resource.kind, resource.group);
     const active = selected?.apiVersion === resource.apiVersion && selected?.kind === resource.kind;
     const count = countFor(counts.counts, resource);
     const pinned = favoriteKeys.includes(keyFor(resource));
     const indent = depth === 0 ? "pl-2" : depth === 1 ? "pl-6" : "pl-10";
     const itemKey = `${resource.apiVersion}|${resource.kind}`;
+    const favoriteDrop =
+      favoriteIndex === undefined
+        ? {}
+        : {
+            onDragOver: (event: React.DragEvent) => {
+              event.preventDefault();
+              event.stopPropagation();
+              event.dataTransfer.dropEffect = "move";
+              setDragOverFavorite(favoriteIndex);
+            },
+            onDragLeave: () => {
+              setDragOverFavorite((current) => (current === favoriteIndex ? null : current));
+            },
+            onDrop: (event: React.DragEvent) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setDragOverFavorite(null);
+              try {
+                const payload = JSON.parse(event.dataTransfer.getData(CATALOG_MOVE_MIME)) as {
+                  type?: string;
+                  apiVersion?: string;
+                  kind?: string;
+                };
+                if (payload.type === "kind" && payload.apiVersion && payload.kind) {
+                  reorderFavorite(payload.apiVersion, payload.kind, favoriteIndex);
+                }
+              } catch {
+                // Ignore malformed drag data.
+              }
+              setDraggingItem(null);
+            },
+          };
     return (
       <div
         key={`${resource.apiVersion}/${resource.kind}`}
@@ -408,7 +462,11 @@ export function ResourceSidebar({
           );
           setDraggingItem(itemKey);
         }}
-        onDragEnd={() => setDraggingItem(null)}
+        onDragEnd={() => {
+          setDraggingItem(null);
+          setDragOverFavorite(null);
+        }}
+        {...favoriteDrop}
         className={cn(
           "group relative flex w-full items-center rounded-md pr-1.5 text-[calc(13px*var(--font-scale))] transition-colors",
           indent,
@@ -416,6 +474,9 @@ export function ResourceSidebar({
             ? "selection-strong selection-text shadow-[inset_2px_0_0_var(--accent)]"
             : "text-theme-text-secondary hover:bg-theme-hover/70 hover:text-theme-text-primary",
           draggingItem === itemKey && "opacity-40",
+          favoriteIndex !== undefined &&
+            dragOverFavorite === favoriteIndex &&
+            "bg-skyhook-500/10 ring-1 ring-inset ring-skyhook-500/40",
         )}
       >
         <button
@@ -475,25 +536,10 @@ export function ResourceSidebar({
               event.dataTransfer.effectAllowed = "move";
               event.dataTransfer.setData("text/plain", group.id);
             },
-            onDragOver: (event: React.DragEvent) => {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-            },
-            onDrop: (event: React.DragEvent) => {
-              event.preventDefault();
-              const moveRaw = event.dataTransfer.getData(CATALOG_MOVE_MIME);
-              if (moveRaw) {
-                moveCatalogItem(moveRaw, group.id);
-                setDraggingGroup(null);
-                setDraggingItem(null);
-                return;
-              }
-              const source = event.dataTransfer.getData("text/plain") || draggingGroup;
-              if (source) reorderGroups(source, group.id);
+            onDragEnd: () => {
               setDraggingGroup(null);
-              setDraggingItem(null);
+              setDragOverGroup(null);
             },
-            onDragEnd: () => setDraggingGroup(null),
           }
         : {};
     const moveHandlers =
@@ -509,13 +555,66 @@ export function ResourceSidebar({
               );
               setDraggingItem(group.id);
             },
-            onDragEnd: () => setDraggingItem(null),
+            onDragEnd: () => {
+              setDraggingItem(null);
+              setDragOverGroup(null);
+            },
           }
         : {};
+    // Every group is a drop target, including Custom Resources API folders. A
+    // kind can move anywhere; a folder only moves to a top-level group (the
+    // catalog tree has one folder level).
+    const dropHandlers = !searching
+      ? {
+          onDragOver: (event: React.DragEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            event.dataTransfer.dropEffect = "move";
+            setDragOverGroup(group.id);
+          },
+          onDragLeave: () => {
+            setDragOverGroup((current) => (current === group.id ? null : current));
+          },
+          onDrop: (event: React.DragEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setDragOverGroup(null);
+            const moveRaw = event.dataTransfer.getData(CATALOG_MOVE_MIME);
+            if (moveRaw) {
+              if (depth > 0) {
+                try {
+                  const payload = JSON.parse(moveRaw) as { type?: string };
+                  if (payload.type === "group") return;
+                } catch {
+                  return;
+                }
+              }
+              moveCatalogItem(moveRaw, group.id);
+              setDraggingGroup(null);
+              setDraggingItem(null);
+              return;
+            }
+            if (depth === 0) {
+              const source = event.dataTransfer.getData("text/plain") || draggingGroup;
+              if (source) reorderGroups(source, group.id);
+              setDraggingGroup(null);
+              setDraggingItem(null);
+            }
+          },
+        }
+      : {};
 
     if (group.standalone && group.resources.length <= 1) {
       return (
-        <div key={group.id} {...dragHandlers} className={cn(draggingGroup === group.id && "opacity-40")}>
+        <div
+          key={group.id}
+          {...dragHandlers}
+          {...dropHandlers}
+          className={cn(
+            draggingGroup === group.id && "opacity-40",
+            dragOverGroup === group.id && "rounded-md bg-skyhook-500/10 ring-1 ring-inset ring-skyhook-500/40",
+          )}
+        >
           {group.resources[0] ? renderKindRow(group.resources[0], 0) : null}
         </div>
       );
@@ -539,11 +638,13 @@ export function ResourceSidebar({
         key={group.id}
         {...dragHandlers}
         {...moveHandlers}
+        {...dropHandlers}
         className={cn(
           "mb-0.5",
           depth > 0 && "mt-0.5",
           draggingGroup === group.id && "opacity-40",
           draggingItem === group.id && "opacity-40",
+          dragOverGroup === group.id && "rounded-md bg-skyhook-500/10 ring-1 ring-inset ring-skyhook-500/40",
         )}
       >
         <button
@@ -607,7 +708,22 @@ export function ResourceSidebar({
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-theme-border px-2.5 py-2.5">
         <div className="relative">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-gradient-to-br from-skyhook-500 to-skyhook-800 text-[calc(11px*var(--font-scale))] font-semibold text-white shadow-theme-sm">
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-md bg-gradient-to-br from-skyhook-500 to-skyhook-800 text-[calc(11px*var(--font-scale))] font-semibold text-white shadow-theme-sm"
+            style={
+              cluster
+                ? {
+                    background: resolveClusterColor(
+                      cluster.id,
+                      cluster.name,
+                      settings?.clusterColors,
+                      settings?.clusterColorRules,
+                      cluster.context,
+                    ),
+                  }
+                : undefined
+            }
+          >
             {clusterShortName(cluster?.name)}
           </div>
           <span
@@ -758,7 +874,11 @@ export function ResourceSidebar({
               }}
               aria-expanded={favoritesExpanded}
               className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-theme-hover/60 hover:text-theme-text-secondary"
-              title={favoritesExpanded ? "Collapse favorites" : "Expand favorites"}
+              title={
+                favoritesExpanded
+                  ? "Collapse favorites · drag a favorite onto another to reorder"
+                  : "Expand favorites"
+              }
             >
               <Star className="h-4 w-4 shrink-0 fill-current" />
               <span className="truncate">Favorites</span>
@@ -773,7 +893,9 @@ export function ResourceSidebar({
             </button>
             {favoritesExpanded ? (
               <div className="space-y-0.5">
-                {favoriteResources.map((resource) => renderKindRow(resource, 0))}
+                {favoriteResources.map((resource) =>
+                  renderKindRow(resource, 0, favoriteKeys.indexOf(keyFor(resource))),
+                )}
               </div>
             ) : null}
             {/* Separates the pinned kinds from the ordered menu below. */}
@@ -798,7 +920,7 @@ export function ResourceSidebar({
           </button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center justify-center px-1 pb-1.5">
+      <div className="flex shrink-0 items-center justify-end px-1 pb-1.5 pr-2">
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"

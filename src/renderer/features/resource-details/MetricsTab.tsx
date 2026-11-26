@@ -106,7 +106,7 @@ function MetricCard({
   limit,
   format,
   legend,
-  height = 88,
+  height = 120,
 }: {
   label: string;
   icon: ReactNode;
@@ -121,12 +121,12 @@ function MetricCard({
 }) {
   return (
     <div className="card-inner-lg min-w-0">
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-[calc(12px*var(--font-scale))] font-medium text-theme-text-secondary">
           {icon}
           {label}
         </span>
-        <span className="font-mono text-[calc(13px*var(--font-scale))] text-theme-text-primary">
+        <span className="font-mono text-[calc(16px*var(--font-scale))] font-semibold tabular-nums text-theme-text-primary">
           {current === undefined ? "–" : format(current)}
         </span>
       </div>
@@ -370,7 +370,7 @@ export function MetricsTab({
                       <MetricsChart
                         points={seriesPoints}
                         metric="cpu"
-                        height={46}
+                        height={68}
                         request={requestCpu}
                         limit={limitCpu}
                         format={(value) => formatCpuMilli(value)}
@@ -385,7 +385,7 @@ export function MetricsTab({
                       <MetricsChart
                         points={seriesPoints}
                         metric="memory"
-                        height={46}
+                        height={68}
                         request={requestMemory}
                         limit={limitMemory}
                         format={(value) => formatMemoryShort(value)}

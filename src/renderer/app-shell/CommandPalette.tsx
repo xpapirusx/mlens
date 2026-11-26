@@ -24,6 +24,7 @@ import { api, call } from "../lib/api";
 import { cn } from "../lib/cn";
 import { useModalLayer } from "../lib/overlay";
 import { themeToggle, useEffectiveDark } from "../lib/theme";
+import { bestFuzzyMatch, type FuzzyMatch } from "../lib/fuzzy";
 import type { ApiResourceInfo } from "@shared/types";
 
 // Stable fallback: selector results must keep their identity (React #185).
@@ -59,6 +60,8 @@ interface PaletteCommand {
   group: string;
   icon: ReactNode;
   hint?: string;
+  /** Extra searchable text (cluster name/context) for fuzzy matching. */
+  keywords?: string;
   run: () => void;
 }
 
@@ -113,11 +116,13 @@ export function CommandPalette({
 
     for (const cluster of clusters) {
       const connected = useSessionStore.getState().sessions[cluster.id]?.status === "connected";
+      const keywords = `${cluster.name} ${cluster.context} ${cluster.kubeconfigPath} ${cluster.server}`;
       output.push({
         id: `cluster-open-${cluster.id}`,
         label: `${connected ? "Open" : "Connect"} cluster: ${cluster.name}`,
         group: "Clusters",
         hint: cluster.context,
+        keywords,
         icon: <Server className="h-3.5 w-3.5" />,
         run: () => void openCluster(cluster.id),
       });
@@ -126,6 +131,7 @@ export function CommandPalette({
           id: `cluster-disconnect-${cluster.id}`,
           label: `Disconnect cluster: ${cluster.name}`,
           group: "Clusters",
+          keywords,
           icon: <Server className="h-3.5 w-3.5" />,
           run: () => void disconnectCluster(cluster.id),
         });
@@ -241,12 +247,32 @@ export function CommandPalette({
   ]);
 
   const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = query.trim();
     if (!term) return commands.slice(0, 200);
-    const matches = commands
-      .filter((command) => `${command.label} ${command.group} ${command.hint ?? ""}`.toLowerCase().includes(term))
-      .slice(0, 200);
-    return [...resourceHits, ...matches].slice(0, 200);
+
+    // Cluster names are fuzzy-matched so `mskprod`, `msk prod` or a context
+    // fragment finds the cluster even when it is not a literal substring.
+    const clusterMatches = commands
+      .filter((command) => command.group === "Clusters")
+      .map((command) => ({
+        command,
+        match: bestFuzzyMatch(
+          [command.label, command.keywords ?? "", command.hint ?? ""],
+          term,
+        ),
+      }))
+      .filter((entry): entry is { command: PaletteCommand; match: FuzzyMatch } => entry.match !== null)
+      .sort((left, right) => right.match.score - left.match.score)
+      .map((entry) => entry.command);
+
+    const needle = term.toLowerCase();
+    const otherMatches = commands.filter(
+      (command) =>
+        command.group !== "Clusters" &&
+        `${command.label} ${command.group} ${command.hint ?? ""}`.toLowerCase().includes(needle),
+    );
+
+    return [...resourceHits, ...clusterMatches, ...otherMatches].slice(0, 200);
   }, [commands, query, resourceHits]);
 
   // Global resource search: fan out to a curated set of kinds while the query

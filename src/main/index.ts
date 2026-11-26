@@ -7,15 +7,17 @@ import type { BrowserWindow as BrowserWindowType } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { IPC } from "@shared/ipc";
+import type { AppMenuCommand } from "@shared/types";
 import { SettingsStore } from "./settings/store";
 import { KubeconfigManager } from "./kubernetes/kubeconfig";
+import { KubeconfigSync } from "./kubernetes/kubeconfig-sync";
 import { ClusterManager } from "./kubernetes/cluster-manager";
 import { PtyManager } from "./terminal/pty-manager";
 import { PortForwardManager } from "./kubernetes/port-forwards";
 import { registerIpc } from "./ipc/register";
 import { augmentProcessPath } from "./path";
 
-const { app, BrowserWindow, Menu, nativeTheme, shell } = electron;
+const { app, BrowserWindow, Menu, dialog, nativeTheme, shell } = electron;
 
 process.on("uncaughtException", (error) => console.error("[main uncaught]", error));
 process.on("unhandledRejection", (error) => console.error("[main unhandled]", error));
@@ -32,11 +34,17 @@ let mainWindow: BrowserWindowType | null = null;
 let settings: SettingsStore;
 let clusters: ClusterManager;
 let kubeconfigs: KubeconfigManager;
+let kubeconfigSync: KubeconfigSync;
 let terminals: PtyManager;
 let portForwards: PortForwardManager;
 
 function buildMenu(): void {
   const isMac = process.platform === "darwin";
+  const send = (command: AppMenuCommand): void => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.appMenuCommand, command);
+    }
+  };
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -44,6 +52,12 @@ function buildMenu(): void {
             label: app.name,
             submenu: [
               { role: "about" as const },
+              { type: "separator" as const },
+              {
+                label: "Settings…",
+                accelerator: "CmdOrCtrl+,",
+                click: () => send("open-settings"),
+              },
               { type: "separator" as const },
               { role: "services" as const },
               { type: "separator" as const },
@@ -59,6 +73,20 @@ function buildMenu(): void {
     {
       label: "File",
       submenu: [
+        {
+          label: "Add Clusters…",
+          click: () => send("open-catalog"),
+        },
+        ...(isMac
+          ? []
+          : [
+              {
+                label: "Settings…",
+                accelerator: "CmdOrCtrl+,",
+                click: () => send("open-settings"),
+              },
+            ]),
+        { type: "separator" as const },
         // No accelerator: ⌘W is handled by the renderer (close editor/cluster
         // tab) and must not close the window. Keep a menu item for the window.
         isMac
@@ -84,6 +112,15 @@ function buildMenu(): void {
     {
       label: "View",
       submenu: [
+        {
+          label: "Command Palette…",
+          click: () => send("open-command-palette"),
+        },
+        {
+          label: "Toggle Sidebar",
+          click: () => send("toggle-sidebar"),
+        },
+        { type: "separator" as const },
         ...(isDev
           ? [
               { role: "reload" as const },
@@ -103,6 +140,35 @@ function buildMenu(): void {
       submenu: [
         { role: "minimize" as const },
         ...(isMac ? [{ role: "zoom" as const }, { type: "separator" as const }, { role: "front" as const }] : []),
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [
+        {
+          label: "Changelog",
+          click: () => send("open-changelog"),
+        },
+        {
+          label: "Third-party notices",
+          click: () => send("open-notices"),
+        },
+        { type: "separator" as const },
+        {
+          label: "Kubernetes documentation",
+          click: () => void shell.openExternal("https://kubernetes.io/docs/"),
+        },
+        {
+          label: "About mLens",
+          click: () => {
+            void dialog.showMessageBox({
+              type: "info",
+              title: "About mLens",
+              message: `mLens ${app.getVersion()}`,
+              detail: `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+            });
+          },
+        },
       ],
     },
   ];
@@ -185,6 +251,8 @@ if (!singleInstance) {
   void app.whenReady().then(() => {
     settings = new SettingsStore();
     kubeconfigs = new KubeconfigManager(settings);
+    kubeconfigSync = new KubeconfigSync(settings);
+    kubeconfigSync.start();
     clusters = new ClusterManager(kubeconfigs, settings);
     terminals = new PtyManager();
     portForwards = new PortForwardManager((id) => clusters.connection(id));
@@ -221,6 +289,7 @@ if (!singleInstance) {
 
   app.on("before-quit", () => {
     settings?.flush();
+    kubeconfigSync?.stop();
     portForwards?.closeAll();
     clusters?.disposeAll();
     terminals?.closeAll();

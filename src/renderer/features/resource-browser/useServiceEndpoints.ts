@@ -24,18 +24,22 @@ export function useServiceEndpoints({
   refreshSeconds: number;
 }): Map<string, number> {
   const [endpoints, setEndpoints] = useState<KubeObject[]>([]);
+  const [nonce, setNonce] = useState(0);
   const stableRef = useRef<Map<string, number>>(new Map());
-  const enabled = active && !resource?.isCrd && resource?.kind === "Service";
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+  const applicable = !resource?.isCrd && resource?.kind === "Service";
   const scopeKey = namespaces.join("|");
 
   useEffect(() => {
-    if (!enabled) {
+    if (!applicable) {
       setEndpoints([]);
       return;
     }
     let disposed = false;
-    const load = async (quiet: boolean) => {
-      if (!quiet) setEndpoints([]);
+    const load = async () => {
       const scopes = namespaces.length ? namespaces : [undefined];
       const results = await Promise.allSettled(
         scopes.map((namespace) =>
@@ -49,14 +53,20 @@ export function useServiceEndpoints({
       }
       setEndpoints(found);
     };
-    void load(false);
-    const interval =
-      refreshSeconds > 0 ? window.setInterval(() => void load(true), Math.max(30, refreshSeconds) * 1000) : null;
+    void load();
     return () => {
       disposed = true;
-      if (interval) window.clearInterval(interval);
     };
-  }, [enabled, clusterId, scopeKey, refreshSeconds]);
+  }, [applicable, clusterId, scopeKey, nonce]);
+
+  useEffect(() => {
+    if (!applicable || !refreshSeconds) return;
+    const interval = window.setInterval(() => {
+      if (!activeRef.current || document.hidden) return;
+      setNonce((value) => value + 1);
+    }, Math.max(30, refreshSeconds) * 1000);
+    return () => window.clearInterval(interval);
+  }, [applicable, refreshSeconds]);
 
   return useMemo(() => {
     const built = new Map<string, number>();

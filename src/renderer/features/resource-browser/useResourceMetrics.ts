@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiResourceInfo, KubeObject } from "@shared/types";
 import { api, call } from "../../lib/api";
 import { parseCpu, parseMemory } from "../../lib/format";
@@ -77,6 +77,11 @@ export function useResourceMetrics(options: {
 }): MetricsState {
   const { clusterId, resource, resources, namespaces, refreshSeconds, active } = options;
   const [state, setState] = useState<MetricsState>(EMPTY);
+  const [nonce, setNonce] = useState(0);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
   const podMetrics = resources.find((entry) => entry.kind === "PodMetrics");
   const nodeMetrics = resources.find((entry) => entry.kind === "NodeMetrics");
@@ -90,11 +95,11 @@ export function useResourceMetrics(options: {
   // share of its node in the CPU/Memory tooltip.
   const wantsNodeUsage = (needsNodes || needsPods) && Boolean(nodeMetrics);
   const wantsNodeAllocatable = needsPods && Boolean(nodeResource);
-  const enabled = active && (needsPods ? Boolean(podMetrics) : needsNodes ? Boolean(nodeMetrics) : false);
+  const configured = needsPods ? Boolean(podMetrics) : needsNodes ? Boolean(nodeMetrics) : false;
   const scopeKey = [...namespaces].sort().join(",");
 
   useEffect(() => {
-    if (!enabled) {
+    if (!configured) {
       setState(EMPTY);
       return;
     }
@@ -184,26 +189,22 @@ export function useResourceMetrics(options: {
     };
 
     void load();
-    const interval = refreshSeconds > 0 ? Math.max(60, refreshSeconds) : 0;
-    if (!interval) return () => { disposed = true; };
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, interval * 1000);
     return () => {
       disposed = true;
-      window.clearInterval(timer);
     };
-  }, [
-    clusterId,
-    enabled,
-    needsPods,
-    needsNodes,
-    podMetrics,
-    nodeMetrics,
-    nodeResource,
-    scopeKey,
-    refreshSeconds,
-  ]);
+  }, [clusterId, configured, needsPods, needsNodes, podMetrics, nodeMetrics, nodeResource, scopeKey, nonce]);
+
+  // The interval is the only thing that depends on workspace visibility.
+  // Changing `refreshSeconds` (0 ↔ base when switching cluster tabs) must not
+  // refetch: the next visible tick does it.
+  useEffect(() => {
+    if (!configured || !refreshSeconds) return;
+    const timer = window.setInterval(() => {
+      if (!activeRef.current || document.hidden) return;
+      setNonce((value) => value + 1);
+    }, Math.max(60, refreshSeconds) * 1000);
+    return () => window.clearInterval(timer);
+  }, [configured, refreshSeconds]);
 
   return state;
 }

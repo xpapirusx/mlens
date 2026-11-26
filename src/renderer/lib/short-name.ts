@@ -2,7 +2,7 @@
  * Freelens' short cluster name, shared by the hotbar, catalog and sidebar so a
  * cluster always shows the same badge everywhere.
  *
- * Dashes are the preferred separator (`msk-avg-dev-iaas` → `MAD`). Names
+ * Dashes are the preferred separator (`msk-aaa-dev-iaas` → `MAD`). Names
  * without a dash fall back to the older heuristic: whitespace, then `-`/`_`,
  * then `@`, and finally the first two characters of a single word
  * (`production` → `PR`).

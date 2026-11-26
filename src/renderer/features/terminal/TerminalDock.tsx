@@ -384,6 +384,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   clusterId={clusterId}
                   target={tab.target}
                   active={active && tab.id === activeTab?.id}
+                  container={tab.container}
                 />
               ) : (
                 <TerminalView key={tab.id} target={tab.target} active={active && tab.id === activeTab?.id} />

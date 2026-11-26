@@ -1,6 +1,8 @@
-import { Box, Copy, Cpu, Database, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
+import { Box, Copy, Cpu, Database, Download, ExternalLink, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/components/Button";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
+import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { useEffect, useId, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
@@ -15,6 +17,7 @@ import { cn } from "../../lib/cn";
 import { isSuspended } from "../../lib/workload-actions";
 import { daysUntil, parseCertificate } from "../../lib/certificate";
 import { readJsonPath } from "../../lib/jsonpath";
+import { imageWebUrl } from "../../lib/image-url";
 import { NodeOverview } from "./NodeOverview";
 import { PermissionsSection } from "./PermissionsSection";
 import { PolicySection } from "./PolicySection";
@@ -23,6 +26,7 @@ import { useClaimObjects } from "./useDetailsData";
 import { ServiceOverview } from "./ServiceOverview";
 import { StorageOverview } from "./StorageOverview";
 import { NetworkPolicyOverview } from "./NetworkPolicyOverview";
+import { IntegrationSummary } from "./IntegrationsOverview";
 import {
   RoleBindingRbacSections,
   RoleBindingsSection,
@@ -296,11 +300,13 @@ function ContainerCard({
   container,
   order,
   init = false,
+  ephemeral = false,
   status,
 }: {
   container: Record<string, any>;
   order: number;
   init?: boolean;
+  ephemeral?: boolean;
   /** Runtime status from a Pod; workload templates have no status. */
   status?: Record<string, any>;
 }) {
@@ -311,8 +317,21 @@ function ContainerCard({
       ? "Ready"
       : stateKey === "waiting"
         ? (state.waiting?.reason ?? "Waiting")
-        : stateKey
+        : stateKey === "terminated"
+          ? state.terminated?.exitCode === 0
+            ? "Completed"
+            : `Exit ${state.terminated?.exitCode ?? "?"}`
+          : stateKey === "running"
+            ? "Running"
+            : stateKey
     : "template";
+  const stateTone = status
+    ? status.ready || (stateKey === "terminated" && state.terminated?.exitCode === 0)
+      ? "success"
+      : stateKey === "waiting"
+        ? "warning"
+        : "error"
+    : "unknown";
 
   return (
     <div
@@ -328,11 +347,10 @@ function ContainerCard({
         <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{order + 1}</span>
         <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
         {init ? <span className="badge-sm status-warning">init</span> : null}
+        {ephemeral ? <span className="badge-sm status-violet">ephemeral</span> : null}
         {status ? (
           <span
-            className={`badge-sm ${toneClass(
-              status.ready ? "success" : stateKey === "waiting" ? "warning" : "error",
-            )}`}
+            className={`badge-sm ${toneClass(stateTone)}`}
           >
             {stateLabel}
           </span>
@@ -346,7 +364,68 @@ function ContainerCard({
         ) : null}
       </div>
       <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
-        {container.image}
+        {(() => {
+          const url = imageWebUrl(container.image);
+          return (
+            <Menu
+              width={250}
+              align="start"
+              trigger={({ open, toggle }) => (
+                <button
+                  type="button"
+                  className={cn(
+                    "w-full text-left text-accent-text hover:underline focus-visible:outline-none",
+                    open && "underline",
+                  )}
+                  title="Image actions — open the registry, copy the reference or pull command"
+                  aria-label={`Image actions for ${container.image}`}
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  onClick={toggle}
+                >
+                  {container.image}
+                </button>
+              )}
+            >
+              {({ close }) => (
+                <>
+                  <MenuLabel>Image</MenuLabel>
+                  {url ? (
+                    <MenuItem
+                      icon={<ExternalLink />}
+                      onClick={() => {
+                        void api.app.openExternal(url);
+                        close();
+                      }}
+                    >
+                      Open registry page
+                    </MenuItem>
+                  ) : null}
+                  <MenuItem
+                    icon={<Copy />}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(container.image);
+                      toast.success("Image reference copied");
+                      close();
+                    }}
+                  >
+                    Copy reference
+                  </MenuItem>
+                  <MenuItem
+                    icon={<Download />}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(`docker pull ${container.image}`);
+                      toast.success("Pull command copied");
+                      close();
+                    }}
+                  >
+                    Copy “docker pull” command
+                  </MenuItem>
+                </>
+              )}
+            </Menu>
+          );
+        })()}
       </div>
       <ContainerLaunchParams container={container} />
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -399,9 +478,11 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   const containerStatuses = [
     ...(object.status?.initContainerStatuses ?? []),
     ...(object.status?.containerStatuses ?? []),
+    ...(object.status?.ephemeralContainerStatuses ?? []),
   ] as Array<Record<string, any>>;
   const initContainers = (object.spec?.initContainers ?? []) as Array<Record<string, any>>;
   const mainContainers = (object.spec?.containers ?? []) as Array<Record<string, any>>;
+  const ephemeralContainers = (object.spec?.ephemeralContainers ?? []) as Array<Record<string, any>>;
   const anchor = useId().replace(/[:]/g, "");
   const volumes = (object.spec?.volumes ?? []) as Array<Record<string, any>>;
   const allContainers = [
@@ -441,9 +522,23 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   ];
   const claimObjects = useClaimObjects(clusterId, object.metadata?.namespace, claimNames);
 
-  const renderContainer = (container: Record<string, any>, order: number, init: boolean) => {
+  const renderContainer = (
+    container: Record<string, any>,
+    order: number,
+    init: boolean,
+    ephemeral = false,
+  ) => {
     const status = containerStatuses.find((entry) => entry.name === container.name);
-    return <ContainerCard key={container.name} container={container} order={order} init={init} status={status} />;
+    return (
+      <ContainerCard
+        key={container.name}
+        container={container}
+        order={order}
+        init={init}
+        ephemeral={ephemeral}
+        status={status}
+      />
+    );
   };
 
   return (
@@ -506,7 +601,15 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         </div>
       </DetailSection>
 
-
+      {ephemeralContainers.length > 0 ? (
+        <DetailSection title="Ephemeral containers" icon={<Box />} count={ephemeralContainers.length}>
+          <div className="space-y-2">
+            {ephemeralContainers.map((container, index) =>
+              renderContainer(container, index, false, true),
+            )}
+          </div>
+        </DetailSection>
+      ) : null}
 
       {(() => {
         const containers = [
@@ -1791,6 +1894,8 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
           </div>
         </div>
       ) : null}
+
+      <IntegrationSummary object={object} />
 
       <div className="grid grid-cols-2 gap-2">
         {[

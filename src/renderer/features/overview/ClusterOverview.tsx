@@ -20,6 +20,8 @@ import { cn } from "../../lib/cn";
 import { formatBytes, formatCpu, parseCpu, parseMemory } from "../../lib/format";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { Spinner } from "../../design-system/components/Spinner";
+import { MetricsChart } from "../../design-system/components/MetricsChart";
+import { useClusterUsage } from "./useClusterUsage";
 
 interface KindCount {
   key: string;
@@ -101,6 +103,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   const [nodesError, setNodesError] = useState<string | null>(null);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [showAllWarnings, setShowAllWarnings] = useState(false);
+  const [rangeMinutes, setRangeMinutes] = useState<15 | 60>(15);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -108,7 +111,11 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   const singleNamespace = namespaces.length === 1 ? namespaces[0] : undefined;
   const scopeLabel = singleNamespace ? `in namespace ${singleNamespace}` : "across all namespaces";
   const cluster = clusters.find((entry) => entry.id === clusterId);
-  const refreshSeconds = settings?.refreshIntervalSeconds ?? 60;
+  const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 60;
+  const refreshSeconds =
+    settings?.reduceApiLoad && baseRefreshSeconds > 0
+      ? Math.max(baseRefreshSeconds, 300)
+      : baseRefreshSeconds;
 
   const byKind = useMemo(() => {
     const map = new Map<string, KindCount>();
@@ -239,7 +246,13 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
 
   const crdCount = resources.filter((resource) => resource.isCrd).length;
   const warningCount = warnings.length;
-  const openKind = (kind: string) => {
+  const usage = useClusterUsage({ clusterId, active: active && status === "connected" });
+  const chartPoints = useMemo(() => {
+    const cutoff = Date.now() - rangeMinutes * 60_000;
+    return (usage.history?.points ?? []).filter((point) => point.timestamp >= cutoff);
+  }, [usage.history, rangeMinutes]);
+  const latestUsage = chartPoints[chartPoints.length - 1];
+  const usageUnavailable = usage.history?.unavailable === true;  const openKind = (kind: string) => {
     const resource = resources.find((candidate) => candidate.kind === kind);
     if (resource) selectKind(clusterId, { apiVersion: resource.apiVersion, kind: resource.kind });
   };
@@ -305,6 +318,87 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               hint={eventsError ? "events unavailable" : warningCount > 0 ? "most recent 20 are fetched" : "none in scope"}
               tone={!eventsError && warningCount > 0 ? "warning" : undefined}
             />
+          </div>
+
+          <div className="rounded-lg border border-theme-border bg-theme-surface">
+            <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <Activity className="h-3.5 w-3.5" />
+              Usage
+              <span className="ml-auto flex items-center gap-1 font-normal normal-case">
+                {([15, 60] as const).map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    onClick={() => setRangeMinutes(minutes)}
+                    className={cn(
+                      "rounded border px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))]",
+                      rangeMinutes === minutes
+                        ? "border-skyhook-500/50 bg-skyhook-500/15 text-accent-text"
+                        : "border-theme-border text-theme-text-tertiary hover:bg-theme-hover",
+                    )}
+                  >
+                    {minutes}m
+                  </button>
+                ))}
+              </span>
+            </div>
+            {usageUnavailable ? (
+              <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                metrics.k8s.io is not available in this cluster. Usage history appears when
+                metrics-server (or a compatible metrics API) is installed.
+              </div>
+            ) : usage.error ? (
+              <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] text-status-warning">
+                Usage history unavailable: {usage.error}
+              </div>
+            ) : (
+              <div className="grid gap-3 p-3 lg:grid-cols-2">
+                <div className="min-w-0">
+                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                    <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+                      CPU
+                    </span>
+                    <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                      {latestUsage ? formatCpu(latestUsage.cpu) : "–"}
+                      <span className="text-theme-text-tertiary">
+                        {" "}
+                        / {totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"}
+                      </span>
+                    </span>
+                  </div>
+                  <MetricsChart
+                    points={chartPoints}
+                    metric="cpu"
+                    height={104}
+                    windowMs={rangeMinutes * 60_000}
+                    format={(value) => formatCpu(value)}
+                    emptyLabel="Waiting for the first node sample…"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="mb-1 flex items-baseline justify-between gap-2">
+                    <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+                      Memory
+                    </span>
+                    <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                      {latestUsage ? formatBytes(latestUsage.memory) : "–"}
+                      <span className="text-theme-text-tertiary">
+                        {" "}
+                        / {totals.memoryAllocatable ? formatBytes(totals.memoryAllocatable) : "–"}
+                      </span>
+                    </span>
+                  </div>
+                  <MetricsChart
+                    points={chartPoints}
+                    metric="memory"
+                    height={104}
+                    windowMs={rangeMinutes * 60_000}
+                    format={(value) => formatBytes(value)}
+                    emptyLabel="Waiting for the first node sample…"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid gap-3 lg:grid-cols-2">

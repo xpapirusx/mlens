@@ -20,9 +20,11 @@ interface TooltipProps {
   delay?: number;
   className?: string;
   wrapperClassName?: string;
+  /** Render the anchor but never show the floating content (e.g. active tab). */
+  disabled?: boolean;
 }
 
-export function Tooltip({ content, children, side = "bottom", delay = 260, className, wrapperClassName }: TooltipProps) {
+export function Tooltip({ content, children, side = "bottom", delay = 260, className, wrapperClassName, disabled = false }: TooltipProps) {
   const anchor = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const tooltipId = useId();
@@ -65,6 +67,7 @@ export function Tooltip({ content, children, side = "bottom", delay = 260, class
 
   const show = useCallback(
     (immediate = false) => {
+      if (disabled) return;
       clear();
       if (immediate) {
         place();
@@ -72,7 +75,7 @@ export function Tooltip({ content, children, side = "bottom", delay = 260, class
       }
       timer.current = window.setTimeout(place, delay);
     },
-    [clear, delay, place],
+    [clear, delay, disabled, place],
   );
 
   const hide = useCallback(() => {

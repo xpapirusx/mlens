@@ -3,6 +3,7 @@ import { IPC, type MlensApi } from "@shared/ipc";
 import type {
   AddKubeconfigResult,
   AppInfo,
+  AppMenuCommand,
   AppMetrics,
   AppSettings,
   ApplyYamlRequest,
@@ -10,13 +11,18 @@ import type {
   ClusterConnectResult,
   ClusterHealth,
   ClusterId,
+  ClusterUsageHistory,
+  ClusterUsageRequest,
   DeleteResourceRequest,
   ExecRequest,
+  HelmCliInfo,
   HelmReleaseDetail,
   HelmReleaseRequest,
   HelmReleaseSummary,
   HelmReleasesRequest,
   HelmRollbackRequest,
+  HelmUpgradeRequest,
+  HelmUpgradeResult,
   PatchResourceRequest,
   KubeObject,
   KubeconfigSource,
@@ -29,6 +35,7 @@ import type {
   MetricsHistory,
   MetricsHistoryRequest,
   NamespaceInfo,
+  PickFoldersResult,
   PodContainerInfo,
   PolicyResourceRequest,
   PolicyResourceResponse,
@@ -38,6 +45,8 @@ import type {
   RbacSubjectResponse,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectRulesRequest,
+  SelfSubjectRulesResponse,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceDiscoveryResult,
@@ -70,6 +79,7 @@ const api: MlensApi = {
     close: () => ipcRenderer.invoke(IPC.appClose) as Promise<void>,
     isMaximized: () => ipcRenderer.invoke(IPC.appIsMaximized) as Promise<boolean>,
     onWindowState: (callback) => on<boolean>(IPC.appWindowState, callback),
+    onMenuCommand: (callback) => on<AppMenuCommand>(IPC.appMenuCommand, callback),
   },
   clusters: {
     listKubeconfigs: () =>
@@ -82,6 +92,7 @@ const api: MlensApi = {
     addKubeconfigContent: (content, fileName) =>
       ipcRenderer.invoke(IPC.kubeconfigAddContent, content, fileName) as Promise<KubeconfigSource>,
     removeKubeconfig: (path) => ipcRenderer.invoke(IPC.kubeconfigRemove, path) as Promise<void>,
+    pickSyncFolders: () => ipcRenderer.invoke(IPC.kubeconfigPickSyncFolders) as Promise<PickFoldersResult>,
     connect: async (id) => {
       const result = (await ipcRenderer.invoke(IPC.clusterConnect, id)) as ClusterConnectResult;
       if (!result.ok) throw new Error(result.error);
@@ -117,11 +128,15 @@ const api: MlensApi = {
   metrics: {
     history: (request: MetricsHistoryRequest) =>
       ipcRenderer.invoke(IPC.metricsHistory, request) as Promise<MetricsHistory>,
+    clusterHistory: (request: ClusterUsageRequest) =>
+      ipcRenderer.invoke(IPC.metricsClusterHistory, request) as Promise<ClusterUsageHistory>,
   },
   rbac: {
     subject: (request: RbacSubjectRequest) =>
       ipcRenderer.invoke(IPC.rbacSubject, request) as Promise<RbacSubjectResponse>,
     role: (request: RbacRoleRequest) => ipcRenderer.invoke(IPC.rbacRole, request) as Promise<RbacRoleResponse>,
+    selfRules: (request: SelfSubjectRulesRequest) =>
+      ipcRenderer.invoke(IPC.rbacSelfRules, request) as Promise<SelfSubjectRulesResponse>,
   },
   policy: {
     resource: (request: PolicyResourceRequest) =>
@@ -131,6 +146,10 @@ const api: MlensApi = {
     list: (request: HelmReleasesRequest) => ipcRenderer.invoke(IPC.helmList, request) as Promise<HelmReleaseSummary[]>,
     get: (request: HelmReleaseRequest) => ipcRenderer.invoke(IPC.helmGet, request) as Promise<HelmReleaseDetail>,
     rollback: (request: HelmRollbackRequest) => ipcRenderer.invoke(IPC.helmRollback, request) as Promise<HelmReleaseDetail>,
+    cli: () => ipcRenderer.invoke(IPC.helmCli) as Promise<HelmCliInfo>,
+    pickChart: () => ipcRenderer.invoke(IPC.helmPickChart) as Promise<string | null>,
+    upgrade: (request: HelmUpgradeRequest) =>
+      ipcRenderer.invoke(IPC.helmUpgrade, request) as Promise<HelmUpgradeResult>,
   },
   portForward: {
     start: (request: PortForwardRequest) =>

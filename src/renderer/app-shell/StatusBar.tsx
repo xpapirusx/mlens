@@ -42,6 +42,12 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   }, []);
 
   useEffect(() => {
+    const open = () => setChangelogOpen(true);
+    window.addEventListener("mlens:open-changelog", open);
+    return () => window.removeEventListener("mlens:open-changelog", open);
+  }, []);
+
+  useEffect(() => {
     if (!showMetrics) {
       setMetrics(null);
       return;

@@ -66,6 +66,7 @@ export function LogsViewer({
   containers,
   initContainers = [],
   active = true,
+  initialContainer,
 }: {
   clusterId: string;
   namespace: string;
@@ -74,6 +75,8 @@ export function LogsViewer({
   initContainers?: string[];
   /** The dock/editor pane showing this viewer owns Ctrl+F; hidden ones do not. */
   active?: boolean;
+  /** Container requested from the Logs action menu. */
+  initialContainer?: string;
 }) {
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
@@ -92,7 +95,9 @@ export function LogsViewer({
     return list;
   }, [containers, initContainers]);
 
-  const [container, setContainer] = useState(containerOptions[0] ?? "");
+  const [container, setContainer] = useState(() =>
+    initialContainer && containerOptions.includes(initialContainer) ? initialContainer : (containerOptions[0] ?? ""),
+  );
   const [previous, setPrevious] = useState(false);
   const [tailLines, setTailLines] = useState(500);
   const [streamStopped, setStreamStopped] = useState(false);
@@ -125,6 +130,10 @@ export function LogsViewer({
   const pausedAtRef = useRef<number | null>(null);
   const latestEntryIdRef = useRef(buffer.latestEntryId);
   latestEntryIdRef.current = buffer.latestEntryId;
+
+  useEffect(() => {
+    if (initialContainer && containerOptions.includes(initialContainer)) setContainer(initialContainer);
+  }, [initialContainer, containerOptions]);
 
   useEffect(() => {
     if (containerOptions.length === 0) return;

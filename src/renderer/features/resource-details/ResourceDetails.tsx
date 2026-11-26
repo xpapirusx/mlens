@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   Box,
@@ -8,7 +8,6 @@ import {
   Copy,
   Maximize2,
   Minimize2,
-  MoreHorizontal,
   Pause,
   Pencil,
   Play,
@@ -43,7 +42,7 @@ import { SetImageDialog } from "./SetImageDialog";
 import { NodeDrainDialog } from "./NodeDrainDialog";
 import { NodeDebugDialog } from "./NodeDebugDialog";
 import { Tabs } from "../../design-system/components/Tabs";
-import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import {
@@ -128,12 +127,17 @@ export function ResourceDetails({
     ) ?? EMPTY_TABS;
   const activateResource = useSessionStore((state) => state.activateResource);
   const setPaneTab = useSessionStore((state) => state.setPaneTab);
+  const setPaneLogsContainer = useSessionStore((state) => state.setPaneLogsContainer);
+  const paneLogsContainer = useSessionStore(
+    (state) => state.sessions[clusterId]?.editor.panes.find((pane) => pane.id === paneId)?.logsContainer,
+  );
   const closePaneTab = useSessionStore((state) => state.closePaneTab);
   const minimizeDetails = useSessionStore((state) => state.minimizeDetails);
   const openInPane = useSessionStore((state) => state.openInPane);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const openLogsTab = useSessionStore((state) => state.openLogsTab);
   const settings = useCatalogStore((state) => state.settings);
+  const updateSettings = useCatalogStore((state) => state.updateSettings);
   const yamlInDock = settings?.yamlInDock ?? true;
   const logsInDock = settings?.logsInDock ?? true;
   const focusedPane = useSessionStore(
@@ -142,9 +146,32 @@ export function ResourceDetails({
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
+  const actionsKey = `${details.ref.apiVersion}|${details.ref.kind}`;
+  const actionsCollapsed = settings?.detailActionsCollapsed?.[actionsKey] ?? false;
+  const toggleActions = () => {
+    void updateSettings({
+      detailActionsCollapsed: {
+        ...(settings?.detailActionsCollapsed ?? {}),
+        [actionsKey]: !actionsCollapsed,
+      },
+    });
+  };
 
-  const refreshSeconds = settings?.refreshIntervalSeconds ?? 30;
-  const data = useResourceObject(clusterId, refKey, Math.min(15, refreshSeconds || 15), active);
+  const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 30;
+  const lowApiLoad = settings?.reduceApiLoad ?? false;
+  // Low API load keeps the drawer useful but stops the 15s object poll; the
+  // Events tab and other detail polls also slow down.
+  const detailRefreshSeconds =
+    baseRefreshSeconds > 0
+      ? lowApiLoad
+        ? Math.max(60, baseRefreshSeconds)
+        : Math.min(15, baseRefreshSeconds)
+      : 0;
+  const data = useResourceObject(clusterId, refKey, detailRefreshSeconds, active);
+  const refreshSeconds =
+    baseRefreshSeconds > 0 && lowApiLoad
+      ? Math.max(baseRefreshSeconds, 120)
+      : baseRefreshSeconds;
   const object = data.object;
   const suggestedPort = (() => {
     const containers =
@@ -277,6 +304,17 @@ export function ResourceDetails({
   const isPod = !isCustom && details.ref.kind === "Pod";
   const isNode = !isCustom && details.ref.kind === "Node";
   const caps = workloadCapabilities(details.ref.kind, details.ref.apiVersion);
+  // Generic CRs and Helm releases have no kind actions; an empty strip (and a
+  // chevron that would collapse nothing) is noise, so it is not rendered.
+  const hasActions =
+    isPod ||
+    isNode ||
+    caps.scalable ||
+    caps.restartable ||
+    caps.pausable ||
+    caps.suspendable ||
+    caps.triggerable ||
+    caps.imageEditable;
   const fullHeightTab = tab === "yaml" || tab === "logs";
 
   const actionTarget = () => ({
@@ -419,9 +457,6 @@ export function ResourceDetails({
             {kindLabel(details.ref.kind, resource?.plural)}
           </span>
           {object ? <DrawerStatus object={object} kind={details.ref.kind} /> : null}
-          {object?.metadata?.deletionTimestamp ? (
-            <span className="badge-sm status-degraded">Terminating</span>
-          ) : null}
           <span className="ml-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
             {details.ref.apiVersion}
           </span>
@@ -465,45 +500,6 @@ export function ResourceDetails({
                 setRequestYamlEdit(true);
               }}
             />
-            {caps.imageEditable ? (
-              <Menu
-                width={230}
-                align="end"
-                trigger={({ open, toggle }) => (
-                  <button
-                    type="button"
-                    onClick={toggle}
-                    aria-label="More resource actions"
-                    aria-haspopup="menu"
-                    aria-expanded={open}
-                    title="More resource actions"
-                    className={cn(
-                      "shell-icon-button h-8 w-8",
-                      open && "bg-theme-hover text-theme-text-primary",
-                    )}
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </button>
-                )}
-              >
-                {({ close }) => (
-                  <>
-                    <MenuLabel>
-                      {details.ref.kind}/{details.ref.name}
-                    </MenuLabel>
-                    <MenuItem
-                      icon={<Box className="h-3.5 w-3.5" />}
-                      onClick={() => {
-                        setSetImageOpen(true);
-                        close();
-                      }}
-                    >
-                      Set image…
-                    </MenuItem>
-                  </>
-                )}
-              </Menu>
-            ) : null}
             {isHelmRelease ? null : (
               <DetailIcon
                 icon={<Trash2 />}
@@ -577,19 +573,16 @@ export function ResourceDetails({
           ) : null}
         </div>
 
-        {/* Row 3: details tabs, with the kind actions as a separate group. */}
-        <div className="flex items-end gap-2 px-1.5">
+        {/* Row 3: details tabs and kind actions, on their own toolbar strip. */}
+        <div className="flex h-12 items-center gap-2 border-t border-theme-border bg-theme-base px-2">
           <Tabs<DetailTab>
             variant="underline"
-            className="min-w-0 flex-1 px-2"
+            className={cn(
+              "min-w-0",
+              actionsCollapsed || !hasActions ? "flex-1" : "max-w-[65%] shrink-0",
+            )}
             value={tab}
-            onChange={(next) => {
-              if (next === "yaml" && yamlInDock) {
-                openYamlTab(clusterId, refKey, false);
-                return;
-              }
-              setPaneTab(clusterId, paneId, next);
-            }}
+            onChange={(next) => setPaneTab(clusterId, paneId, next)}
             tabs={((isHelmRelease ? [
               { id: "overview", label: "Overview" },
             ] : [
@@ -618,18 +611,43 @@ export function ResourceDetails({
                 : []),
               ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
               { id: "yaml", label: "YAML" },
-            ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>).filter((entry) => !(yamlInDock && entry.id === "yaml"))}
+            ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>)}
           />
 
-          <div className="mb-1 flex shrink-0 items-center gap-1 border-l border-theme-border pl-2">
-            {isPod ? (
+          {hasActions ? (
+            <div
+              className={cn(
+                "flex h-full items-center gap-1 pl-1",
+                actionsCollapsed ? "shrink-0" : "min-w-0 flex-1 overflow-x-auto",
+              )}
+            >
+            <button
+              type="button"
+              onClick={toggleActions}
+              aria-expanded={!actionsCollapsed}
+              title={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
+              aria-label={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+            >
+              {actionsCollapsed ? (
+                <ChevronLeft className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
+            {!actionsCollapsed ? (
               <>
-                <DetailAction
-                  icon={<ScrollText />}
-                  label="Logs"
-                  onClick={() =>
-                    logsInDock ? openLogsTab(clusterId, refKey) : setPaneTab(clusterId, paneId, "logs")
-                  }
+                {isPod && object ? (
+              <>
+                <LogsAction
+                  object={object}
+                  onOpen={(container) => {
+                    if (logsInDock) openLogsTab(clusterId, refKey, container);
+                    else {
+                      setPaneLogsContainer(clusterId, paneId, container);
+                      setPaneTab(clusterId, paneId, "logs");
+                    }
+                  }}
                 />
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-theme-border" />
                 <DetailAction icon={<SquareTerminal />} label="Exec" onClick={() => void openShell()} />
@@ -716,9 +734,20 @@ export function ResourceDetails({
                     onClick={() => void trigger()}
                   />
                 ) : null}
+
+                {caps.imageEditable ? (
+                  <DetailAction
+                    icon={<Box />}
+                    label="Set image"
+                    onClick={() => setSetImageOpen(true)}
+                  />
+                ) : null}
               </>
             ) : null}
-          </div>
+              </>
+            ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
       <div className={cn("min-h-0 flex-1", fullHeightTab ? "overflow-hidden" : "overflow-y-auto")}>
@@ -804,6 +833,7 @@ export function ResourceDetails({
                 clusterId={clusterId}
                 object={object}
                 active={active && focusedPane && !logsInDock}
+                initialContainer={logsInDock ? undefined : paneLogsContainer}
               />
             ) : null}
             {tab === "metrics" && (isPod || isNode) ? (
@@ -979,24 +1009,178 @@ export function ResourceDetails({
   );
 }
 
+function LogsAction({
+  object,
+  onOpen,
+}: {
+  object: KubeObject;
+  onOpen: (container?: string) => void;
+}) {
+  const entries = logContainers(object);
+  if (entries.length === 0) {
+    return <DetailAction icon={<ScrollText />} label="Logs" onClick={() => onOpen()} />;
+  }
+  if (entries.length === 1) {
+    const only = entries[0]!;
+    return (
+      <DetailAction
+        icon={<ScrollText />}
+        label="Logs"
+        title={`Open ${only.name} logs`}
+        onClick={() => onOpen(only.name)}
+      />
+    );
+  }
+  return (
+    <Menu
+      width={280}
+      align="start"
+      trigger={({ open, toggle }) => (
+        <button
+          type="button"
+          onClick={toggle}
+          title={`Logs — ${entries.length} containers; choose which one to open`}
+          aria-label="Open logs for a container"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className={cn(
+            "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            actionToneFor("Logs"),
+            open && "bg-status-info-bg",
+          )}
+        >
+          <ScrollText />
+          Logs
+          <ChevronDown className="!h-3 !w-3" />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <>
+          <MenuLabel>Open logs</MenuLabel>
+          {entries.map((entry, index) => {
+            const previous = entries[index - 1];
+            return (
+              <Fragment key={`${entry.kind}-${entry.name}`}>
+                {previous && previous.kind !== entry.kind ? <MenuSeparator /> : null}
+                <MenuItem
+                  icon={
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        entry.tone === "success"
+                          ? "bg-status-success-fill"
+                          : entry.tone === "warning"
+                            ? "bg-status-warning-fill"
+                            : entry.tone === "error"
+                              ? "bg-status-error-fill"
+                              : "bg-theme-text-disabled/50",
+                      )}
+                    />
+                  }
+                  shortcut={entry.state}
+                  onClick={() => {
+                    onOpen(entry.name);
+                    close();
+                  }}
+                >
+                  <span className="truncate">
+                    {entry.name}
+                    {entry.kind === "init" ? (
+                      <span className="ml-1 text-theme-text-tertiary">(init)</span>
+                    ) : entry.kind === "ephemeral" ? (
+                      <span className="ml-1 text-theme-text-tertiary">(ephemeral)</span>
+                    ) : null}
+                  </span>
+                </MenuItem>
+              </Fragment>
+            );
+          })}
+        </>
+      )}
+    </Menu>
+  );
+}
+
+interface LogContainerEntry {
+  name: string;
+  kind: "main" | "init" | "ephemeral";
+  state: string;
+  tone: "success" | "warning" | "error" | "neutral";
+}
+
+function logContainers(object: KubeObject): LogContainerEntry[] {
+  const spec = (object.spec ?? {}) as Record<string, any>;
+  const statuses = new Map<string, Record<string, any>>();
+  for (const status of [
+    ...((object.status?.initContainerStatuses ?? []) as Array<Record<string, any>>),
+    ...((object.status?.containerStatuses ?? []) as Array<Record<string, any>>),
+    ...((object.status?.ephemeralContainerStatuses ?? []) as Array<Record<string, any>>),
+  ]) {
+    if (status?.name) statuses.set(String(status.name), status);
+  }
+  const toEntry = (container: Record<string, any>, kind: LogContainerEntry["kind"]): LogContainerEntry => {
+    const status = statuses.get(String(container.name));
+    const key = status?.state && typeof status.state === "object" ? Object.keys(status.state)[0] : undefined;
+    if (!status) return { name: String(container.name), kind, state: "not started", tone: "neutral" };
+    if (key === "running") {
+      return {
+        name: String(container.name),
+        kind,
+        state: status.ready ? "running" : "starting",
+        tone: status.ready ? "success" : "warning",
+      };
+    }
+    if (key === "terminated") {
+      const code = status.state.terminated?.exitCode;
+      return {
+        name: String(container.name),
+        kind,
+        state: code === 0 ? "completed" : `exit ${code ?? "?"}`,
+        tone: code === 0 ? "success" : "error",
+      };
+    }
+    if (key === "waiting") {
+      const reason = String(status.state.waiting?.reason ?? "waiting");
+      return {
+        name: String(container.name),
+        kind,
+        state: reason,
+        tone: ["ContainerCreating", "PodInitializing"].includes(reason) ? "warning" : "error",
+      };
+    }
+    return { name: String(container.name), kind, state: "unknown", tone: "neutral" };
+  };
+  return [
+    ...((spec.containers ?? []) as Array<Record<string, any>>).map((container) => toEntry(container, "main")),
+    ...((spec.initContainers ?? []) as Array<Record<string, any>>).map((container) => toEntry(container, "init")),
+    ...((spec.ephemeralContainers ?? []) as Array<Record<string, any>>).map((container) =>
+      toEntry(container, "ephemeral"),
+    ),
+  ];
+}
+
 function DetailAction({
   icon,
   label,
   onClick,
   busy,
+  title,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
   busy?: boolean;
+  title?: string;
 }) {
   return (
     <button
       type="button"
       disabled={busy}
       onClick={onClick}
+      title={title}
       className={cn(
-        "flex h-6 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+        "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
         actionToneFor(label),
       )}
     >

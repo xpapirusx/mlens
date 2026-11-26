@@ -136,14 +136,15 @@ export function podStatus(pod: AnyObject): ResourceStatus {
   // Radar: deletion wins over everything, then a broken container, then phase.
   if (pod.metadata?.deletionTimestamp) return { text: "Terminating", tone: "warning" };
 
-  const statuses = [
-    ...(pod.status?.initContainerStatuses ?? []),
-    ...(pod.status?.containerStatuses ?? []),
-  ] as Array<Record<string, any>>;
   const initStatuses = (pod.status?.initContainerStatuses ?? []) as Array<Record<string, any>>;
   const appStatuses = (pod.status?.containerStatuses ?? []) as Array<Record<string, any>>;
+  const ephemeralStatuses = (pod.status?.ephemeralContainerStatuses ?? []) as Array<Record<string, any>>;
+  // Init/app containers define the phase and readiness; an ephemeral debug
+  // container is only interesting when it actually fails, so keep it out of the
+  // generic waiting checks below.
+  const statuses = [...initStatuses, ...appStatuses];
 
-  const failing = statuses.find((container) => {
+  const failing = [...statuses, ...ephemeralStatuses].find((container) => {
     const waiting = container.state?.waiting?.reason;
     const terminated = container.state?.terminated?.reason;
     return (
@@ -389,9 +390,110 @@ export function classifyStatusText(text?: string): Tone | null {
   return null;
 }
 
+/**
+ * Status for the supported CRD stacks that do not expose a Ready condition:
+ * reports/policies/backups carry their verdict in summary/phase fields.
+ * Returns null for everything else so the generic mapping stays in charge.
+ */
+function integrationStatus(object: AnyObject): ResourceStatus | null {
+  const apiVersion = String(object.apiVersion ?? "");
+  const group = apiVersion.includes("/") ? apiVersion.split("/")[0] : "";
+  const kind = String(object.kind ?? "");
+
+  if (group === "aquasecurity.github.io") {
+    const summary = (object.report?.summary ?? {}) as Record<string, unknown>;
+    const critical = Number(summary.CRITICAL ?? 0);
+    const high = Number(summary.HIGH ?? 0);
+    const medium = Number(summary.MEDIUM ?? 0);
+    const low = Number(summary.LOW ?? 0);
+    const total = critical + high + medium + low + Number(summary.UNKNOWN ?? 0);
+    if (kind === "SbomReport" || kind === "ClusterSbomReport") {
+      return { text: "SBOM", tone: "info" };
+    }
+    if (total === 0) {
+      const checks = Array.isArray(object.report?.checks) ? object.report.checks : [];
+      const failed = checks.filter((check: AnyObject) => check.success === false).length;
+      if (failed > 0) return { text: `${failed} failed`, tone: "error" };
+      return { text: checks.length ? "Passed" : "No findings", tone: "success" };
+    }
+    const text = `${critical}C · ${high}H`;
+    return {
+      text,
+      tone: critical > 0 || high > 0 ? "error" : medium > 0 ? "warning" : "info",
+      detail: `${critical} critical, ${high} high, ${medium} medium, ${low} low`,
+    };
+  }
+
+  if (group === "kyverno.io" || group === "wgpolicyk8s.io") {
+    const summary = (object.status?.summary ?? object.summary ?? {}) as Record<string, unknown>;
+    const fail = Number(summary.fail ?? 0);
+    const error = Number(summary.error ?? 0);
+    const warn = Number(summary.warn ?? 0);
+    const pass = Number(summary.pass ?? 0);
+    if (fail || error || warn || pass) {
+      const text = [fail ? `${fail} fail` : "", warn ? `${warn} warn` : "", error ? `${error} error` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      return {
+        text: text || `${pass} pass`,
+        tone: fail || error ? "error" : warn ? "warning" : "success",
+      };
+    }
+    if (kind === "Policy" || kind === "ClusterPolicy") {
+      // Let the generic condition mapping report a failing/not-ready policy;
+      // the rule count is only the fallback when the controller writes none.
+      if (Array.isArray(object.status?.conditions) && object.status.conditions.length > 0) return null;
+      const rules = Array.isArray(object.spec?.rules) ? object.spec.rules.length : 0;
+      return { text: rules ? `${rules} rule${rules === 1 ? "" : "s"}` : "No rules", tone: rules ? "success" : "neutral" };
+    }
+  }
+
+  if (group === "projectcontour.io") {
+    const current = String(object.status?.currentStatus ?? "");
+    if (current) {
+      return {
+        text: current,
+        tone: /valid|success/i.test(current) ? "success" : /invalid|error/i.test(current) ? "error" : "warning",
+        detail: typeof object.status?.description === "string" ? object.status.description : undefined,
+      };
+    }
+  }
+
+  if (group === "velero.io") {
+    const phase = String(object.status?.phase ?? "");
+    if (phase) {
+      const tone =
+        /completed/i.test(phase)
+          ? "success"
+          : /failed|partiallyfailed/i.test(phase)
+            ? "error"
+            : /inprogress|new/i.test(phase)
+              ? "warning"
+              : "neutral";
+      const errors = Number(object.status?.errors ?? 0);
+      const warnings = Number(object.status?.warnings ?? 0);
+      return {
+        text: phase,
+        tone,
+        detail: errors || warnings ? `${errors} errors · ${warnings} warnings` : undefined,
+      };
+    }
+    if (kind === "Schedule") {
+      return object.spec?.paused
+        ? { text: "Paused", tone: "warning" }
+        : { text: "Scheduled", tone: "success" };
+    }
+  }
+
+  return null;
+}
+
 /** Generic fallback used for CRDs and kinds without a dedicated mapping. */
 export function genericStatus(object: AnyObject): ResourceStatus {
   if (object.metadata?.deletionTimestamp) return { text: "Terminating", tone: "warning" };
+
+  const integrated = integrationStatus(object);
+  if (integrated) return integrated;
 
   const all = conditions(object);
 

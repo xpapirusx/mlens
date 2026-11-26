@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, call } from "../../lib/api";
 import { sameMapValues } from "../../lib/stable";
 
@@ -14,16 +14,24 @@ const MAX_PAGES = 10;
 export function useNodePodCounts({
   clusterId,
   active,
+  applicable = true,
   refreshSeconds,
 }: {
   clusterId: string;
   active: boolean;
+  /** The Nodes table is selected, regardless of workspace visibility. */
+  applicable?: boolean;
   refreshSeconds: number;
 }): Map<string, number> {
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
+  const [nonce, setNonce] = useState(0);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
   useEffect(() => {
-    if (!active) {
+    if (!applicable) {
       setCounts((current) => (current.size === 0 ? current : new Map()));
       return;
     }
@@ -61,15 +69,19 @@ export function useNodePodCounts({
       }
     };
     void load();
-    const interval =
-      refreshSeconds > 0
-        ? window.setInterval(() => void load(), Math.max(30, refreshSeconds) * 1000)
-        : null;
     return () => {
       disposed = true;
-      if (interval) window.clearInterval(interval);
     };
-  }, [active, clusterId, refreshSeconds]);
+  }, [applicable, clusterId, nonce]);
+
+  useEffect(() => {
+    if (!applicable || !refreshSeconds) return;
+    const interval = window.setInterval(() => {
+      if (!activeRef.current || document.hidden) return;
+      setNonce((value) => value + 1);
+    }, Math.max(30, refreshSeconds) * 1000);
+    return () => window.clearInterval(interval);
+  }, [applicable, refreshSeconds]);
 
   return counts;
 }

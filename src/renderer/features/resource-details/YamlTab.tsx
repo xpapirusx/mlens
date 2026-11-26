@@ -190,7 +190,11 @@ export function YamlTab({
               </Button>
             </>
           ) : (
-            <Button size="xs" variant="secondary" onClick={() => setEditing(true)}>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => setEditing(true)}
+            >
               <Pencil className="h-3 w-3" />
               Edit
             </Button>

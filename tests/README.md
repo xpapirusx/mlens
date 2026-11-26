@@ -6,7 +6,8 @@ there are no Kubernetes API mocks. Local tests use a real temporary kubeconfig
 pointing at an unreachable endpoint.
 
 Open gaps are tracked in [`TEST_BACKLOG.md`](./TEST_BACKLOG.md). The P2 manual
-checklist is [`P1_P2.md`](./P1_P2.md).
+checklist is [`P1_P2.md`](./P1_P2.md). The Freelens test-parity plan (what to
+port and why) is [`TEST_PLAN_FREELENS.md`](./TEST_PLAN_FREELENS.md).
 
 ## Commands
 
@@ -57,7 +58,7 @@ make clean
 
 ## What is automated
 
-`tests/e2e/local.spec.ts` (5 tests):
+`tests/e2e/local.spec.ts` (6 tests):
 
 - L-01 launch, kubeconfig seeding, settings 0600, restart persistence;
 - CAT-01 pasted kubeconfig import and invalid input;
@@ -66,7 +67,7 @@ make clean
 - SET-01/SET-02 sanitisation, persistence, reset keeping kubeconfig paths;
 - SEC-01 renderer isolation, CSP, token absence, popup denial.
 
-`tests/e2e/cluster.spec.ts` (14 tests, skipped without
+`tests/e2e/cluster.spec.ts` (18 tests, skipped without
 `MLENS_TEST_KUBECONFIG`):
 
 - CON-01 connect/health/idempotent/disconnect;
@@ -76,6 +77,10 @@ make clean
 - LST-02 counts;
 - MUT-01 scale/restart/pause/resume/suspend/force delete;
 - MUT-02 dry-run + multi-doc apply;
+- MUT-04 YAML finalizer removal + force finalize of a stuck CR;
+- MUT-05 YAML apply updates labels, annotations and spec on built-in and CR;
+- UI-CRUD-01 Create from YAML, scale and delete through the UI;
+- UI-YAML-01 YAML editor cursor alignment and edit location;
 - LOG-01/LOG-02 live logs, timestamps, previous container, stop/restart;
 - EXEC-01/EXEC-02 argv, exit code, missing command;
 - TERM-01 local PTY + cluster terminal generated kubeconfig;
@@ -84,8 +89,17 @@ make clean
 - MUT-03 (P1) bulk Labels UI with selection retention;
 - HELM-01/P1 release detail + rollback.
 
-`tests/unit/**` (16 tests) covers `command-line.ts`, `preset-parse.ts`,
-`object-yaml.ts` and `status.ts`.
+`tests/unit/**` (361 tests) covers pure renderer logic and the extracted
+main-process helpers:
+
+- `command-line.ts`, `preset-parse.ts`, `object-yaml.ts`, `status.ts`;
+- `catalog.ts` (groups, order, moves), `resource-search.ts`, `namespace-picker.ts`, `fuzzy.ts`;
+- `jsonpath.ts` (CRD printer columns), `certificate.ts` (DER/PEM parse, expiry);
+- `format.ts` (CPU/memory quantities, ages, durations, bytes), `cluster-color.ts`, `theme.ts`;
+- `columns.tsx` helpers (`sortObjects`, `nodeRoles`, `nodeTaints`, `nodeConditionSummary`), `delete-modes.ts`, `log-parse` level/format, `yaml-editor.ts`;
+- `list-reconcile.ts` (list/watch merge, page append, event batches), `log-buffer.ts` (cap, frozen window);
+- `rbac.ts`, `network-policy.ts`;
+- main: `settings/sanitize.ts`, `kubernetes/kubeconfig.ts` (real temp files, no user kubeconfig), `kubernetes/kubeconfig-sync.ts`, `kubernetes/discovery-build.ts`, `kubernetes/http.ts`, `kubernetes/helm-cli.ts`, `kubernetes/metrics-history.ts` (transport mocked), `proxy.ts`.
 
 ## Reports and Sonar
 

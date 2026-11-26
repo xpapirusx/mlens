@@ -3,45 +3,41 @@ import { Check, ChevronDown, ChevronUp, Columns3, FolderOpen, Pin, Search } from
 import { Menu, MenuLabel } from "../../design-system/components/Menu";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { cn } from "../../lib/cn";
+import { namespacePickerSections, namespaceScopeLabel } from "../../lib/namespace-picker";
 import type { ColumnDef } from "../../lib/columns";
 
 export function NamespacePicker({
   namespaces,
   value,
   onChange,
+  recent = [],
   showSystemNamespaces,
   onShowSystemNamespacesChange,
 }: {
   namespaces: string[];
   value: string[];
   onChange: (namespaces: string[]) => void;
+  /** Last chosen namespaces, newest first; shown in a Recent section. */
+  recent?: string[];
   showSystemNamespaces: boolean;
   onShowSystemNamespacesChange: (show: boolean) => void;
 }) {
   const [search, setSearch] = useState("");
   const selected = new Set(value);
 
-  // Chosen namespaces stay pinned under "All namespaces" so the current scope
-  // is readable at a glance and does not depend on where its names sort.
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const matching = namespaces
-      .filter((namespace) => showSystemNamespaces || !namespace.startsWith("kube-"))
-      .filter((namespace) => !term || namespace.toLowerCase().includes(term))
-      .sort((a, b) => a.localeCompare(b));
-    const chosen = matching.filter((namespace) => selected.has(namespace));
-    const rest = matching.filter((namespace) => !selected.has(namespace));
-    return [...chosen, ...rest];
-  }, [namespaces, search, showSystemNamespaces, value]);
-
-  const selectedCount = visible.filter((namespace) => selected.has(namespace)).length;
-
-  const label =
-    value.length === 0
-      ? "All namespaces"
-      : value.length === 1
-        ? value[0]
-        : `${value.length} namespaces`;
+  const sections = useMemo(
+    () =>
+      namespacePickerSections({
+        namespaces,
+        selected: value,
+        recent,
+        search,
+        showSystemNamespaces,
+      }),
+    [namespaces, recent, search, showSystemNamespaces, value],
+  );
+  const { chosen, recent: recentVisible, rest, visible } = sections;
+  const label = namespaceScopeLabel(value);
 
   const renderNamespace = (namespace: string) => {
     const active = selected.has(namespace);
@@ -83,7 +79,8 @@ export function NamespacePicker({
           aria-expanded={open}
           aria-label={`Namespace scope: ${label}`}
           className={cn(
-            "flex h-8 max-w-[14rem] items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2.5 text-xs font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-[25px] text-xs font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            "max-w-[14rem]",
             open && "ring-1 ring-skyhook-500/50",
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
           )}
@@ -132,11 +129,22 @@ export function NamespacePicker({
             {value.length === 0 ? <Check className="h-3 w-3 shrink-0" /> : null}
           </button>
           <div className="max-h-72 overflow-y-auto">
-            {visible.slice(0, selectedCount).map(renderNamespace)}
-            {selectedCount > 0 && selectedCount < visible.length ? (
+            {recentVisible.length > 0 ? (
+              <>
+                <div className="px-2 pb-0.5 pt-1 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-disabled">
+                  Recent
+                </div>
+                {recentVisible.map(renderNamespace)}
+                {chosen.length > 0 || rest.length > 0 ? (
+                  <div className="mx-2 my-1 border-t border-theme-border" />
+                ) : null}
+              </>
+            ) : null}
+            {chosen.map(renderNamespace)}
+            {chosen.length > 0 && rest.length > 0 ? (
               <div className="mx-2 my-1 border-t border-theme-border" />
             ) : null}
-            {visible.slice(selectedCount).map(renderNamespace)}
+            {rest.map(renderNamespace)}
             {visible.length === 0 ? (
               <div className="px-2 py-2 text-xs text-theme-text-disabled">No namespaces</div>
             ) : null}

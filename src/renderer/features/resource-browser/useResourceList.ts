@@ -3,6 +3,7 @@ import type { ApiResourceInfo, KubeObject, WatchEventBatch, WatchEventPayload } 
 import { api, call, errorText } from "../../lib/api";
 import { helmRow } from "../../lib/helm";
 import { toast } from "../../design-system/components/Toast";
+import { appendPage, applyWatchEvents, mergeByUid, reconcileItems } from "./list-reconcile";
 
 export interface ResourceListState {
   items: KubeObject[];
@@ -24,125 +25,6 @@ export interface ResourceListState {
   restartWatch: () => void;
 }
 
-function mergeByUid(items: KubeObject[]): KubeObject[] {
-  const byUid = new Map<string, KubeObject>();
-  for (const item of items) {
-    const key = item.metadata?.uid ?? `${item.metadata?.namespace}/${item.metadata?.name}`;
-    byUid.set(key, item);
-  }
-  return [...byUid.values()];
-}
-
-function itemKey(item: KubeObject): string {
-  return item.metadata?.uid ?? `${item.metadata?.namespace}/${item.metadata?.name}`;
-}
-
-/**
- * Reuse the previous object references when a silent refresh returns the same
- * resourceVersion. The IPC layer always produces fresh objects, so without
- * this every list refresh defeats TableRow memoization and re-runs the whole
- * filter/sort pipeline even though nothing changed.
- */
-function reconcileItems(previous: KubeObject[], next: KubeObject[]): KubeObject[] {
-  if (previous.length === 0) return next;
-  const sameVersion = (left: KubeObject, right: KubeObject): boolean => {
-    const leftRv = left.metadata?.resourceVersion;
-    const rightRv = right.metadata?.resourceVersion;
-    return Boolean(leftRv && rightRv && leftRv === rightRv && itemKey(left) === itemKey(right));
-  };
-  if (
-    previous.length === next.length &&
-    previous.every((entry, index) => entry === next[index] || sameVersion(entry, next[index]))
-  ) {
-    return previous;
-  }
-
-  const byKey = new Map<string, KubeObject>();
-  for (const entry of previous) byKey.set(itemKey(entry), entry);
-  let changed = previous.length !== next.length;
-  const merged = next.map((entry, index) => {
-    const old = byKey.get(itemKey(entry));
-    if (old && sameVersion(old, entry)) {
-      if (previous[index] !== old) changed = true;
-      return old;
-    }
-    changed = true;
-    return entry;
-  });
-  return changed ? merged : previous;
-}
-
-/**
- * Append a continuation page without duplicating a row the watch already
- * delivered while the page was in flight. The watch object is newer than the
- * list snapshot, so the existing row wins; only unseen keys are appended.
- */
-function appendPage(previous: KubeObject[], page: KubeObject[]): KubeObject[] {
-  if (previous.length === 0) return page;
-  const seen = new Set(previous.map(itemKey));
-  const added: KubeObject[] = [];
-  for (const item of page) {
-    const key = itemKey(item);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    added.push(item);
-  }
-  return added.length > 0 ? [...previous, ...added] : previous;
-}
-
-/**
- * A3: apply a whole watch batch in one pass. One event used to mean one
- * `findIndex` + one array copy + one render of the workspace. Every event is
- * resolved against the original list (uid first, then name — the same
- * fallback the single-event path had, so a recreated object still matches its
- * old row), the last op per row wins, then at most one new array is built.
- */
-function applyWatchEvents(current: KubeObject[], events: WatchEventPayload[]): KubeObject[] {
-  const slots = new Map<string, number>();
-  for (let i = 0; i < current.length; i++) {
-    const meta = current[i].metadata;
-    if (meta?.uid) slots.set(meta.uid, i);
-    if (meta?.name) slots.set(`${meta.namespace}/${meta.name}`, i);
-  }
-
-  const slotOps = new Map<number, WatchEventPayload>();
-  const newOps = new Map<string, WatchEventPayload>();
-  let relevant = 0;
-  for (const event of events) {
-    const object = event.object;
-    if (!object?.metadata?.name) continue;
-    if (event.type !== "ADDED" && event.type !== "MODIFIED" && event.type !== "DELETED") continue;
-    relevant += 1;
-    const meta = object.metadata;
-    const key = meta.uid ?? `${meta.namespace}/${meta.name}`;
-    const byUid = meta.uid ? slots.get(meta.uid) : undefined;
-    const target = byUid ?? slots.get(`${meta.namespace}/${meta.name}`) ?? -1;
-    if (target === -1) newOps.set(key, event);
-    else slotOps.set(target, event);
-  }
-  if (relevant === 0) return current;
-
-  const next: KubeObject[] = [];
-  let changed = false;
-  for (let i = 0; i < current.length; i++) {
-    const event = slotOps.get(i);
-    if (event) {
-      changed = true;
-      if (event.type !== "DELETED" && event.object) next.push(event.object);
-      continue;
-    }
-    next.push(current[i]);
-  }
-  // New objects land at the front, like the single-event path did.
-  const added: KubeObject[] = [];
-  for (const event of newOps.values()) {
-    if (event.type === "DELETED" || !event.object) continue; // was never in the list
-    added.push(event.object);
-    changed = true;
-  }
-  return changed ? [...added, ...next] : current;
-}
-
 /**
  * Resource listing with multiple namespace scopes.
  *
@@ -156,8 +38,10 @@ export function useResourceList(options: {
   resource: ApiResourceInfo | undefined;
   namespaces: string[];
   refreshSeconds: number;
+  /** Off: do not open watch streams; poll at `refreshSeconds` instead. */
+  watchEnabled?: boolean;
 }): ResourceListState {
-  const { clusterId, resource, namespaces, refreshSeconds } = options;
+  const { clusterId, resource, namespaces, refreshSeconds, watchEnabled = true } = options;
   const [items, setItems] = useState<KubeObject[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -431,10 +315,10 @@ export function useResourceList(options: {
   // interval after a manual reload; `setInterval` keeps ticking even when a
   // concurrent fetch makes one tick skip, so the age can no longer run away.
   useEffect(() => {
-    if (!resource || !refreshSeconds || watchState === "live") return;
+    if (!resource || !refreshSeconds || (watchEnabled && watchState === "live")) return;
     const timer = window.setInterval(() => void refresh(true), refreshSeconds * 1000);
     return () => window.clearInterval(timer);
-  }, [resource, refresh, refreshSeconds, watchState, pollEpoch]);
+  }, [resource, refresh, refreshSeconds, watchState, pollEpoch, watchEnabled]);
 
   // Live watches: one per scope so multi-namespace views stay live too.
   useEffect(() => {
@@ -444,6 +328,10 @@ export function useResourceList(options: {
     }
     // Helm releases are secret-backed: there is no watch, polling refreshes them.
     if (isHelm) {
+      setWatchState("off");
+      return;
+    }
+    if (!watchEnabled) {
       setWatchState("off");
       return;
     }
@@ -517,7 +405,7 @@ export function useResourceList(options: {
       for (const id of [...ids, ...previous]) void api.resources.unwatch(id).catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, apiVersion, kind, scopeKey, resource, multiple, listEpoch]);
+  }, [clusterId, apiVersion, kind, scopeKey, resource, multiple, listEpoch, watchEnabled]);
 
   return {
     items,

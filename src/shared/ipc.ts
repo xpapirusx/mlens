@@ -1,6 +1,7 @@
 import type {
   AddKubeconfigResult,
   AppInfo,
+  AppMenuCommand,
   AppMetrics,
   AppSettings,
   ApplyYamlRequest,
@@ -9,14 +10,19 @@ import type {
   ClusterHealth,
   ClusterId,
   ClusterSummary,
+  ClusterUsageHistory,
+  ClusterUsageRequest,
   DeleteResourceRequest,
   EvictPodRequest,
   ExecRequest,
+  HelmCliInfo,
   HelmReleaseDetail,
   HelmReleaseRequest,
   HelmReleaseSummary,
   HelmReleasesRequest,
   HelmRollbackRequest,
+  HelmUpgradeRequest,
+  HelmUpgradeResult,
   MetricsHistory,
   MetricsHistoryRequest,
   PatchResourceRequest,
@@ -29,6 +35,7 @@ import type {
   LogEndPayload,
   LogRequest,
   NamespaceInfo,
+  PickFoldersResult,
   PodContainerInfo,
   PolicyResourceRequest,
   PolicyResourceResponse,
@@ -38,6 +45,8 @@ import type {
   RbacSubjectResponse,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectRulesRequest,
+  SelfSubjectRulesResponse,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceDiscoveryResult,
@@ -60,12 +69,14 @@ export const IPC = {
   appClose: "app:window-close",
   appIsMaximized: "app:window-is-maximized",
   appWindowState: "app:window-state",
+  appMenuCommand: "app:menu-command",
 
   kubeconfigList: "kube:config-list",
   kubeconfigAddDialog: "kube:config-add-dialog",
   kubeconfigAddPath: "kube:config-add-path",
   kubeconfigAddContent: "kube:config-add-content",
   kubeconfigRemove: "kube:config-remove",
+  kubeconfigPickSyncFolders: "kube:config-pick-sync-folders",
   clusterConnect: "kube:cluster-connect",
   clusterDisconnect: "kube:cluster-disconnect",
   clusterHealth: "kube:cluster-health",
@@ -86,12 +97,17 @@ export const IPC = {
   resourcesWatchEvent: "kube:resources-watch-event",
   podContainers: "kube:pod-containers",
   metricsHistory: "kube:metrics-history",
+  metricsClusterHistory: "kube:metrics-cluster-history",
   rbacSubject: "kube:rbac-subject",
   rbacRole: "kube:rbac-role",
+  rbacSelfRules: "kube:rbac-self-rules",
   policyResource: "kube:policy-resource",
   helmList: "kube:helm-list",
   helmGet: "kube:helm-get",
   helmRollback: "kube:helm-rollback",
+  helmCli: "kube:helm-cli",
+  helmPickChart: "kube:helm-pick-chart",
+  helmUpgrade: "kube:helm-upgrade",
 
   portForwardStart: "kube:portforward-start",
   portForwardStop: "kube:portforward-stop",
@@ -135,6 +151,8 @@ export interface MlensApi {
     close(): Promise<void>;
     isMaximized(): Promise<boolean>;
     onWindowState(callback: (maximized: boolean) => void): () => void;
+    /** Actions triggered from the native File/Edit/View/Help menu. */
+    onMenuCommand(callback: (command: AppMenuCommand) => void): () => void;
   };
   clusters: {
     listKubeconfigs(): Promise<{ sources: KubeconfigSource[]; clusters: ClusterSummary[] }>;
@@ -142,6 +160,8 @@ export interface MlensApi {
     addKubeconfigPath(path: string): Promise<KubeconfigSource>;
     addKubeconfigContent(content: string, fileName?: string): Promise<KubeconfigSource>;
     removeKubeconfig(path: string): Promise<void>;
+    /** Native picker for kubeconfig-sync folders (multi-select). */
+    pickSyncFolders(): Promise<PickFoldersResult>;
     connect(id: ClusterId): Promise<ClusterConnectionInfo>;
     disconnect(id: ClusterId): Promise<void>;
     health(id: ClusterId): Promise<ClusterHealth>;
@@ -171,12 +191,16 @@ export interface MlensApi {
      * Metrics tab is in use. Live collection, not Prometheus history.
      */
     history(request: MetricsHistoryRequest): Promise<MetricsHistory>;
+    /** Aggregated node CPU/memory samples for the cluster overview. */
+    clusterHistory(request: ClusterUsageRequest): Promise<ClusterUsageHistory>;
   };
   rbac: {
     /** Effective permissions of a ServiceAccount (direct + group-inherited). */
     subject(request: RbacSubjectRequest): Promise<RbacSubjectResponse>;
     /** Bindings that reference one Role/ClusterRole, plus its rules. */
     role(request: RbacRoleRequest): Promise<RbacRoleResponse>;
+    /** SelfSubjectRulesReview for the current kubeconfig identity. */
+    selfRules(request: SelfSubjectRulesRequest): Promise<SelfSubjectRulesResponse>;
   };
   policy: {
     /** Policy-report findings for one resource; `not_installed` when no engine exists. */
@@ -189,6 +213,12 @@ export interface MlensApi {
     get(request: HelmReleaseRequest & { revision?: number }): Promise<HelmReleaseDetail>;
     /** Re-applies an older revision's manifest and records a new revision. */
     rollback(request: HelmRollbackRequest): Promise<HelmReleaseDetail>;
+    /** Whether the optional Helm CLI is available for chart upgrades. */
+    cli(): Promise<HelmCliInfo>;
+    /** Native picker for a chart archive; null when cancelled. */
+    pickChart(): Promise<string | null>;
+    /** `helm upgrade --install` from a local chart archive. */
+    upgrade(request: HelmUpgradeRequest): Promise<HelmUpgradeResult>;
   };
   portForward: {
     start(request: PortForwardRequest): Promise<PortForwardInfo>;

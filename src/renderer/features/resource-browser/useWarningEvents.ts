@@ -19,26 +19,32 @@ export function useWarningEvents({
   clusterId,
   namespaces,
   active,
+  applicable = true,
   refreshSeconds,
 }: {
   clusterId: string;
   namespaces: string[];
   active: boolean;
+  /** Kind/scope currently wants the column; unrelated to workspace visibility. */
+  applicable?: boolean;
   refreshSeconds: number;
 }): Map<string, WarningEntry> {
   const [events, setEvents] = useState<KubeObject[]>([]);
+  const [nonce, setNonce] = useState(0);
   const stableRef = useRef<Map<string, WarningEntry>>(new Map());
-  const enabled = active;
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
   const scopeKey = namespaces.join("|");
 
   useEffect(() => {
-    if (!enabled) {
+    if (!applicable) {
       setEvents([]);
       return;
     }
     let disposed = false;
-    const load = async (quiet: boolean) => {
-      if (!quiet) setEvents([]);
+    const load = async () => {
       const scopes = namespaces.length ? namespaces : [undefined];
       const results = await Promise.allSettled(
         scopes.map((namespace) =>
@@ -61,14 +67,22 @@ export function useWarningEvents({
       }
       setEvents(found);
     };
-    void load(false);
-    const interval =
-      refreshSeconds > 0 ? window.setInterval(() => void load(true), Math.max(30, refreshSeconds) * 1000) : null;
+    void load();
     return () => {
       disposed = true;
-      if (interval) window.clearInterval(interval);
     };
-  }, [enabled, clusterId, scopeKey, refreshSeconds]);
+  }, [applicable, clusterId, scopeKey, nonce]);
+
+  // Interval changes alone (workspace activated) must not refetch: only a tick
+  // while the table is visible asks for new events.
+  useEffect(() => {
+    if (!applicable || !refreshSeconds) return;
+    const interval = window.setInterval(() => {
+      if (!activeRef.current || document.hidden) return;
+      setNonce((value) => value + 1);
+    }, Math.max(30, refreshSeconds) * 1000);
+    return () => window.clearInterval(interval);
+  }, [applicable, refreshSeconds]);
 
   return useMemo(() => {
     const built = new Map<string, WarningEntry>();

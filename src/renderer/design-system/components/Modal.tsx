@@ -29,7 +29,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto bg-black/40 p-8 backdrop-blur-[1px]">
+    <div className="motion-overlay fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto bg-black/40 p-8 backdrop-blur-[1px]">
       <div
         ref={panelRef}
         role="dialog"
@@ -38,7 +38,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full flex-col overflow-hidden outline-none",
+          "dialog motion-dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full flex-col overflow-hidden outline-none",
           className,
         )}
         style={{ maxWidth: width }}

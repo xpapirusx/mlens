@@ -1,4 +1,4 @@
-import { ChevronUp, X } from "lucide-react";
+import { ChevronUp, CircleX, X } from "lucide-react";
 import type { ResourceKey } from "@shared/types";
 import { useSessionStore, type EditorPaneState } from "../../stores/session-store";
 import { getKindIcon } from "../../lib/icons";
@@ -32,10 +32,14 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
     activateResource(clusterId, tab);
   };
 
+  const closeAll = () => {
+    for (const { pane, tab } of entries) closePaneTab(clusterId, pane.id, tab);
+  };
+
   return (
     <div
       data-editor-tray="true"
-      className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-t border-theme-border bg-theme-elevated px-2 shadow-[0_-6px_16px_rgba(0,0,0,0.18)]"
+      className="motion-toast flex h-11 shrink-0 items-center gap-1 border-t border-theme-border bg-theme-elevated px-2 shadow-[0_-6px_16px_rgba(0,0,0,0.18)]"
     >
       <button
         type="button"
@@ -49,37 +53,50 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
       <span className="shrink-0 pr-1 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
         {entries.length} open
       </span>
-      {entries.map(({ pane, tab }) => {
-        const info = resources.find(
-          (entry) => entry.apiVersion === tab.apiVersion && entry.kind === tab.kind,
-        );
-        const Icon = getKindIcon(tab.kind, info?.group);
-        return (
-          <div
-            key={`${pane.id}|${tab.apiVersion}|${tab.kind}|${tab.namespace ?? ""}|${tab.name}`}
-            className="group/traytab flex h-6 max-w-[15rem] shrink-0 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary"
-            title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
-          >
-            <button
-              type="button"
-              className="flex min-w-0 items-center gap-1"
-              onClick={() => open(pane, tab)}
+      {entries.length > 1 ? (
+        <button
+          type="button"
+          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-theme-border text-status-error transition-colors hover:border-status-error-border hover:bg-status-error-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+          title="Close all open resources"
+          aria-label="Close all open resources"
+          onClick={closeAll}
+        >
+          <CircleX className="h-3 w-3" />
+        </button>
+      ) : null}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        {entries.map(({ pane, tab }) => {
+          const info = resources.find(
+            (entry) => entry.apiVersion === tab.apiVersion && entry.kind === tab.kind,
+          );
+          const Icon = getKindIcon(tab.kind, info?.group);
+          return (
+            <div
+              key={`${pane.id}|${tab.apiVersion}|${tab.kind}|${tab.namespace ?? ""}|${tab.name}`}
+              className="group/traytab flex h-6 min-w-[6rem] max-w-[15rem] flex-1 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary"
+              title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
             >
-              <Icon className={cn("h-3 w-3 shrink-0 text-theme-text-tertiary")} />
-              <span className="truncate">{tab.name}</span>
-            </button>
-            <button
-              type="button"
-              className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/traytab:opacity-70"
-              title="Close tab"
-              aria-label={`Close ${tab.kind}/${tab.name}`}
-              onClick={() => closePaneTab(clusterId, pane.id, tab)}
-            >
-              <X className="h-2.5 w-2.5" />
-            </button>
-          </div>
-        );
-      })}
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-1"
+                onClick={() => open(pane, tab)}
+              >
+                <Icon className={cn("h-3 w-3 shrink-0 text-theme-text-tertiary")} />
+                <span className="truncate">{tab.name}</span>
+              </button>
+              <button
+                type="button"
+                className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/traytab:opacity-70"
+                title="Close tab"
+                aria-label={`Close ${tab.kind}/${tab.name}`}
+                onClick={() => closePaneTab(clusterId, pane.id, tab)}
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

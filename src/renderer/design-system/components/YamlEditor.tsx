@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import { editorThemeName, monaco } from "../../lib/monaco";
+import { yamlEditorIndentOptions, yamlEditorLineHeight } from "../../lib/yaml-editor";
 import { cn } from "../../lib/cn";
 import { useCatalogStore } from "../../stores/catalog-store";
 
@@ -45,6 +46,11 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
   // Monaco wants px; the configured size is the base, the global font scale
   // multiplies it just like every other text surface.
   const fontSize = Math.max(6, Math.round((editorFontSize ?? 12) * (fontScale ?? 1)));
+  const fontFamily = editorFontFamily ?? "DM Mono";
+  // A fixed line height keeps cursor/selection hit-testing stable even when a
+  // web font is measured before it finishes loading. `lineHeight: 0` (Monaco's
+  // auto mode) was the source of the off-by-a-line selection bug.
+  const lineHeight = yamlEditorLineHeight(fontSize);
 
   const editorRef = useRef<EditorInstance | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -70,6 +76,27 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
     const timer = window.setTimeout(() => editorRef.current?.layout(), 80);
     return () => window.clearTimeout(timer);
   }, [value]);
+
+  // The dock can mount the editor while its tab is hidden (width/height 0), and
+  // a web font may load after Monaco has measured it. Both leave the cursor and
+  // selection offset from the rendered text until the editor is re-measured.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const layout = () => editorRef.current?.layout();
+    const observer = new ResizeObserver(layout);
+    observer.observe(host);
+    const onFontsReady = () => {
+      monaco.editor.remeasureFonts();
+      layout();
+    };
+    void document.fonts?.ready.then(onFontsReady);
+    window.addEventListener("resize", layout);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", layout);
+    };
+  }, [fontFamily, fontSize]);
 
   // Ctrl/Cmd+F outside the editor textarea (toolbar buttons, gutter clicks)
   // still opens the widget. Events Monaco already consumed are skipped so the
@@ -109,10 +136,10 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
           domReadOnly: readOnly,
           minimap: { enabled: Boolean(editorMinimap) },
           fontSize,
-          lineHeight: 0,
-          fontFamily: `"${editorFontFamily ?? "DM Mono"}", ui-monospace, SFMono-Regular, Menlo, monospace`,
+          lineHeight,
+          fontFamily: `"${fontFamily}", ui-monospace, SFMono-Regular, Menlo, monospace`,
           lineNumbers: editorLineNumbers === false ? "off" : "on",
-          tabSize: editorTabSize ?? 2,
+          ...yamlEditorIndentOptions(editorTabSize),
           scrollBeyondLastLine: false,
           wordWrap: "on",
           folding: true,
