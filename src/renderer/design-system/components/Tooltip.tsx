@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
@@ -13,10 +14,15 @@ import {
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 
+export type TooltipSide = "top" | "bottom" | "left" | "right";
+
 interface TooltipProps {
   content: ReactNode;
   children: ReactNode;
-  side?: "top" | "bottom" | "left" | "right";
+  /** First choice; the tooltip flips/clamps when the viewport has no room. */
+  side?: TooltipSide;
+  /** Ordered fallbacks after `side`. Defaults to the opposite side. */
+  preferred?: TooltipSide[];
   delay?: number;
   className?: string;
   wrapperClassName?: string;
@@ -24,11 +30,77 @@ interface TooltipProps {
   disabled?: boolean;
 }
 
-export function Tooltip({ content, children, side = "bottom", delay = 260, className, wrapperClassName, disabled = false }: TooltipProps) {
+interface Position {
+  left: number;
+  top: number;
+  side: TooltipSide;
+}
+
+const MARGIN = 8;
+const GAP = 6;
+const ESTIMATED_WIDTH = 200;
+const ESTIMATED_HEIGHT = 36;
+
+const OPPOSITE: Record<TooltipSide, TooltipSide> = {
+  top: "bottom",
+  bottom: "top",
+  left: "right",
+  right: "left",
+};
+
+function placeOnSide(
+  anchor: DOMRect,
+  width: number,
+  height: number,
+  side: TooltipSide,
+): { left: number; top: number; fits: boolean } {
+  let left: number;
+  let top: number;
+  switch (side) {
+    case "top":
+      left = anchor.left + anchor.width / 2 - width / 2;
+      top = anchor.top - height - GAP;
+      break;
+    case "left":
+      left = anchor.left - width - GAP;
+      top = anchor.top + anchor.height / 2 - height / 2;
+      break;
+    case "right":
+      left = anchor.right + GAP;
+      top = anchor.top + anchor.height / 2 - height / 2;
+      break;
+    default:
+      left = anchor.left + anchor.width / 2 - width / 2;
+      top = anchor.bottom + GAP;
+  }
+  const clampedLeft = Math.min(Math.max(MARGIN, left), window.innerWidth - width - MARGIN);
+  const clampedTop = Math.min(Math.max(MARGIN, top), window.innerHeight - height - MARGIN);
+  return {
+    left: clampedLeft,
+    top: clampedTop,
+    fits:
+      left >= MARGIN &&
+      left + width <= window.innerWidth - MARGIN &&
+      top >= MARGIN &&
+      top + height <= window.innerHeight - MARGIN,
+  };
+}
+
+export function Tooltip({
+  content,
+  children,
+  side = "bottom",
+  preferred,
+  delay = 260,
+  className,
+  wrapperClassName,
+  disabled = false,
+}: TooltipProps) {
   const anchor = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const tooltipId = useId();
-  const [position, setPosition] = useState<{ x: number; y: number; transform: string } | null>(null);
+  const [position, setPosition] = useState<Position | null>(null);
 
   const clear = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -38,32 +110,30 @@ export function Tooltip({ content, children, side = "bottom", delay = 260, class
   const place = useCallback(() => {
     const rect = anchor.current?.getBoundingClientRect();
     if (!rect) return;
-    let x: number;
-    let y: number;
-    let transform: string;
-    switch (side) {
-      case "left":
-        x = rect.left - 6;
-        y = rect.top + rect.height / 2;
-        transform = "translate(-100%, -50%)";
+    const width = panel.current?.offsetWidth || ESTIMATED_WIDTH;
+    const height = panel.current?.offsetHeight || ESTIMATED_HEIGHT;
+    const order = [...new Set([side, ...(preferred ?? []), OPPOSITE[side]])];
+    let chosen: { left: number; top: number; side: TooltipSide } | null = null;
+    for (const candidate of order) {
+      const placed = placeOnSide(rect, width, height, candidate);
+      if (placed.fits) {
+        chosen = { ...placed, side: candidate };
         break;
-      case "right":
-        x = rect.right + 6;
-        y = rect.top + rect.height / 2;
-        transform = "translate(0, -50%)";
-        break;
-      case "top":
-        x = Math.min(Math.max(8, rect.left + rect.width / 2), window.innerWidth - 8);
-        y = rect.top - 6;
-        transform = "translate(-50%, -100%)";
-        break;
-      default:
-        x = Math.min(Math.max(8, rect.left + rect.width / 2), window.innerWidth - 8);
-        y = rect.bottom + 6;
-        transform = "translateX(-50%)";
+      }
     }
-    setPosition({ x, y, transform });
-  }, [side]);
+    if (!chosen) {
+      const fallback = placeOnSide(rect, width, height, side);
+      chosen = { ...fallback, side };
+    }
+    setPosition((current) =>
+      current &&
+      current.left === chosen!.left &&
+      current.top === chosen!.top &&
+      current.side === chosen!.side
+        ? current
+        : chosen!,
+    );
+  }, [preferred, side]);
 
   const show = useCallback(
     (immediate = false) => {
@@ -84,6 +154,20 @@ export function Tooltip({ content, children, side = "bottom", delay = 260, class
   }, [clear]);
 
   useEffect(() => () => clear(), [clear]);
+
+  // The first pass uses estimates; remeasure once the panel is in the DOM and
+  // flip/clamp to the real size.
+  useLayoutEffect(() => {
+    if (position) place();
+    // `content` can change the panel height while open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [position?.side, content]);
+
+  useEffect(() => {
+    if (!position) return;
+    window.addEventListener("resize", hide);
+    return () => window.removeEventListener("resize", hide);
+  }, [position, hide]);
 
   // Link the visible tooltip to its trigger for screen readers. The existing
   // aria-describedby (if any) is preserved; the id is only added while the
@@ -129,18 +213,15 @@ export function Tooltip({ content, children, side = "bottom", delay = 260, class
       {position &&
         createPortal(
           <div
+            ref={panel}
             id={tooltipId}
             role="tooltip"
             aria-hidden={false}
             className={cn(
-              "pointer-events-none fixed z-[120] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[calc(11px*var(--font-scale))] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
+              "pointer-events-none fixed z-[120] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-xs leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
               className,
             )}
-            style={{
-              left: position.x,
-              top: position.y,
-              transform: position.transform,
-            }}
+            style={{ left: position.left, top: position.top }}
           >
             {content}
           </div>,

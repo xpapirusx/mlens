@@ -11,14 +11,24 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
   ({
     theme: "dark",
     colorTheme: "radar",
+    customTheme: "",
+    accentColor: "",
     kubeconfigPaths: ["/a"],
+    customPath: "",
     favorites: [],
     recentClusters: [],
     clusterTabOrder: [],
     catalogSort: "status",
+    catalogCountsMode: "active",
+    clusterOverviewStyle: "cards",
     clusterColors: {},
+    hotbarNames: {},
+    hotbarFolders: [],
     clusterColorRules: [...DEFAULT_CLUSTER_COLOR_RULES],
     tableBorders: true,
+    mapTab: false,
+    filesTab: true,
+    guidedCreate: false,
     smoothMouseWheel: false,
     showPerformanceMetrics: false,
     portForwardOpenBrowser: true,
@@ -29,6 +39,7 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
     terminalFontFamily: "DM Mono",
     terminalTheme: "match",
     logTheme: "match",
+    logFontSize: 12,
     confirmBeforeDelete: true,
     showSystemNamespaces: false,
     recentNamespaces: {},
@@ -86,6 +97,37 @@ describe("sanitizeSettings — enums and identifiers", () => {
     expect(sanitizeSettings({ theme: "neon" as never })).not.toHaveProperty("theme");
     expect(sanitizeSettings({ colorTheme: "neon" as never })).not.toHaveProperty("colorTheme");
     expect(sanitizeSettings({ catalogSort: "size" as never })).not.toHaveProperty("catalogSort");
+  });
+
+  it("keeps an explicit PATH string and drops non-strings", () => {
+    expect(sanitizeSettings({ customPath: "/custom/bin" })).toMatchObject({ customPath: "/custom/bin" });
+    expect(sanitizeSettings({ customPath: 3 as never })).not.toHaveProperty("customPath");
+  });
+
+  it("accepts the shared monospace families in the UI font list", () => {
+    expect(
+      sanitizeSettings({ uiFontFamily: "Menlo", editorFontFamily: "Monaco", terminalFontFamily: "SFMono-Regular" }),
+    ).toMatchObject({ uiFontFamily: "Menlo", editorFontFamily: "Monaco", terminalFontFamily: "SFMono-Regular" });
+  });
+
+  it("accepts only the two cluster overview styles", () => {
+    expect(sanitizeSettings({ clusterOverviewStyle: "compact" })).toMatchObject({ clusterOverviewStyle: "compact" });
+    expect(sanitizeSettings({ clusterOverviewStyle: "charts" as never })).not.toHaveProperty("clusterOverviewStyle");
+  });
+
+  it("accepts only the three catalog count modes", () => {
+    expect(sanitizeSettings({ catalogCountsMode: "all" })).toMatchObject({ catalogCountsMode: "all" });
+    expect(sanitizeSettings({ catalogCountsMode: "none" })).toMatchObject({ catalogCountsMode: "none" });
+    expect(sanitizeSettings({ catalogCountsMode: "sometimes" as never })).not.toHaveProperty("catalogCountsMode");
+  });
+
+  it("validates user theme names, accents and log font size", () => {
+    expect(sanitizeSettings({ customTheme: "nord-test" })).toMatchObject({ customTheme: "nord-test" });
+    expect(sanitizeSettings({ customTheme: "../escape" })).toMatchObject({ customTheme: "" });
+    expect(sanitizeSettings({ accentColor: "#3b5bdb" })).toMatchObject({ accentColor: "#3b5bdb" });
+    expect(sanitizeSettings({ accentColor: "red" })).toMatchObject({ accentColor: "" });
+    expect(sanitizeSettings({ logFontSize: 14 })).toMatchObject({ logFontSize: 14 });
+    expect(sanitizeSettings({ logFontSize: 99 })).toMatchObject({ logFontSize: 18 });
   });
 
   it("deduplicates kubeconfig paths, favorites and saved identifiers", () => {
@@ -287,6 +329,39 @@ describe("sanitizeSettings — hotbar", () => {
     expect(sanitizeSettings({ hotbarPageIndex: Number.POSITIVE_INFINITY })).not.toHaveProperty(
       "hotbarPageIndex",
     );
+  });
+
+  it("keeps trimmed custom tile names and drops blanks", () => {
+    expect(
+      sanitizeSettings({
+        hotbarNames: { c1: " Prod ", c2: "   ", c3: 5 as never } as never,
+      }),
+    ).toMatchObject({ hotbarNames: { c1: "Prod" } });
+  });
+
+  it("only keeps a boolean guided-create preference", () => {
+    expect(sanitizeSettings({ guidedCreate: true })).toMatchObject({ guidedCreate: true });
+    expect(sanitizeSettings({ guidedCreate: "yes" as never })).not.toHaveProperty("guidedCreate");
+  });
+
+  it("keeps boolean Map and Files tab toggles", () => {
+    expect(sanitizeSettings({ mapTab: true, filesTab: false })).toMatchObject({
+      mapTab: true,
+      filesTab: false,
+    });
+    expect(sanitizeSettings({ mapTab: 1 as never, filesTab: "no" as never })).not.toMatchObject({
+      mapTab: expect.anything(),
+      filesTab: expect.anything(),
+    });
+  });
+
+  it("keeps valid folders and blanks slots that point at a missing folder", () => {
+    const clean = sanitizeSettings({
+      hotbarFolders: [{ id: "f1", name: " Pair ", clusters: ["c1", "c1", "", 3] }] as never,
+      hotbarPages: [["folder:f1", "folder:missing", "c1"]] as never,
+    });
+    expect(clean.hotbarFolders).toEqual([{ id: "f1", name: "Pair", clusters: ["c1"] }]);
+    expect(clean.hotbarPages?.[0]).toEqual(["folder:f1", null, "c1"]);
   });
 });
 

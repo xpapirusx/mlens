@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 export function Tabs<T extends string>({
@@ -19,6 +19,16 @@ export function Tabs<T extends string>({
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const underline = variant === "underline";
   const enabled = tabs.map((tab, index) => (tab.disabled ? -1 : index)).filter((index) => index >= 0);
+
+  // A tab strip with many entries (Pods gain Metrics/YAML/Files) scrolls
+  // horizontally; keep the active tab in view when it is picked from the
+  // overflow or selected by keyboard.
+  useEffect(() => {
+    const index = tabs.findIndex((tab) => tab.id === value);
+    buttons.current[index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // `tabs` is rebuilt by callers every render; scrolling must follow `value`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   /** APG tab pattern: arrows/Home/End move focus and activate the tab. */
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -67,7 +77,7 @@ export function Tabs<T extends string>({
             disabled={tab.disabled}
             onClick={() => onChange(tab.id)}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors focus-ring",
               underline
                 ? "border-b-2 border-transparent px-2 py-1.5 text-[calc(13px*var(--font-scale))]"
                 : compact
@@ -79,7 +89,7 @@ export function Tabs<T extends string>({
                   : "text-theme-text-secondary hover:text-theme-text-primary"
                 : active
                   ? "bg-skyhook-500/15 text-theme-text-primary shadow-theme-sm ring-1 ring-skyhook-500/35"
-                  : "text-theme-text-secondary hover:bg-theme-hover/60 hover:text-theme-text-primary",
+                  : "text-theme-text-secondary hover:bg-theme-hover/100 hover:text-theme-text-primary",
               tab.disabled && "cursor-default opacity-40",
             )}
           >

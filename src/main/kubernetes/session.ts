@@ -2,8 +2,12 @@ import type { KubeConfig } from "@kubernetes/client-node";
 import type { ApiResourceInfo, ResourceDiscoveryResult } from "@shared/types";
 import { DiscoveryService } from "./discovery";
 
+/** A kind that stayed missing after a forced discovery is not re-discovered for this long. */
+const MISS_RETRY_MS = 30_000;
+
 export class ResourceCatalog {
   private readonly byKind = new Map<string, ApiResourceInfo>();
+  private readonly missedAt = new Map<string, number>();
 
   constructor(private readonly discovery: DiscoveryService) {}
 
@@ -21,20 +25,24 @@ export class ResourceCatalog {
     if (this.byKind.size === 0) await this.refresh();
     const found = this.byKind.get(`${apiVersion}|${kind}`) ?? this.byKind.get(`${apiVersion}|${kind.toLowerCase()}`);
     if (!found) {
+      const missKey = `${apiVersion}|${kind}`;
+      const missed = this.missedAt.get(missKey);
+      if (missed !== undefined && Date.now() - missed < MISS_RETRY_MS) {
+        throw new Error(`Resource ${apiVersion}/${kind} is not served by this cluster.`);
+      }
       // Discovery may be stale (a CRD was just installed): retry once.
       await this.refresh(true);
       const retried =
         this.byKind.get(`${apiVersion}|${kind}`) ?? this.byKind.get(`${apiVersion}|${kind.toLowerCase()}`);
-      if (retried) return retried;
+      if (retried) {
+        this.missedAt.delete(missKey);
+        return retried;
+      }
+      this.missedAt.set(missKey, Date.now());
       throw new Error(`Resource ${apiVersion}/${kind} is not served by this cluster.`);
     }
     return found;
   }
-}
-
-export interface ClusterSessionInit {
-  id: string;
-  kubeConfig: KubeConfig;
 }
 
 export class ClusterConnection {

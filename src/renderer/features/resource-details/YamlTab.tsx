@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Pencil, RefreshCw, Replace, Save, Search, X } from "lucide-react";
+import { Check, Copy, FileDiff, Pencil, RefreshCw, Replace, Save, Search, Undo2, X } from "lucide-react";
 import type { KubeObject } from "@shared/types";
 import { YamlEditor, type YamlEditorHandle } from "../../design-system/components/YamlEditor";
 import { Button } from "../../design-system/components/Button";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import { objectYaml } from "../../lib/object-yaml";
+import { copyText } from "../../lib/clipboard";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
+import { YamlDraftDiffDialog } from "./YamlDraftDiffDialog";
+import { clearYamlDraft, readYamlDraft, writeYamlDraft } from "../../lib/yaml-drafts";
 import { cn } from "../../lib/cn";
 
 export function YamlTab({
@@ -17,6 +20,7 @@ export function YamlTab({
   startEditing,
   onEditingStarted,
   editRequest,
+  draftKey,
   onDirtyChange,
 }: {
   clusterId: string;
@@ -27,6 +31,12 @@ export function YamlTab({
   onEditingStarted?: () => void;
   /** Incremented by the dock pencil; re-enters edit mode without a remount. */
   editRequest?: number;
+  /**
+   * Surface identity for the unsaved draft. A remount (inner tab switch,
+   * resource switch, dock tab reopen) restores the buffer from here instead of
+   * starting from the freshly fetched object.
+   */
+  draftKey?: string;
   /** Reports unsaved edits so the dock can ask before closing the tab. */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -34,18 +44,22 @@ export function YamlTab({
   // never worth reading and make every other field harder to find. Applying a
   // stripped document is safe — main re-reads the live object and reuses its
   // resourceVersion.
-  const [ignoreServerMetadata, setIgnoreServerMetadata] = useState(true);
+  const [ignoreServerMetadata, setIgnoreServerMetadata] = useState(() =>
+    draftKey ? (readYamlDraft(draftKey)?.ignoreServerMetadata ?? true) : true,
+  );
   const source = useMemo(
     () => objectYaml(object, { ignoreServerMetadata }),
     [object, ignoreServerMetadata],
   );
-  const [value, setValue] = useState(source);
-  const [baseline, setBaseline] = useState(source);
-  const [editing, setEditing] = useState(Boolean(startEditing));
+  const [initialDraft] = useState(() => (draftKey ? readYamlDraft(draftKey) : undefined));
+  const [value, setValue] = useState(initialDraft?.value ?? source);
+  const [baseline, setBaseline] = useState(initialDraft?.baseline ?? source);
+  const [editing, setEditing] = useState(initialDraft?.editing ?? Boolean(startEditing));
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [applyError, setApplyError] = useState<ApplyErrorDetails | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
   const editorRef = useRef<YamlEditorHandle>(null);
   const dirty = editing && value !== baseline;
 
@@ -75,6 +89,19 @@ export function YamlTab({
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
+  // Keep the unsaved buffer outside the component. Switching the inner details
+  // tab or another resource unmounts this editor; without the draft the next
+  // mount starts from the freshly fetched object and the edits disappear.
+  useEffect(() => {
+    if (!draftKey) return;
+    writeYamlDraft(draftKey, { value, baseline, editing, ignoreServerMetadata });
+  }, [draftKey, value, baseline, editing, ignoreServerMetadata]);
+
+  /** Leaving edit mode for good: the next open starts from the live object. */
+  const dropDraft = () => {
+    if (draftKey) clearYamlDraft(draftKey);
+  };
+
   const apply = async (dryRun: boolean) => {
     setApplyError(null);
     setBusy(true);
@@ -85,6 +112,8 @@ export function YamlTab({
       );
       if (!dryRun) {
         setEditing(false);
+        setDiffOpen(false);
+        dropDraft();
         onApplied();
       }
     } catch (error) {
@@ -97,10 +126,28 @@ export function YamlTab({
     }
   };
 
+  const reloadBaseline = async () => {
+    try {
+      const live = await call(
+        api.resources.get({
+          clusterId,
+          apiVersion: object.apiVersion,
+          kind: object.kind,
+          namespace: object.metadata.namespace,
+          name: object.metadata.name,
+        }),
+      );
+      setBaseline(objectYaml(live, { ignoreServerMetadata }));
+      toast.success("Baseline reloaded", "The draft is compared against the current server object.");
+    } catch (error) {
+      toast.error("Cannot reload the baseline", errorText(error));
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-theme-border bg-theme-base px-2 py-1">
-        <span className="max-w-[45%] truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="max-w-[45%] truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           {object.apiVersion}/{object.kind}
         </span>
         <label
@@ -155,7 +202,7 @@ export function YamlTab({
             size="xs"
             variant="ghost"
             onClick={() => {
-              void navigator.clipboard.writeText(value);
+              copyText(value);
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1500);
             }}
@@ -165,6 +212,34 @@ export function YamlTab({
           </Button>
           {editing ? (
             <>
+              <Button
+                size="xs"
+                variant="ghost"
+                title="Diff the draft against the baseline (and compare with the server inside)"
+                onClick={() => setDiffOpen(true)}
+              >
+                <FileDiff className="h-3 w-3" />
+                Diff
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                title="Replace the draft with the baseline"
+                disabled={!dirty}
+                onClick={() => setValue(baseline)}
+              >
+                <Undo2 className="h-3 w-3" />
+                Revert
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                title="Reload the baseline from the server (the draft is kept)"
+                onClick={() => void reloadBaseline()}
+              >
+                <RefreshCw className="h-3 w-3" />
+                Reload baseline
+              </Button>
               <Button size="xs" variant="ghost" onClick={() => void apply(true)} disabled={busy}>
                 <RefreshCw className="h-3 w-3" />
                 Dry run
@@ -179,6 +254,8 @@ export function YamlTab({
                   }
                   setValue(source);
                   setEditing(false);
+                  setDiffOpen(false);
+                  dropDraft();
                 }}
               >
                 <X className="h-3 w-3" />
@@ -205,6 +282,15 @@ export function YamlTab({
         <YamlEditor ref={editorRef} value={value} onChange={setValue} readOnly={!editing} />
       </div>
 
+      <YamlDraftDiffDialog
+        open={diffOpen}
+        onClose={() => setDiffOpen(false)}
+        baseline={baseline}
+        draft={value}
+        onReloadBaseline={reloadBaseline}
+        onRevert={() => setValue(baseline)}
+      />
+
       <ConfirmActionDialog
         open={confirmCancel}
         onClose={() => setConfirmCancel(false)}
@@ -212,6 +298,8 @@ export function YamlTab({
           setValue(source);
           setEditing(false);
           setConfirmCancel(false);
+          setDiffOpen(false);
+          dropDraft();
         }}
         title="Discard YAML changes?"
         confirmLabel="Discard changes"

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { copyText } from "../../lib/clipboard";
 
 /** Quotes a scalar only when plain YAML would be ambiguous. */
 function yamlScalar(value: string): string {
@@ -51,9 +52,9 @@ export function ContainerLaunchParams({ container }: { container: Record<string,
         title={open ? "Hide command and arguments" : "Show command and arguments"}
         aria-expanded={open}
       >
-        <ChevronRight className={cn("h-3 w-3 shrink-0 transition-transform", open && "rotate-90")} />
+        <ChevronRight className={cn("h-3 w-3 shrink-0 collapse-chevron", open && "rotate-90")} />
         <span>Launch parameters</span>
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{summary.join(" · ")}</span>
+        <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-disabled">{summary.join(" · ")}</span>
       </button>
       {open ? (
         <div className="group relative mt-1 rounded-md border border-theme-border-subtle bg-theme-base">
@@ -61,11 +62,11 @@ export function ContainerLaunchParams({ container }: { container: Record<string,
             type="button"
             className="absolute right-1 top-1 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus:opacity-100 group-hover:opacity-100"
             title="Copy as YAML"
-            onClick={() => void navigator.clipboard.writeText(yaml)}
+            onClick={() => copyText(yaml, "Launch parameters copied as YAML")}
           >
             <Copy className="h-3 w-3" />
           </button>
-          <pre className="overflow-auto whitespace-pre-wrap break-all p-2 pr-7 font-mono text-[calc(10px*var(--font-scale))] leading-[1.5] text-theme-text-secondary">
+          <pre className="overflow-auto whitespace-pre-wrap break-all p-2 pr-7 font-mono text-[calc(11px*var(--font-scale))] leading-[1.5] text-theme-text-secondary">
             {yaml}
           </pre>
         </div>

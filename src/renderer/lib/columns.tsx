@@ -5,8 +5,11 @@ import { formatAge, formatCpuMilli, formatDurationSeconds, formatMemoryShort, fo
 import { cachedResourceStatus, conditionToneFor, toneDotClass, toneTextClass } from "./status";
 import { cn } from "./cn";
 import { ResourceBar } from "../design-system/components/ResourceBar";
+import { copyText } from "./clipboard";
 import { Tooltip } from "../design-system/components/Tooltip";
+import { MiddleEllipsis } from "../design-system/components/MiddleEllipsis";
 import { daysUntil, parseCertificate } from "./certificate";
+import { eventFacts } from "./events";
 import { podSecurity, SecurityFactChips, type PodSecurityPosture } from "./pod-security";
 import { effectivePolicyTypeNames, formatLabelSelector } from "./network-policy";
 import { readJsonPath } from "./jsonpath";
@@ -87,7 +90,7 @@ function StatusCell({ object, kind }: { object: AnyObject; kind: string }) {
           ) : null}
           {conditions.length > 0 ? (
             <>
-              <div className="pt-0.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+              <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                 Conditions
               </div>
               <ConditionsTooltip conditions={conditions} />
@@ -110,7 +113,7 @@ function AgeCell({ object }: { object: AnyObject }) {
       wrapperClassName="min-w-0"
       content={
         <div className="space-y-0.5">
-          <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">Created</div>
+          <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
           <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{formatTimestamp(timestamp)}</div>
         </div>
       }
@@ -126,14 +129,14 @@ function NameCell({ object }: { object: AnyObject }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <Tooltip content={name} side="bottom" delay={140} wrapperClassName="min-w-0 flex-1">
-        <span
+        <MiddleEllipsis
+          text={name}
+          title={null}
           className={cn(
-            "min-w-0 truncate text-sm font-medium",
+            "text-sm font-medium",
             terminating ? "text-theme-text-tertiary line-through" : "text-theme-text-primary",
           )}
-        >
-          {name}
-        </span>
+        />
       </Tooltip>
       <button
         type="button"
@@ -141,7 +144,7 @@ function NameCell({ object }: { object: AnyObject }) {
         className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary group-hover/row:opacity-100"
         onClick={(event) => {
           event.stopPropagation();
-          void navigator.clipboard.writeText(name);
+          copyText(name, "Name copied");
         }}
       >
         <Copy className="h-3 w-3" />
@@ -153,14 +156,20 @@ function NameCell({ object }: { object: AnyObject }) {
 function Mono({ children, title }: { children: ReactNode; title?: string }) {
   const text =
     title ?? (typeof children === "string" || typeof children === "number" ? String(children) : undefined);
-  const value = (
-    <span className="mono-nums text-theme-text-secondary">
-      {children}
-    </span>
-  );
+  const raw = typeof children === "string" || typeof children === "number" ? String(children) : null;
+  const value =
+    raw !== null ? (
+      <MiddleEllipsis
+        text={raw}
+        title={text ? null : undefined}
+        className="mono-nums text-theme-text-secondary"
+      />
+    ) : (
+      <span className="mono-nums text-theme-text-secondary">{children}</span>
+    );
   if (!text) return value;
   return (
-    <Tooltip content={<span className="whitespace-pre-wrap">{text}</span>} side="bottom" delay={140} wrapperClassName="min-w-0">
+    <Tooltip content={<span className="whitespace-pre-wrap">{text}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
       {value}
     </Tooltip>
   );
@@ -172,11 +181,13 @@ function TextCell({ children, title }: { children: ReactNode; title?: string }) 
   }
   const text =
     title ?? (typeof children === "string" || typeof children === "number" ? String(children) : undefined);
-  const value = (
-    <span className="block min-w-0 truncate text-sm text-theme-text-secondary">
-      {children}
-    </span>
-  );
+  const raw = typeof children === "string" || typeof children === "number" ? String(children) : null;
+  const value =
+    raw !== null ? (
+      <MiddleEllipsis text={raw} title={text ? null : undefined} className="text-sm text-theme-text-secondary" />
+    ) : (
+      <span className="block min-w-0 truncate text-sm text-theme-text-secondary">{children}</span>
+    );
   if (!text) return value;
   return (
     <Tooltip content={<span className="whitespace-pre-wrap">{text}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
@@ -407,7 +418,7 @@ function PodSecurityTooltip({ posture }: { posture: PodSecurityPosture }) {
       <div className="font-medium text-theme-text-primary">Security context</div>
       {posture.podFacts.length > 0 ? (
         <div className="space-y-1">
-          <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">Pod</div>
+          <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Pod</div>
           <SecurityFactChips facts={posture.podFacts} />
         </div>
       ) : null}
@@ -544,7 +555,7 @@ function PodUsageCell({
 
   const tooltip = (
     <div className="w-72 space-y-2 whitespace-normal">
-      <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+      <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
         {kind === "cpu" ? "CPU" : "Memory"} by container
       </div>
       <div className="space-y-1.5">
@@ -555,7 +566,7 @@ function PodUsageCell({
           </div>
         ))}
         {remaining > 0 ? (
-          <div className="border-t border-theme-border/50 pt-1 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <div className="border-t border-theme-border/50 pt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             +{remaining} more
           </div>
         ) : null}
@@ -1753,29 +1764,37 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
           label: "Reason",
           width: 200,
           sortable: true,
-          value: (object) => object.reason ?? "",
-          cell: (object) => <TextCell>{object.reason ?? "–"}</TextCell>,
-          filterValue: (object) => object.reason,
+          value: (object) => eventFacts(object).reason,
+          cell: (object) => <TextCell>{eventFacts(object).reason || "–"}</TextCell>,
+          filterValue: (object) => eventFacts(object).reason,
         },
         {
           key: "object",
           label: "Object",
           width: 240,
-          value: (object) =>
-            object.involvedObject ? `${object.involvedObject.kind}/${object.involvedObject.name}` : "",
-          cell: (object) => (
-            <TextCell>
-              {object.involvedObject ? `${object.involvedObject.kind}/${object.involvedObject.name}` : "–"}
-            </TextCell>
-          ),
-          filterValue: (object) => object.involvedObject?.kind,
+          value: (object) => {
+            const regarding = eventFacts(object).regarding;
+            return regarding.name ? `${regarding.kind}/${regarding.name}` : "";
+          },
+          cell: (object) => {
+            const regarding = eventFacts(object).regarding;
+            return (
+              <TextCell>
+                {regarding.name ? `${regarding.kind}/${regarding.name}` : "–"}
+              </TextCell>
+            );
+          },
+          filterValue: (object) => eventFacts(object).regarding.kind,
         },
         {
           key: "message",
           label: "Message",
           width: 420,
-          value: (object) => object.message ?? "",
-          cell: (object) => <TextCell title={object.message}>{object.message ?? "–"}</TextCell>,
+          value: (object) => eventFacts(object).message,
+          cell: (object) => {
+            const message = eventFacts(object).message;
+            return <TextCell title={message}>{message || "–"}</TextCell>;
+          },
         },
         {
           key: "count",
@@ -1783,18 +1802,18 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
           width: 72,
           align: "right",
           sortable: true,
-          value: (object) => Number(object.count ?? 1),
-          cell: (object) => <Mono>{object.count ?? 1}</Mono>,
+          value: (object) => eventFacts(object).count,
+          cell: (object) => <Mono>{eventFacts(object).count}</Mono>,
         },
         {
           key: "lastSeen",
           label: "Last seen",
           width: 120,
           sortable: true,
-          value: (object) => object.lastTimestamp ?? object.eventTime ?? "",
+          value: (object) => eventFacts(object).timestamp ?? "",
           cell: (object) => (
             <span className="text-xs text-theme-text-tertiary">
-              {formatRelativeTime(object.lastTimestamp ?? object.eventTime)}
+              {formatRelativeTime(eventFacts(object).timestamp)}
             </span>
           ),
         },
@@ -1830,7 +1849,7 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
                   </button>
                 ))}
                 {names.length > 3 ? (
-                  <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">+{names.length - 3}</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-disabled">+{names.length - 3}</span>
                 ) : null}
               </div>
             );
@@ -2417,13 +2436,13 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
               </span>
               <span className="shrink-0 text-theme-text-tertiary">{state}</span>
               {timestamp ? (
-                <span className="ml-auto shrink-0 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                <span className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">
                   {formatRelativeTime(timestamp)}
                 </span>
               ) : null}
             </div>
             {condition.reason || condition.message ? (
-              <div className="break-words pl-3 text-[calc(10px*var(--font-scale))] leading-snug text-theme-text-tertiary">
+              <div className="break-words pl-3 text-[length:var(--type-meta)] leading-snug text-theme-text-tertiary">
                 {condition.reason ? (
                   <span className="text-theme-text-secondary">{condition.reason}</span>
                 ) : null}
@@ -2432,7 +2451,7 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
               </div>
             ) : null}
             {timestamp ? (
-              <div className="pl-3 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+              <div className="pl-3 text-[length:var(--type-meta)] text-theme-text-disabled">
                 {formatTimestamp(timestamp)}
               </div>
             ) : null}
@@ -2511,10 +2530,6 @@ export function sortObjects(
   return decorated.map((entry) => entry.object);
 }
 
-export function visibleColumns(columns: ColumnDef[], hidden: Set<string>): ColumnDef[] {
-  return columns.filter((column) => !hidden.has(column.key));
-}
-
 export function formatColumnWidth(column: ColumnDef, override?: number): string {
   if (override) return `${override}px`;
   // First open of a kind: the flexible Name column may take at most half of
@@ -2523,16 +2538,3 @@ export function formatColumnWidth(column: ColumnDef, override?: number): string 
   return `${column.width ?? 140}px`;
 }
 
-export function cpuFromObject(value: unknown): number | undefined {
-  return typeof value === "string" ? parseCpu(value) : undefined;
-}
-
-export function memoryFromObject(value: unknown): number | undefined {
-  return typeof value === "string" ? parseMemory(value) : undefined;
-}
-
-export function formatCapacity(value: string | undefined): string {
-  if (!value) return "–";
-  const bytes = parseMemory(value);
-  return bytes === undefined ? value : formatBytes(bytes);
-}

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { useModalLayer } from "../../lib/overlay";
+import { useAnimatedPresence } from "../../lib/use-presence";
 import { Button } from "./Button";
 
 interface ModalProps {
@@ -22,14 +23,21 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const subtitleId = useId();
+  const { mounted, closing } = useAnimatedPresence(open, 160);
   // Focus enters the dialog, Tab stays inside it, Escape closes only this
   // layer, and focus returns to the control that opened it.
   useModalLayer(open, panelRef, onClose);
 
-  if (!open) return null;
+  if (!open && !mounted) return null;
 
   return createPortal(
-    <div className="motion-overlay fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto bg-black/40 p-8 backdrop-blur-[1px]">
+    <div
+      className={cn(
+        "fixed inset-0 z-[95] flex items-start justify-center overflow-y-auto bg-black/40 p-8 backdrop-blur-[1px]",
+        closing ? "motion-overlay-out pointer-events-none" : "motion-overlay",
+      )}
+      aria-hidden={closing || undefined}
+    >
       <div
         ref={panelRef}
         role="dialog"
@@ -38,7 +46,8 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog motion-dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full flex-col overflow-hidden outline-none",
+          "dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full flex-col overflow-hidden outline-none",
+          closing ? "motion-dialog-out" : "motion-dialog",
           className,
         )}
         style={{ maxWidth: width }}

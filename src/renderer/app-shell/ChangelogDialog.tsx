@@ -1,6 +1,11 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Languages, Sparkles } from "lucide-react";
 import changelog from "../../../CHANGELOG.md?raw";
+import changelogEn from "../../../CHANGELOG.en.md?raw";
+import features from "../../../FEATURES.md?raw";
+import featuresEn from "../../../FEATURES_ENG.md?raw";
 import { Modal } from "../design-system/components/Modal";
+import { Tabs } from "../design-system/components/Tabs";
 import { Button } from "../design-system/components/Button";
 
 type Block =
@@ -26,7 +31,7 @@ function parseChangelog(markdown: string): Block[] {
 
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line || line === "---" || line === "# Changelog") {
+    if (!line || line === "---" || line.startsWith("# ")) {
       flush();
       continue;
     }
@@ -84,22 +89,57 @@ export function ChangelogDialog({
   onClose: () => void;
   version?: string;
 }) {
-  const blocks = useMemo(() => parseChangelog(changelog), []);
+  const [tab, setTab] = useState<"changelog" | "english" | "features" | "features-en">("changelog");
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Switching tabs must start at the top, not at the old changelog's scroll.
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [tab]);
+  const blocks = useMemo(
+    () =>
+      parseChangelog(
+        tab === "changelog"
+          ? changelog
+          : tab === "english"
+            ? changelogEn
+            : tab === "features"
+              ? features
+              : featuresEn,
+      ),
+    [tab],
+  );
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      width={760}
-      title="Changelog"
-      subtitle={version ? `mLens ${version}` : "mLens release history"}
+      width={820}
+      title="mLens"
+      subtitle={version ? `mLens ${version} · release notes and feature tour` : "Release notes and feature tour"}
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden! p-0"
       footer={
         <Button variant="secondary" onClick={onClose}>
           Close
         </Button>
       }
     >
-      <div className="space-y-1 text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+      <div className="shrink-0 border-b border-theme-border bg-theme-surface px-5 pt-2">
+        <Tabs<"changelog" | "english" | "features" | "features-en">
+          variant="underline"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "changelog", label: "Changelog", icon: <BookOpen />, title: "Release notes (Russian)" },
+            { id: "english", label: "Changelog (EN)", icon: <Languages />, title: "Recent release notes in English" },
+            { id: "features", label: "Features", icon: <Sparkles />, title: "Что умеет mLens — экскурсия для первого запуска" },
+            { id: "features-en", label: "Features (EN)", icon: <Sparkles />, title: "What mLens can do — a first-launch tour" },
+          ]}
+        />
+      </div>
+      <div
+        ref={contentRef}
+        className="min-h-0 flex-1 space-y-1 overflow-y-auto px-5 py-4 text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary"
+      >
         {blocks.map((block, index) => {
           if (block.type === "version") {
             const separator = block.title.indexOf(" — ");
@@ -116,7 +156,7 @@ export function ChangelogDialog({
                 </span>
                 {current ? <span className="badge-sm status-healthy">current</span> : null}
                 {date ? (
-                  <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{date}</span>
+                  <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{date}</span>
                 ) : null}
               </div>
             );

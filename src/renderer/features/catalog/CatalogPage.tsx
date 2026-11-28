@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { contentFontScale } from "../../lib/font-size";
 import {
   ArrowUpDown,
   ChevronDown,
@@ -29,6 +30,7 @@ import { formatRelativeTime, basename } from "../../lib/format";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
 import { clusterShortName } from "../../lib/short-name";
 import { resolveClusterColor } from "../../lib/cluster-color";
+import { contrastTextFor } from "../../lib/contrast";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
@@ -193,7 +195,12 @@ export function CatalogPage() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
+    <div
+      className="flex min-h-0 flex-1 overflow-hidden"
+      // Cluster names are read at the table's size, so the catalog lines up
+      // with a resource table row at every font scale.
+      style={{ "--font-scale": String(contentFontScale(settings)) } as CSSProperties}
+    >
       {sidebarCollapsed ? (
         <aside className="flex w-12 shrink-0 flex-col items-center border-r border-theme-border bg-theme-sidebar py-2">
 
@@ -332,7 +339,7 @@ export function CatalogPage() {
           ) : null}
         </div>
 
-        <div className="mt-2 flex items-center justify-between px-3 py-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+        <div className="mt-2 flex items-center justify-between px-3 py-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
           <span>Kubeconfig sources</span>
           <button
             type="button"
@@ -353,14 +360,14 @@ export function CatalogPage() {
                 "group flex w-full items-start gap-1.5 rounded-md px-1.5 py-1.5 text-left transition-colors",
                 typeof view === "object" && view.source === source.path
                   ? "selection-strong selection-text"
-                  : "text-theme-text-secondary hover:bg-theme-hover/70",
+                  : "text-theme-text-secondary hover:bg-theme-hover/90",
               )}
               title={source.path}
             >
               <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[calc(11px*var(--font-scale))]">{basename(source.path)}</span>
-                <span className="block truncate text-[calc(9px*var(--font-scale))] text-theme-text-disabled">
+                <span className="block truncate text-[length:var(--type-meta)] text-theme-text-disabled">
                   {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
                   {source.isDefault ? " · default" : ""}
                 </span>
@@ -379,7 +386,7 @@ export function CatalogPage() {
             </button>
           ))}
           {sources.length === 0 ? (
-            <div className="px-2 py-2 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">No kubeconfig sources.</div>
+            <div className="px-2 py-2 text-[length:var(--type-meta)] text-theme-text-disabled">No kubeconfig sources.</div>
           ) : null}
         </div>
 
@@ -489,7 +496,7 @@ export function CatalogPage() {
         </div>
 
         <div className="flex items-center gap-2 border-b border-theme-border px-6 py-2.5">
-          <h2 className="text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary">
+          <h2 className="text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
             {view === "all"
               ? "All clusters"
               : view === "favorites"
@@ -500,8 +507,8 @@ export function CatalogPage() {
                     ? "Removed from catalog"
                     : basename(view.source)}
           </h2>
-          <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{filtered.length}</span>
-          <label className="ml-1 flex cursor-pointer items-center gap-1 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{filtered.length}</span>
+          <label className="ml-1 flex cursor-pointer items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             <input
               type="checkbox"
               checked={filtered.length > 0 && filtered.every((cluster) => selectedIds.has(cluster.id))}
@@ -523,7 +530,7 @@ export function CatalogPage() {
           {typeof view === "object" ? (
             <button
               type="button"
-              className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+              className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => setView("all")}
             >
               clear
@@ -696,7 +703,7 @@ export function CatalogPage() {
         ) : (
           <div className="px-4 py-3">
             <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-surface">
-              <div className="grid grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b border-theme-border bg-theme-base px-3 py-2 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wide text-theme-text-tertiary">
+              <div className="grid grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b border-theme-border bg-theme-base px-3 py-2 text-[length:var(--type-meta)] font-medium uppercase tracking-wide text-theme-text-tertiary">
                 <span>Cluster</span>
                 <span>Status</span>
                 <span>Version</span>
@@ -709,12 +716,19 @@ export function CatalogPage() {
                 const status = statusOf(cluster);
                 const session = sessions[cluster.id];
                 const isFavorite = favorites.includes(cluster.id);
+                const avatarColor = resolveClusterColor(
+                  cluster.id,
+                  cluster.name,
+                  settings?.clusterColors,
+                  settings?.clusterColorRules,
+                  cluster.context,
+                );
                 const recent = settings?.recentClusters.find((entry) => entry.id === cluster.id);
                 const connected = session?.status === "connected";
                 return (
                   <div
                     key={cluster.id}
-                    className="group grid cursor-pointer grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b-subtle px-3 py-2 last:border-0 hover:bg-theme-hover/40"
+                    className="group grid cursor-pointer grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b-subtle px-3 py-2 transition-colors duration-150 last:border-0 hover:bg-theme-hover/100"
                     title={hiddenSet.has(cluster.id) ? "Select for restore" : undefined}
                     onClick={() => {
                       if (hiddenSet.has(cluster.id)) {
@@ -733,21 +747,16 @@ export function CatalogPage() {
                         className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
                       />
                       <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[calc(10px*var(--font-scale))] font-semibold text-white"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold"
                         style={{
-                          background: resolveClusterColor(
-                            cluster.id,
-                            cluster.name,
-                            settings?.clusterColors,
-                            settings?.clusterColorRules,
-                            cluster.context,
-                          ),
+                          background: avatarColor,
+                          color: contrastTextFor(avatarColor),
                         }}
                       >
                         {clusterShortName(cluster.name)}
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1 truncate text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">
+                        <div className="flex items-center gap-1 truncate text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">
                           {cluster.name}
                           {cluster.isCurrentContext ? (
                             <span className="badge-sm status-neutral">current</span>
@@ -759,7 +768,7 @@ export function CatalogPage() {
                           delay={140}
                           wrapperClassName="flex w-full min-w-0"
                         >
-                          <span className="truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                          <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                             {cluster.server || cluster.context}
                           </span>
                         </Tooltip>
@@ -796,7 +805,7 @@ export function CatalogPage() {
                       wrapperClassName="flex w-full min-w-0"
                     >
                       <span className="truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
-                        {basename(cluster.kubeconfigPath)}
+                        {cluster.kubeconfigPath}
                       </span>
                     </Tooltip>
 
@@ -927,7 +936,7 @@ export function CatalogPage() {
                 </div>
               ) : null}
             </div>
-            <p className="mt-3 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+            <p className="mt-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
               mLens {info?.version ?? "—"} · Clusters are read directly from kubeconfig; credentials never
               leave this machine.
             </p>
@@ -1037,13 +1046,13 @@ function NavRow({
         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] transition-colors",
         active
           ? "selection-strong selection-text"
-          : "text-theme-text-secondary hover:bg-theme-hover/70 hover:text-theme-text-primary",
+          : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",
       )}
     >
       <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count !== undefined ? (
-        <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-tertiary">{count}</span>
+        <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{count}</span>
       ) : null}
     </button>
   );

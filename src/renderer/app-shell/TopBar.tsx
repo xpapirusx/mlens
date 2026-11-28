@@ -55,7 +55,7 @@ export function TopBar({
           aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
           title="Command palette (⌘K)"
-          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-ring"
         >
           <Command className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="flex-1 truncate">Search clusters, resources and actions…</span>

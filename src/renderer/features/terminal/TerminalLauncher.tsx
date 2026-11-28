@@ -220,7 +220,7 @@ export function TerminalLauncher({
         <div className="grid grid-cols-2 gap-1 rounded-lg border border-theme-border bg-theme-base p-1">
           {(
             [
-              { key: "local" as const, label: "Local shell", icon: Monitor },
+              { key: "local" as const, label: "Terminal", icon: Monitor },
               { key: "pod" as const, label: "Pod exec", icon: SquareTerminal },
             ] satisfies Array<{ key: TerminalMode; label: string; icon: typeof Monitor }>
           ).map((entry) => {
@@ -246,7 +246,7 @@ export function TerminalLauncher({
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="mb-1 block text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+            <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
               Cluster context
             </span>
             <select
@@ -266,7 +266,7 @@ export function TerminalLauncher({
           </label>
 
           <label className="block">
-            <span className="mb-1 flex items-center gap-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+            <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
               Namespace {mode === "pod" ? "" : "(optional)"}
               {loadingNamespaces ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
             </span>
@@ -293,7 +293,7 @@ export function TerminalLauncher({
           <>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 flex items-center gap-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+                <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                   Pod
                   {loadingPods ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                 </span>
@@ -313,7 +313,7 @@ export function TerminalLauncher({
               </label>
 
               <label className="block">
-                <span className="mb-1 flex items-center gap-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+                <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                   Container
                   {loadingContainers ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                 </span>
@@ -327,6 +327,7 @@ export function TerminalLauncher({
                   {containers.map((entry) => (
                     <option key={entry.name} value={entry.name}>
                       {entry.name}
+                      {entry.init ? " (init)" : entry.ephemeral ? " (ephemeral)" : ""}
                     </option>
                   ))}
                 </select>
@@ -334,7 +335,7 @@ export function TerminalLauncher({
             </div>
 
             <label className="block">
-              <span className="mb-1 block text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 Shell command
               </span>
               <input
@@ -359,7 +360,7 @@ export function TerminalLauncher({
           </div>
         ) : null}
 
-        <p className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+        <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
           {mode === "local"
             ? "The shell receives a generated, context-pinned kubeconfig. Your own kubeconfig files are never modified."
             : "The shell runs through the Kubernetes exec WebSocket — no kubectl, no local binary."}

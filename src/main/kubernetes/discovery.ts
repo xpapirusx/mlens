@@ -56,11 +56,6 @@ export class DiscoveryService {
     return this.inflight;
   }
 
-  invalidate(): void {
-    this.cache = null;
-    this.cachedAt = 0;
-  }
-
   private async discover(signal?: AbortSignal): Promise<ResourceDiscoveryResult> {
     const warnings: string[] = [];
     const warn = (message: string) => {

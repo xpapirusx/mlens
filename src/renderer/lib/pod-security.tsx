@@ -274,7 +274,7 @@ export function SecurityFactChips({
         <span
           key={fact.label}
           className={cn(
-            "rounded bg-theme-elevated px-1.5 py-px font-mono text-[calc(10px*var(--font-scale))]",
+            "rounded bg-theme-elevated px-1.5 py-px font-mono text-[length:var(--type-meta)]",
             toneTextClass(fact.tone),
           )}
         >

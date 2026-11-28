@@ -6,6 +6,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "../../lib/cn";
 
@@ -52,7 +53,7 @@ export function Field({
             {label}
           </div>
           {hint ? (
-            <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+            <div className="mt-0.5 max-w-md text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               {hint}
             </div>
           ) : null}
@@ -64,7 +65,7 @@ export function Field({
 }
 
 const CONTROL_CLASS =
-  "h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary transition-colors hover:border-theme-border-light focus:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60 disabled:cursor-default disabled:opacity-50";
+  "h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary transition-colors hover:border-theme-border-light focus:outline-none focus-ring disabled:cursor-default disabled:opacity-50";
 
 export function Select({
   className,
@@ -78,6 +79,22 @@ export function TextInput({
   ...props
 }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(CONTROL_CLASS, className)} />;
+}
+
+export function TextArea({
+  className,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      {...props}
+      className={cn(
+        CONTROL_CLASS,
+        "h-24 w-[min(30rem,52vw)] resize-y py-1.5 font-mono text-[calc(11px*var(--font-scale))] leading-relaxed",
+        className,
+      )}
+    />
+  );
 }
 
 export function NumberInput({
@@ -142,7 +159,7 @@ export function Switch({
       aria-label={accessibleLabel}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-5 w-9 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-theme-surface",
+        "relative h-5 w-9 rounded-full transition-colors focus-ring",
         checked ? "bg-skyhook-500" : "bg-theme-active",
       )}
     >

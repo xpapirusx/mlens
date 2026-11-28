@@ -6,6 +6,8 @@ import type {
   ClusterId,
   ClusterUsageHistory,
   ClusterUsageRequest,
+  DebugPodRequest,
+  DebugPodResult,
   DeleteResourceRequest,
   EvictPodRequest,
   KubeObject,
@@ -29,19 +31,22 @@ import type {
   RbacRoleResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
+  NodePodCounts,
+  NodePodCountsRequest,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceKey,
   RestartRequest,
   ScaleRequest,
 } from "@shared/types";
-import { dumpYaml, loadAllYaml } from "@kubernetes/client-node";
+import { loadAllYaml } from "@kubernetes/client-node";
 import { buildApiPath, errorMessage, KubeApiError, kubeRequest, stripServerMetadata } from "./http";
 import type { KubeconfigManager } from "./kubeconfig";
 import { ClusterConnection } from "./session";
 import { ResourceWatcher } from "./resource-watcher";
 import { LogStreams } from "./log-streams";
 import { ExecSessions } from "./exec-sessions";
+import { PodFiles } from "./pod-files";
 import { MetricsHistoryStore } from "./metrics-history";
 import { policyResource } from "./policy";
 import { getHelmRelease, listHelmReleases, prepareHelmRollback, createReleaseSecret } from "./helm";
@@ -72,13 +77,19 @@ interface VersionInfo {
 import { resourceCountKey } from "@shared/keys";
 import { mapWithConcurrency } from "./concurrency";
 
+/** Pod-per-node counts are shared by the Nodes table and the overview. */
+const NODE_POD_COUNT_TTL_MS = 30_000;
+const NODE_POD_COUNT_MAX_PAGES = 10;
+
 export class ClusterManager {
   private readonly sessions = new Map<ClusterId, ConnectedSession>();
+  private readonly nodePodCache = new Map<ClusterId, { at: number; value: Promise<NodePodCounts> }>();
   /** In-flight connect per cluster; disconnect aborts it so Cancel is immediate. */
   private readonly connecting = new Map<ClusterId, AbortController>();
   readonly watcher = new ResourceWatcher((id) => this.connection(id));
   readonly logs = new LogStreams((id) => this.connection(id));
   readonly exec = new ExecSessions((id) => this.connection(id));
+  readonly podFiles = new PodFiles((id) => this.connection(id));
   readonly metrics = new MetricsHistoryStore((id) => this.connection(id));
 
   constructor(
@@ -168,7 +179,9 @@ export class ClusterManager {
     this.watcher.stopCluster(id);
     this.logs.stopCluster(id);
     this.exec.closeCluster(id);
+    this.podFiles.closeCluster(id);
     this.metrics.stop(id);
+    this.nodePodCache.delete(id);
     this.sessions.delete(id);
   }
 
@@ -263,6 +276,42 @@ export class ClusterManager {
       }
     });
     return results;
+  }
+
+  /**
+   * Pods per node, counted here so the renderer never receives the Pod
+   * inventory. Concurrent callers share one pass; failures are not cached.
+   */
+  async nodePodCounts(request: NodePodCountsRequest): Promise<NodePodCounts> {
+    const connection = this.connection(request.clusterId);
+    const cached = this.nodePodCache.get(request.clusterId);
+    if (cached && Date.now() - cached.at < NODE_POD_COUNT_TTL_MS) return cached.value;
+    const value = this.countPodsByNode(connection);
+    const entry = { at: Date.now(), value };
+    this.nodePodCache.set(request.clusterId, entry);
+    value.catch(() => {
+      if (this.nodePodCache.get(request.clusterId) === entry) this.nodePodCache.delete(request.clusterId);
+    });
+    return value;
+  }
+
+  private async countPodsByNode(connection: ClusterConnection): Promise<NodePodCounts> {
+    const counts: NodePodCounts = {};
+    let token: string | undefined;
+    let pages = 0;
+    do {
+      const page = await kubeRequest<RawList<KubeObject>>(connection.kc, "/api/v1/pods", {
+        query: { limit: 2_000, continue: token },
+        timeoutMs: 45_000,
+      });
+      for (const pod of page.items ?? []) {
+        const node = pod.spec?.nodeName;
+        if (typeof node === "string" && node) counts[node] = (counts[node] ?? 0) + 1;
+      }
+      token = page.metadata?.continue;
+      pages += 1;
+    } while (token && pages < NODE_POD_COUNT_MAX_PAGES);
+    return counts;
   }
 
   async patch(request: import("@shared/types").PatchResourceRequest): Promise<KubeObject> {
@@ -485,35 +534,48 @@ export class ClusterManager {
         image: string;
         ports?: Array<{ name?: string; containerPort?: number; protocol?: string }>;
       }> | undefined) ?? [];
-    const specContainers = appContainers.concat(
-      (pod.spec?.initContainers as Array<{ name: string; image: string }> | undefined) ?? [],
-    );
+    const initContainers =
+      (pod.spec?.initContainers as Array<{ name: string; image: string }> | undefined) ?? [];
+    const ephemeralContainers =
+      (pod.spec?.ephemeralContainers as Array<{ name: string; image: string }> | undefined) ?? [];
+    const groups = [
+      { containers: appContainers, init: false, ephemeral: false },
+      { containers: initContainers, init: true, ephemeral: false },
+      { containers: ephemeralContainers, init: false, ephemeral: true },
+    ];
     const statuses =
       ((pod.status?.containerStatuses as Array<Record<string, unknown>> | undefined) ?? []).concat(
         (pod.status?.initContainerStatuses as Array<Record<string, unknown>> | undefined) ?? [],
+        (pod.status?.ephemeralContainerStatuses as Array<Record<string, unknown>> | undefined) ?? [],
       );
 
-    return specContainers.map((container) => {
-      const status = statuses.find((candidate) => candidate.name === container.name);
-      const state = (status?.state as Record<string, { reason?: string; startedAt?: string }> | undefined) ?? {};
-      const stateKey = Object.keys(state)[0] ?? "waiting";
-      // Init containers are not serving ports; only app containers feed the
-      // port-forward picker.
-      const declaredPorts = appContainers.find((candidate) => candidate.name === container.name)?.ports ?? [];
-      return {
-        name: container.name,
-        image: container.image,
-        ready: Boolean(status?.ready),
-        restartCount: Number(status?.restartCount ?? 0),
-        state: stateKey,
-        startedAt: state.running?.startedAt ?? state.terminated?.startedAt,
-        ports: declaredPorts.flatMap((port) => {
-          const containerPort = Number(port.containerPort);
-          if (!Number.isInteger(containerPort) || containerPort <= 0) return [];
-          return [{ name: port.name, containerPort, protocol: port.protocol ?? "TCP" }];
-        }),
-      };
-    });
+    return groups.flatMap((group) =>
+      group.containers.map((container) => {
+        const status = statuses.find((candidate) => candidate.name === container.name);
+        const state = (status?.state as Record<string, { reason?: string; startedAt?: string }> | undefined) ?? {};
+        const stateKey = Object.keys(state)[0] ?? "waiting";
+        // Only app containers feed the port-forward picker; init and debug
+        // containers do not serve the workload's ports.
+        const declaredPorts = group.init || group.ephemeral
+          ? []
+          : appContainers.find((candidate) => candidate.name === container.name)?.ports ?? [];
+        return {
+          name: container.name,
+          image: container.image,
+          ready: Boolean(status?.ready),
+          restartCount: Number(status?.restartCount ?? 0),
+          state: stateKey,
+          startedAt: state.running?.startedAt ?? state.terminated?.startedAt,
+          init: group.init || undefined,
+          ephemeral: group.ephemeral || undefined,
+          ports: declaredPorts.flatMap((port) => {
+            const containerPort = Number(port.containerPort);
+            if (!Number.isInteger(containerPort) || containerPort <= 0) return [];
+            return [{ name: port.name, containerPort, protocol: port.protocol ?? "TCP" }];
+          }),
+        };
+      }),
+    );
   }
 
   /** What the cluster's policy engine reports for one resource. */
@@ -580,6 +642,71 @@ export class ClusterManager {
     };
   }
 
+  /**
+   * `kubectl debug` equivalent without the binary: add an ephemeral container
+   * through the pods/ephemeralcontainers subresource and wait until it runs.
+   */
+  async debugPod(request: DebugPodRequest): Promise<DebugPodResult> {
+    const namespace = request.namespace?.trim();
+    const podName = request.pod?.trim();
+    if (!namespace || !podName) throw new Error("A pod namespace and name are required.");
+    const connection = this.connection(request.clusterId);
+    const path = `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(podName)}`;
+    const pod = await kubeRequest<KubeObject & { spec?: Record<string, any>; status?: Record<string, any> }>(
+      connection.kc,
+      path,
+    );
+    const existing = (pod.spec?.ephemeralContainers ?? []) as Array<Record<string, any>>;
+    const token = Date.now().toString(36).slice(-5);
+    let name = `debugger-${token}`;
+    let suffix = 0;
+    while (existing.some((container) => container.name === name)) {
+      suffix += 1;
+      name = `debugger-${token}-${suffix}`;
+    }
+    const container: Record<string, unknown> = {
+      name,
+      image: request.image?.trim() || "busybox:1.36",
+      command: ["sh"],
+      stdin: true,
+      tty: true,
+    };
+    if (request.targetContainer) container.targetContainerName = request.targetContainer;
+
+    await kubeRequest(
+      connection.kc,
+      `${path}/ephemeralcontainers`,
+      {
+        method: "PUT",
+        body: {
+          ...pod,
+          spec: {
+            ...pod.spec,
+            ephemeralContainers: [...existing, container],
+          },
+        },
+        timeoutMs: 30_000,
+      },
+    );
+
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      const current = await kubeRequest<KubeObject & { status?: Record<string, any> }>(connection.kc, path);
+      const status = (current.status?.ephemeralContainerStatuses as Array<Record<string, any>> | undefined)?.find(
+        (entry) => entry.name === name,
+      );
+      if (status?.state?.running) return { container: name };
+      if (status?.state?.terminated) {
+        const reason = status.state.terminated.reason ?? `exit ${status.state.terminated.exitCode}`;
+        throw new Error(`The debug container ${name} exited (${reason}). Open a new debugger to try again.`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    throw new Error(
+      `The debug container ${name} was added but did not start within 90s. It stays in the pod; open its terminal manually once it is running.`,
+    );
+  }
+
   /** Helm releases parsed from release secrets — no Helm binary involved. */
   async helmReleases(request: HelmReleasesRequest): Promise<HelmReleaseSummary[]> {
     return listHelmReleases(this.connection(request.clusterId), request);
@@ -614,15 +741,11 @@ export class ClusterManager {
     });
   }
 
-  /** Serialize an object for the YAML tab (server JSON -> YAML). */
-  toYaml(object: unknown): string {
-    return dumpYaml(object);
-  }
-
   disposeAll(): void {
     this.watcher.stopAll();
     this.logs.stopAll();
     this.exec.closeAll();
+    this.podFiles.closeAll();
     this.metrics.stopAll();
   }
 }

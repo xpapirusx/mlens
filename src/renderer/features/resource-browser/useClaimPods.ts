@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiResourceInfo, KubeObject } from "@shared/types";
-import { api, call } from "../../lib/api";
+import { listAllItems } from "../../lib/list-all";
 import { sameStringList } from "../../lib/stable";
+
+const CLAIM_MAX_PAGES = 10;
 
 /**
  * Maps `${namespace}/${claimName}` → pod names that mount the claim. Only used
@@ -41,7 +43,7 @@ export function useClaimPods({
       const scopes = namespaces.length ? namespaces : [undefined];
       const results = await Promise.allSettled(
         scopes.map((namespace) =>
-          call(api.resources.list({ clusterId, apiVersion: "v1", kind: "Pod", namespace, limit: 1000 })),
+          listAllItems({ clusterId, apiVersion: "v1", kind: "Pod", namespace }, 1000, CLAIM_MAX_PAGES),
         ),
       );
       if (disposed) return;

@@ -1,11 +1,11 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import Editor, { loader, type Monaco } from "@monaco-editor/react";
-import { editorThemeName, monaco } from "../../lib/monaco";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import Editor, { type Monaco } from "@monaco-editor/react";
+import { editorThemeName } from "../../lib/editor-theme";
+import { loadMonaco } from "../../lib/monaco-loader";
+import { monoFontStack } from "../../lib/fonts";
 import { yamlEditorIndentOptions, yamlEditorLineHeight } from "../../lib/yaml-editor";
 import { cn } from "../../lib/cn";
 import { useCatalogStore } from "../../stores/catalog-store";
-
-loader.config({ monaco });
 
 interface YamlEditorProps {
   value: string;
@@ -14,6 +14,8 @@ interface YamlEditorProps {
   height?: string | number;
   className?: string;
   fileName?: string;
+  /** Monaco language id; defaults to yaml. */
+  language?: string;
 }
 
 export interface YamlEditorHandle {
@@ -32,7 +34,7 @@ type EditorInstance = Parameters<NonNullable<React.ComponentProps<typeof Editor>
  * exactly as in Radar. Replace stays disabled while the editor is read-only.
  */
 export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function YamlEditor(
-  { value, onChange, readOnly = true, height = "100%", className },
+  { value, onChange, readOnly = true, height = "100%", className, language = "yaml" },
   ref,
 ) {
   const editorTheme = editorThemeName();
@@ -54,6 +56,18 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
 
   const editorRef = useRef<EditorInstance | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  // Monaco is a large module: load it with the first editor, not at app start.
+  // The wrapper keeps its box so the dialog/dock layout does not jump.
+  const [monacoApi, setMonacoApi] = useState<typeof import("../../lib/monaco")["monaco"] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadMonaco().then((module) => {
+      if (!cancelled) setMonacoApi(module.monaco);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openFind = () => {
     const editor = editorRef.current;
@@ -82,12 +96,12 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
   // selection offset from the rendered text until the editor is re-measured.
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || !monacoApi) return;
     const layout = () => editorRef.current?.layout();
     const observer = new ResizeObserver(layout);
     observer.observe(host);
     const onFontsReady = () => {
-      monaco.editor.remeasureFonts();
+      monacoApi.editor.remeasureFonts();
       layout();
     };
     void document.fonts?.ready.then(onFontsReady);
@@ -96,7 +110,7 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
       observer.disconnect();
       window.removeEventListener("resize", layout);
     };
-  }, [fontFamily, fontSize]);
+  }, [fontFamily, fontSize, monacoApi]);
 
   // Ctrl/Cmd+F outside the editor textarea (toolbar buttons, gutter clicks)
   // still opens the widget. Events Monaco already consumed are skipped so the
@@ -119,9 +133,10 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
 
   return (
     <div ref={hostRef} className={cn("relative min-h-0 overflow-hidden", className)} style={{ height }}>
+      {monacoApi ? (
       <Editor
         height="100%"
-        defaultLanguage="yaml"
+        defaultLanguage={language}
         theme={editorTheme}
         value={value}
         onChange={(next) => onChange?.(next ?? "")}
@@ -137,7 +152,7 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
           minimap: { enabled: Boolean(editorMinimap) },
           fontSize,
           lineHeight,
-          fontFamily: `"${fontFamily}", ui-monospace, SFMono-Regular, Menlo, monospace`,
+          fontFamily: monoFontStack(fontFamily),
           lineNumbers: editorLineNumbers === false ? "off" : "on",
           ...yamlEditorIndentOptions(editorTabSize),
           scrollBeyondLastLine: false,
@@ -153,6 +168,7 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
           stickyScroll: { enabled: false },
         }}
       />
+      ) : null}
     </div>
   );
 });

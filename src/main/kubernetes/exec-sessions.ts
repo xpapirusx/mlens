@@ -3,44 +3,7 @@ import { PassThrough, Writable } from "node:stream";
 import { TextDecoder } from "node:util";
 import type { ExecRequest, TerminalDataPayload, TerminalExitPayload } from "@shared/types";
 import type { ClusterConnection } from "./session";
-
-/** Kubernetes' status frame on channel 3. */
-interface ExecStatus {
-  status?: string;
-  message?: string;
-  reason?: string;
-  details?: { causes?: Array<{ reason?: string; message?: string }> };
-}
-
-/**
- * The exec status frame is a `metav1.Status`: the process exit code lives in
- * `details.causes[reason=ExitCode]`, not in `code` (which is the HTTP-ish
- * status and usually absent). Reporting `code ?? 0` made every `exit 7` look
- * like a clean exit.
- */
-function readExecStatus(status: ExecStatus | undefined): { exitCode: number | null; error?: string } {
-  if (!status) return { exitCode: 0 };
-  const cause = status.details?.causes?.find((entry) => entry.reason === "ExitCode");
-  const parsed = cause?.message !== undefined ? Number(cause.message) : NaN;
-  // A real process exit (including a non-zero one) carries an ExitCode cause.
-  if (Number.isInteger(parsed)) return { exitCode: parsed };
-  // Everything else is an API/runtime failure (missing binary, denied
-  // subresource, container gone): there is no meaningful process exit code.
-  if (status.status === "Failure") {
-    return { exitCode: null, error: status.message ?? status.reason ?? "The exec session failed." };
-  }
-  return { exitCode: 0 };
-}
-
-/** ws surfaces some failures as an Error-like event instead of an Error. */
-function socketErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === "object") {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
-  }
-  return String(error);
-}
+import { readExecStatus, socketErrorMessage, type ExecStatus } from "./exec-status";
 
 /** Writable stdout that also exposes the terminal size Exec() reads for resize frames. */
 class ResizableOutput extends Writable {
@@ -113,39 +76,44 @@ export class ExecSessions {
 
     const exec = new Exec(connection.kc);
     try {
-      if (request.mode === "attach") {
-        const attach = new Attach(connection.kc);
-        handle.socket = await attach.attach(
-          request.namespace,
-          request.pod,
-          request.container,
-          output,
-          output,
-          stdin,
-          request.tty,
-        );
-      } else {
-        handle.socket = await exec.exec(
-          request.namespace,
-          request.pod,
-          request.container,
-          request.command.length ? request.command : ["/bin/sh"],
-          output,
-          output,
-          stdin,
-          request.tty,
-          (status) => {
-            const result = readExecStatus(status as ExecStatus | undefined);
-            finish(result.exitCode, result.error);
-          },
-        );
+      const socket: { close: () => void } =
+        request.mode === "attach"
+          ? await new Attach(connection.kc).attach(
+              request.namespace,
+              request.pod,
+              request.container,
+              output,
+              output,
+              stdin,
+              request.tty,
+            )
+          : await exec.exec(
+              request.namespace,
+              request.pod,
+              request.container,
+              request.command.length ? request.command : ["/bin/sh"],
+              output,
+              output,
+              stdin,
+              request.tty,
+              (status) => {
+                const result = readExecStatus(status as ExecStatus | undefined);
+                finish(result.exitCode, result.error);
+              },
+            );
+
+      // The session was closed while the socket was being opened: drop it now.
+      if (handle.closed) {
+        socket.close();
+        return;
       }
+      handle.socket = socket;
 
       // ws emits close(code, reason) when the connection drops without a status frame.
-      const socket = handle.socket as unknown as {
+      const listened = socket as unknown as {
         on?: (event: string, listener: (code?: number, reason?: Buffer) => void) => void;
       };
-      socket.on?.("close", (code) => finish(code ?? 0));
+      listened.on?.("close", (code) => finish(code ?? 0));
     } catch (error) {
       finish(null, socketErrorMessage(error));
     }

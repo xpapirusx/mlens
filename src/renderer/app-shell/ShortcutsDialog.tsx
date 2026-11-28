@@ -75,7 +75,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
       <div className="grid gap-4 sm:grid-cols-2">
         {GROUPS.map((group) => (
           <section key={group.title}>
-            <div className="mb-1.5 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+            <div className="mb-1.5 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
               {group.title}
             </div>
             <div className="overflow-hidden rounded-md border border-theme-border">

@@ -1,7 +1,8 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Ban,
   Box,
+  Bug,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +23,8 @@ import {
   X,
 } from "lucide-react";
 import type { ApiResourceInfo, KubeObject, ResourceKey } from "@shared/types";
-import { useCatalogStore } from "../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
+import { contentFontScale } from "../../lib/font-size";
 import { useSessionStore, sameRef, type DetailTab } from "../../stores/session-store";
 import { getKindIcon, kindColor, kindLabel } from "../../lib/icons";
 import { resourceStatus, toneClass } from "../../lib/status";
@@ -41,6 +43,7 @@ import { EditDataDialog } from "./EditDataDialog";
 import { SetImageDialog } from "./SetImageDialog";
 import { NodeDrainDialog } from "./NodeDrainDialog";
 import { NodeDebugDialog } from "./NodeDebugDialog";
+import { PodDebugDialog } from "./PodDebugDialog";
 import { Tabs } from "../../design-system/components/Tabs";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { toast } from "../../design-system/components/Toast";
@@ -56,13 +59,16 @@ import {
   triggerCronJob,
   workloadCapabilities,
 } from "../../lib/workload-actions";
-import { useEvents, useRelatedResources, useResourceObject } from "./useDetailsData";
+import { useEvents, useEventProbe, useOwnerChain, useRelatedResources, useResourceObject } from "./useDetailsData";
+import { paneYamlDraftKey, clearYamlDraft } from "../../lib/yaml-drafts";
 import { OverviewTab } from "./OverviewTab";
 import { DetailsTab } from "./DetailsTab";
 import { YamlTab } from "./YamlTab";
 import { EventsTab } from "./EventsTab";
 import { RelatedTab } from "./RelatedTab";
+import { ResourceMapTab } from "./ResourceMapTab";
 import { LogsTab } from "./LogsTab";
+import { FilesTab } from "./FilesTab";
 import { MetricsTab } from "./MetricsTab";
 
 /** Drawer header status badge: status text + conditions on hover. */
@@ -82,7 +88,7 @@ function DrawerStatus({ object, kind }: { object: KubeObject; kind?: string }) {
           ) : null}
           {conditions.length > 0 ? (
             <>
-              <div className="pt-0.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+              <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                 Conditions
               </div>
               <ConditionsTooltip conditions={conditions} />
@@ -136,7 +142,19 @@ export function ResourceDetails({
   const openInPane = useSessionStore((state) => state.openInPane);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const openLogsTab = useSessionStore((state) => state.openLogsTab);
-  const settings = useCatalogStore((state) => state.settings);
+  const openTerminal = useSessionStore((state) => state.openTerminal);
+  const settings = useSettingsSlice((current) => ({
+    fontScale: current?.fontScale,
+    tableTextSize: current?.tableTextSize,
+    yamlInDock: current?.yamlInDock,
+    logsInDock: current?.logsInDock,
+    detailActionsCollapsed: current?.detailActionsCollapsed,
+    refreshIntervalSeconds: current?.refreshIntervalSeconds,
+    reduceApiLoad: current?.reduceApiLoad,
+    mapTab: current?.mapTab,
+    filesTab: current?.filesTab,
+    portForwardOpenBrowser: current?.portForwardOpenBrowser,
+  }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const yamlInDock = settings?.yamlInDock ?? true;
   const logsInDock = settings?.logsInDock ?? true;
@@ -146,6 +164,9 @@ export function ResourceDetails({
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
+  // Unmounting the YAML tab (inner tab or another resource) must not lose the
+  // buffer; the key also keeps one resource's draft out of the next resource.
+  const yamlDraftKey = paneYamlDraftKey(clusterId, details.ref);
   const actionsKey = `${details.ref.apiVersion}|${details.ref.kind}`;
   const actionsCollapsed = settings?.detailActionsCollapsed?.[actionsKey] ?? false;
   const toggleActions = () => {
@@ -197,8 +218,66 @@ export function ResourceDetails({
   // A Helm release only has the Overview surface — values and manifests live
   // there, and the other tabs would query a kind the API server does not serve.
   const tab: DetailTab = isHelmRelease && requestedTab !== "overview" ? "overview" : requestedTab;
-  const events = useEvents(clusterId, refKey, refreshSeconds, tab === "events");
-  const related = useRelatedResources(clusterId, refKey, object, tab === "related");
+  const events = useEvents(
+    clusterId,
+    refKey,
+    refreshSeconds,
+    tab === "events",
+    object?.metadata?.uid,
+  );
+  const eventsProbe = useEventProbe(
+    clusterId,
+    refKey,
+    !isHelmRelease && tab !== "events",
+    object?.metadata?.uid,
+  );
+  const eventCount = tab === "events" ? events.events.length || eventsProbe : eventsProbe;
+  const showEventsTab = !isHelmRelease && (eventCount > 0 || tab === "events");
+  const related = useRelatedResources(
+    clusterId,
+    refKey,
+    object,
+    active && !isHelmRelease,
+  );
+  const ownerChain = useOwnerChain(
+    clusterId,
+    object,
+    active && !isHelmRelease,
+  );
+  const mapTabEnabled = settings?.mapTab ?? false;
+  const filesTabEnabled = settings?.filesTab ?? true;
+  const relatedGroups = useMemo(() => {
+    const chain = ownerChain.levels.flat();
+    if (chain.length === 0) return related.groups;
+    const items = chain.map((entry) => ({
+      kind: entry.kind,
+      apiVersion: entry.apiVersion,
+      namespace: entry.namespace,
+      name: entry.name,
+      relationship: "owner",
+      status:
+        entry.status ??
+        (entry.note
+          ? {
+              text: entry.note === "Owner no longer exists" ? "gone" : "unreadable",
+              tone: "warning",
+            }
+          : undefined),
+    }));
+    return [
+      { title: "Owner chain", items },
+      ...related.groups.filter((group) => !/^owners?$|^owner chain$/i.test(group.title)),
+    ];
+  }, [related.groups, ownerChain.levels]);
+  const relatedCount = relatedGroups.reduce((sum, group) => sum + group.items.length, 0);
+  const showRelatedTab = !isHelmRelease && (relatedCount > 0 || tab === "related");
+  const mapGroups = useMemo(
+    () =>
+      ownerChain.levels.length > 0
+        ? relatedGroups.filter((group) => !/^owners?$|^owner chain$/i.test(group.title))
+        : related.groups,
+    [ownerChain.levels.length, relatedGroups, related.groups],
+  );
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -211,6 +290,7 @@ export function ResourceDetails({
   const [drainOpen, setDrainOpen] = useState(false);
   const [cordonConfirm, setCordonConfirm] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
+  const [podDebugOpen, setPodDebugOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [requestYamlEdit, setRequestYamlEdit] = useState(false);
   const [execOpen, setExecOpen] = useState(false);
@@ -246,6 +326,12 @@ export function ResourceDetails({
   const openShell = () => {
     if (!object?.metadata?.namespace || !object.metadata.name) return;
     setExecOpen(true);
+  };
+
+  /** Map navigation keeps the graph open on the next resource. */
+  const navigateFromMap = (kind: string, name: string, namespace?: string, apiVersion?: string) => {
+    navigate(kind, name, namespace, apiVersion);
+    setPaneTab(clusterId, paneId, "map");
   };
 
   const quickPortForward = async (port: number) => {
@@ -288,6 +374,7 @@ export function ResourceDetails({
         }),
       );
       toast.success(`${details.ref.kind} deleted`, details.ref.name);
+      clearYamlDraft(yamlDraftKey);
       setConfirmDelete(false);
       closePaneTab(clusterId, paneId, refKey);
     } catch (error) {
@@ -303,6 +390,20 @@ export function ResourceDetails({
   const isCustom = resource?.isCrd === true;
   const isPod = !isCustom && details.ref.kind === "Pod";
   const isNode = !isCustom && details.ref.kind === "Node";
+  const containerRunning = [
+    ...(((object?.status?.containerStatuses as Array<{ state?: { running?: unknown } }> | undefined) ?? [])),
+    ...(((object?.status?.ephemeralContainerStatuses as Array<{ state?: { running?: unknown } }> | undefined) ?? [])),
+  ].some((status) => Boolean(status.state?.running));
+  const filesAvailable =
+    isPod && filesTabEnabled && object?.status?.phase === "Running" && containerRunning;
+  // A tab can disappear when its setting is turned off or the pod leaves
+  // Running; never leave the pane on a tab that no longer exists.
+  useEffect(() => {
+    if (tab === "files" && !filesAvailable) setPaneTab(clusterId, paneId, "overview");
+  }, [tab, filesAvailable, clusterId, paneId, setPaneTab]);
+  useEffect(() => {
+    if (tab === "map" && !mapTabEnabled) setPaneTab(clusterId, paneId, "overview");
+  }, [tab, mapTabEnabled, clusterId, paneId, setPaneTab]);
   const caps = workloadCapabilities(details.ref.kind, details.ref.apiVersion);
   // Generic CRs and Helm releases have no kind actions; an empty strip (and a
   // chevron that would collapse nothing) is noise, so it is not rendered.
@@ -315,7 +416,7 @@ export function ResourceDetails({
     caps.suspendable ||
     caps.triggerable ||
     caps.imageEditable;
-  const fullHeightTab = tab === "yaml" || tab === "logs";
+  const fullHeightTab = tab === "yaml" || tab === "logs" || tab === "files" || tab === "map";
 
   const actionTarget = () => ({
     clusterId,
@@ -457,31 +558,33 @@ export function ResourceDetails({
             {kindLabel(details.ref.kind, resource?.plural)}
           </span>
           {object ? <DrawerStatus object={object} kind={details.ref.kind} /> : null}
-          <span className="ml-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+          <span className="ml-1 font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
             {details.ref.apiVersion}
           </span>
 
           <div className="ml-auto flex items-center gap-0.5">
-            <button
-              type="button"
-              className="shell-icon-button h-8 w-8 disabled:opacity-30"
-              onClick={() => switchResource(-1)}
-              disabled={paneTabs.length < 2}
-              title="Previous open resource"
-              aria-label="Previous open resource"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              className="shell-icon-button h-8 w-8 disabled:opacity-30"
-              onClick={() => switchResource(1)}
-              disabled={paneTabs.length < 2}
-              title="Next open resource"
-              aria-label="Next open resource"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+            <Tooltip content="Previous open resource">
+              <button
+                type="button"
+                className="shell-icon-button h-8 w-8 disabled:opacity-30"
+                onClick={() => switchResource(-1)}
+                disabled={paneTabs.length < 2}
+                aria-label="Previous open resource"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </Tooltip>
+            <Tooltip content="Next open resource">
+              <button
+                type="button"
+                className="shell-icon-button h-8 w-8 disabled:opacity-30"
+                onClick={() => switchResource(1)}
+                disabled={paneTabs.length < 2}
+                aria-label="Next open resource"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </Tooltip>
             <DetailIcon
               icon={<RotateCw />}
               title="Reload data"
@@ -557,7 +660,7 @@ export function ResourceDetails({
           </div>
           {details.ref.namespace ? (
             <span
-              className="shrink-0 rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary"
+              className="shrink-0 rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
               title={`Namespace ${details.ref.namespace}`}
             >
               {details.ref.namespace}
@@ -565,7 +668,7 @@ export function ResourceDetails({
           ) : null}
           {object ? (
             <span
-              className="ml-auto shrink-0 text-[calc(10px*var(--font-scale))] text-theme-text-disabled"
+              className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled"
               title={formatTimestamp(object.metadata?.creationTimestamp)}
             >
               {formatAge(object.metadata?.creationTimestamp)} old
@@ -588,29 +691,35 @@ export function ResourceDetails({
             ] : [
               { id: "overview", label: "Overview" },
               { id: "details", label: "Details" },
-              {
-                id: "events",
-                label: "Events",
-                badge: events.events.length ? (
-                  <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-tertiary">
-                    {events.events.length}
-                  </span>
-                ) : null,
-              },
-              {
-                id: "related",
-                label: "Related",
-                badge: related.groups.length ? (
-                  <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-tertiary">
-                    {related.groups.reduce((sum, group) => sum + group.items.length, 0)}
-                  </span>
-                ) : null,
-              },
+              ...(showEventsTab
+                ? [{
+                    id: "events" as const,
+                    label: "Events",
+                    badge: eventCount > 0 ? (
+                      <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                        {eventCount}
+                      </span>
+                    ) : null,
+                  }]
+                : []),
+              ...(showRelatedTab
+                ? [{
+                    id: "related" as const,
+                    label: "Related",
+                    badge: relatedCount > 0 ? (
+                      <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                        {relatedCount}
+                      </span>
+                    ) : null,
+                  }]
+                : []),
+              ...(mapTabEnabled ? [{ id: "map" as const, label: "Map" }] : []),
               ...(isPod && !logsInDock
                 ? [{ id: "logs" as const, label: "Logs" }]
                 : []),
               ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
               { id: "yaml", label: "YAML" },
+              ...(filesAvailable ? [{ id: "files" as const, label: "Files" }] : []),
             ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>)}
           />
 
@@ -627,7 +736,7 @@ export function ResourceDetails({
               aria-expanded={!actionsCollapsed}
               title={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
               aria-label={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             >
               {actionsCollapsed ? (
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -652,6 +761,12 @@ export function ResourceDetails({
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-theme-border" />
                 <DetailAction icon={<SquareTerminal />} label="Exec" onClick={() => void openShell()} />
                 <DetailAction icon={<Plug />} label="Forward" onClick={() => setForwardPort(suggestedPort)} />
+                <DetailAction
+                  icon={<Bug />}
+                  label="Debug"
+                  title="Add an ephemeral debug container (kubectl debug)"
+                  onClick={() => setPodDebugOpen(true)}
+                />
               </>
             ) : null}
 
@@ -750,7 +865,13 @@ export function ResourceDetails({
           ) : null}
         </div>
       </div>
-      <div className={cn("min-h-0 flex-1", fullHeightTab ? "overflow-hidden" : "overflow-y-auto")}>
+      <div
+        className={cn("min-h-0 flex-1", fullHeightTab ? "overflow-hidden" : "overflow-y-auto")}
+        // The resource page content reads at the table's size, like the catalog
+        // and the browser toolbar; every text keeps its calc(px * var(--font-scale)).
+        // The header and tab strip stay on the global scale so they keep their room.
+        style={{ "--font-scale": String(contentFontScale(settings)) } as CSSProperties}
+      >
         {!object ? (
           data.error ? (
             <div className="p-3">
@@ -803,8 +924,10 @@ export function ResourceDetails({
             ) : null}
             {tab === "yaml" ? (
               <YamlTab
+                key={yamlDraftKey}
                 clusterId={clusterId}
                 object={object}
+                draftKey={yamlDraftKey}
                 onApplied={() => void data.refresh()}
                 startEditing={requestYamlEdit}
                 onEditingStarted={() => setRequestYamlEdit(false)}
@@ -815,16 +938,30 @@ export function ResourceDetails({
                 events={events.events}
                 loading={events.loading}
                 error={events.error}
+                truncated={events.truncated}
                 onRetry={events.refresh}
               />
             ) : null}
             {tab === "related" ? (
               <RelatedTab
-                groups={related.groups}
+                groups={relatedGroups}
                 loading={related.loading}
                 error={related.error}
                 warnings={related.warnings}
                 onNavigate={navigate}
+                onRetry={related.refresh}
+              />
+            ) : null}
+            {tab === "map" && mapTabEnabled ? (
+              <ResourceMapTab
+                object={object}
+                groups={mapGroups}
+                ownerLevels={ownerChain.levels}
+                ownerLinks={ownerChain.links}
+                loading={related.loading}
+                error={related.error}
+                warnings={related.warnings}
+                onNavigate={navigateFromMap}
                 onRetry={related.refresh}
               />
             ) : null}
@@ -835,6 +972,9 @@ export function ResourceDetails({
                 active={active && focusedPane && !logsInDock}
                 initialContainer={logsInDock ? undefined : paneLogsContainer}
               />
+            ) : null}
+            {tab === "files" && filesAvailable ? (
+              <FilesTab clusterId={clusterId} object={object} />
             ) : null}
             {tab === "metrics" && (isPod || isNode) ? (
               <MetricsTab
@@ -847,7 +987,7 @@ export function ResourceDetails({
         )}
       </div>
 
-      <div className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+      <div className="flex h-6 shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-disabled">
         <ChevronLeft className="h-2.5 w-2.5" />
         <span className="font-mono">{resource?.plural ?? details.ref.kind}</span>
         <span
@@ -984,6 +1124,27 @@ export function ResourceDetails({
         />
       ) : null}
 
+      {isPod && object ? (
+        <PodDebugDialog
+          open={podDebugOpen}
+          clusterId={clusterId}
+          object={object}
+          onClose={() => setPodDebugOpen(false)}
+          onStarted={(container) => {
+            setPodDebugOpen(false);
+            if (!refKey.namespace) return;
+            openTerminal(clusterId, {
+              type: "pod",
+              clusterId,
+              namespace: refKey.namespace,
+              pod: refKey.name,
+              container,
+              shell: "sh",
+            });
+          }}
+        />
+      ) : null}
+
       <ConfirmActionDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
@@ -1044,7 +1205,7 @@ function LogsAction({
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
-            "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
             actionToneFor("Logs"),
             open && "bg-status-info-bg",
           )}
@@ -1180,7 +1341,7 @@ function DetailAction({
       onClick={onClick}
       title={title}
       className={cn(
-        "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+        "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
         actionToneFor(label),
       )}
     >
@@ -1232,19 +1393,20 @@ function DetailIcon({
   danger?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-7 w-7 items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
-        danger && "text-danger hover:bg-danger-bg hover:text-danger",
-      )}
-    >
-      {icon}
-    </button>
+    <Tooltip content={title}>
+      <button
+        type="button"
+        aria-label={title}
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(
+          "flex h-7 w-7 items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 focus-ring",
+          danger && "text-danger hover:bg-danger-bg hover:text-danger",
+        )}
+      >
+        {icon}
+      </button>
+    </Tooltip>
   );
 }
 

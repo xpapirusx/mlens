@@ -13,11 +13,12 @@ import {
   TriangleExclamationPoint,
 } from "lucide-react";
 import type { ApiResourceInfo, KubeObject } from "@shared/types";
-import { useCatalogStore } from "../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
 import { useSessionStore } from "../../stores/session-store";
 import { api, call, errorText } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { formatBytes, formatCpu, parseCpu, parseMemory } from "../../lib/format";
+import { eventFacts, eventTimestampValue } from "../../lib/events";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { Spinner } from "../../design-system/components/Spinner";
 import { MetricsChart } from "../../design-system/components/MetricsChart";
@@ -53,28 +54,51 @@ function Card({
   value,
   hint,
   tone,
+  compact = false,
 }: {
   title: string;
   icon: React.ReactNode;
   value: string;
   hint?: string;
   tone?: "warning" | "success";
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-theme-border-subtle py-1.5 last:border-0">
+        <div className="flex min-w-0 items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+          {icon}
+          <span className="truncate">{title}</span>
+          {hint ? <span className="truncate text-theme-text-tertiary">· {hint}</span> : null}
+        </div>
+        <div
+          key={value}
+          className={cn(
+            "motion-count shrink-0 font-mono text-[calc(14px*var(--font-scale))] font-semibold",
+            tone === "warning" ? "text-status-warning" : tone === "success" ? "text-status-success" : "text-theme-text-primary",
+          )}
+        >
+          {value}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="card-inner flex min-w-0 flex-col gap-1">
-      <div className="flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-tertiary">
+      <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] font-medium uppercase tracking-wider text-theme-text-tertiary">
         {icon}
         <span className="truncate">{title}</span>
       </div>
       <div
+        key={value}
         className={cn(
-          "font-mono text-[calc(22px*var(--font-scale))] font-semibold leading-tight",
+          "motion-count font-mono text-[calc(22px*var(--font-scale))] font-semibold leading-tight",
           tone === "warning" ? "text-status-warning" : tone === "success" ? "text-status-success" : "text-theme-text-primary",
         )}
       >
         {value}
       </div>
-      {hint ? <div className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{hint}</div> : null}
+      {hint ? <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{hint}</div> : null}
     </div>
   );
 }
@@ -93,7 +117,11 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   const selectKind = useSessionStore((state) => state.selectKind);
   const openDetails = useSessionStore((state) => state.openDetails);
   const clusters = useCatalogStore((state) => state.clusters);
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    refreshIntervalSeconds: current?.refreshIntervalSeconds,
+    reduceApiLoad: current?.reduceApiLoad,
+    clusterOverviewStyle: current?.clusterOverviewStyle,
+  }));
 
   const [counts, setCounts] = useState<KindCount[]>([]);
   const [nodes, setNodes] = useState<KubeObject[]>([]);
@@ -195,11 +223,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
         setEventsError(eventOutcome.ok ? null : eventOutcome.error);
         setWarnings(
           eventOutcome.ok
-            ? [...(eventOutcome.value.items ?? [])].sort((left, right) => {
-                const leftTime = String((left as any).lastTimestamp ?? (left as any).eventTime ?? "");
-                const rightTime = String((right as any).lastTimestamp ?? (right as any).eventTime ?? "");
-                return rightTime.localeCompare(leftTime);
-              })
+            ? [...(eventOutcome.value.items ?? [])].sort(
+                (left, right) =>
+                  eventTimestampValue(eventFacts(right)) - eventTimestampValue(eventFacts(left)),
+              )
             : [],
         );
         setError(null);
@@ -247,6 +274,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
   const crdCount = resources.filter((resource) => resource.isCrd).length;
   const warningCount = warnings.length;
   const usage = useClusterUsage({ clusterId, active: active && status === "connected" });
+  const compactOverview = settings?.clusterOverviewStyle === "compact";
   const chartPoints = useMemo(() => {
     const cutoff = Date.now() - rangeMinutes * 60_000;
     return (usage.history?.points ?? []).filter((point) => point.timestamp >= cutoff);
@@ -265,7 +293,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
         <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
           {cluster?.name ?? ""} {info?.version ? `· ${info.version}` : ""}
         </span>
-        <div className="ml-auto flex items-center gap-2 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="ml-auto flex items-center gap-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
           {loading ? <Spinner label="" /> : null}
           {updatedAt ? <span>updated {new Date(updatedAt).toLocaleTimeString()}</span> : null}
           <button
@@ -290,8 +318,15 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          <div
+            className={cn(
+              compactOverview
+                ? "grid grid-cols-1 gap-x-6 rounded-lg border border-theme-border bg-theme-surface px-3 py-1 sm:grid-cols-2 xl:grid-cols-3"
+                : "grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6",
+            )}
+          >
             <Card
+              compact={compactOverview}
               title="Nodes ready"
               icon={<Server className="h-3.5 w-3.5" />}
               value={nodesError ? "–" : `${readyNodes}/${nodes.length || "–"}`}
@@ -303,15 +338,17 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               tone={!nodesError && nodes.length > 0 && readyNodes === nodes.length ? "success" : undefined}
             />
             <Card
+              compact={compactOverview}
               title="Pods"
               icon={<Boxes className="h-3.5 w-3.5" />}
               value={countText("Pod")}
               hint={scopeLabel}
             />
-            <Card title="Deployments" icon={<Layers className="h-3.5 w-3.5" />} value={countText("Deployment")} hint="workloads" />
-            <Card title="Namespaces" icon={<FolderOpen className="h-3.5 w-3.5" />} value={countText("Namespace")} hint="cluster-wide" />
-            <Card title="Services" icon={<Network className="h-3.5 w-3.5" />} value={countText("Service")} hint="network" />
+            <Card compact={compactOverview} title="Deployments" icon={<Layers className="h-3.5 w-3.5" />} value={countText("Deployment")} hint="workloads" />
+            <Card compact={compactOverview} title="Namespaces" icon={<FolderOpen className="h-3.5 w-3.5" />} value={countText("Namespace")} hint="cluster-wide" />
+            <Card compact={compactOverview} title="Services" icon={<Network className="h-3.5 w-3.5" />} value={countText("Service")} hint="network" />
             <Card
+              compact={compactOverview}
               title="Warning events"
               icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
               value={eventsError ? "–" : loading && warnings.length === 0 ? "–" : String(warningCount)}
@@ -331,7 +368,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                     type="button"
                     onClick={() => setRangeMinutes(minutes)}
                     className={cn(
-                      "rounded border px-1.5 py-0.5 font-mono text-[calc(10px*var(--font-scale))]",
+                      "rounded border px-1.5 py-0.5 font-mono text-[length:var(--type-meta)]",
                       rangeMinutes === minutes
                         ? "border-skyhook-500/50 bg-skyhook-500/15 text-accent-text"
                         : "border-theme-border text-theme-text-tertiary hover:bg-theme-hover",
@@ -466,7 +503,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 <TriangleExclamationPoint className="h-3.5 w-3.5" />
                 Recent warnings
                 {warnings.length > 0 ? (
-                  <span className="font-mono text-[calc(10px*var(--font-scale))] font-normal normal-case text-theme-text-disabled">
+                  <span className="font-mono text-[length:var(--type-meta)] font-normal normal-case text-theme-text-disabled">
                     {warnings.length}
                   </span>
                 ) : null}
@@ -494,7 +531,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       <button
                         key={`${event.metadata?.uid ?? index}`}
                         type="button"
-                        className="flex w-full items-start gap-2 border-b border-theme-border-subtle px-3 py-2 text-left last:border-0 hover:bg-theme-hover/60"
+                        className="flex w-full items-start gap-2 border-b border-theme-border-subtle px-3 py-2 text-left last:border-0 hover:bg-theme-hover/100"
                         title={`Open ${involved.kind ?? "object"} ${involved.name ?? ""}`}
                         onClick={() => {
                           if (!involved.name || !involved.kind) return;
@@ -519,16 +556,16 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                             <span className="truncate text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
                               {(event as any).reason ?? "Warning"}
                             </span>
-                            <span className="truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                            <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                               {involved.kind}/{involved.name}
                             </span>
                           </div>
-                          <div className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                          <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
                             {(event as any).message ?? ""}
                           </div>
                         </div>
                         {event.metadata?.namespace ? (
-                          <span className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                          <span className="shrink-0 font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                             {event.metadata.namespace}
                           </span>
                         ) : null}
@@ -563,7 +600,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             </div>
           </div>
 
-          <div className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+          <div className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
             Unavailable values are shown as –. Warning cards list the 20 most recent Warning events
             {singleNamespace ? ` in namespace ${singleNamespace}` : " across all namespaces"}.
           </div>

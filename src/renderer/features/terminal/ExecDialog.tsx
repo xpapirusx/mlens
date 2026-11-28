@@ -9,6 +9,7 @@ import { DEFAULT_POD_COMMAND } from "../../lib/command-line";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { useSessionStore } from "../../stores/session-store";
 import { toast } from "../../design-system/components/Toast";
+import { copyText } from "../../lib/clipboard";
 
 const SHELLS = ["/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/fish", "sh", "bash", "powershell", "cmd"];
 
@@ -127,7 +128,7 @@ export function ExecDialog({
 
   const copyKubectl = async () => {
     try {
-      await navigator.clipboard.writeText(kubectlCommand);
+      copyText(kubectlCommand, "kubectl command copied");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -179,13 +180,14 @@ export function ExecDialog({
               {containers.map((entry) => (
                 <option key={entry.name} value={entry.name}>
                   {entry.name}
+                  {entry.init ? " (init)" : entry.ephemeral ? " (ephemeral)" : ""}
                   {entry.image ? ` — ${entry.image}` : ""}
                 </option>
               ))}
             </select>
           </label>
           {isAttach ? (
-            <p className="rounded-md border border-theme-border bg-theme-elevated px-2.5 py-2 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+            <p className="rounded-md border border-theme-border bg-theme-elevated px-2.5 py-2 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               Attaches to the running process in the selected container; no new process is started.
               Use <span className="font-mono">Exec</span> if you need a shell.
             </p>
@@ -205,24 +207,24 @@ export function ExecDialog({
                   <option key={entry} value={entry} />
                 ))}
               </datalist>
-              <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+              <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
                 Arguments are supported, e.g. sh -c "clear; (bash || ash || sh)" or powershell for Windows pods.
               </span>
             </label>
           )}
-          <p className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+          <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
             {isAttach
               ? "The attach stream runs through the Kubernetes WebSocket in the bottom dock — no kubectl, no local binary."
               : "The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl, no local binary."}
           </p>
           <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-elevated">
-            <div className="border-b border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-tertiary">
+            <div className="border-b border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] font-medium uppercase tracking-wider text-theme-text-tertiary">
               kubectl equivalent
             </div>
             <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
               {kubectlCommand}
             </pre>
-            <div className="border-t border-theme-border px-2.5 py-1.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+            <div className="border-t border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               {isAttach
                 ? "Copies an attach command with --context pinned to this cluster."
                 : "Copies a command with --context pinned to this cluster. Paste it into an external terminal and append your command after --."}

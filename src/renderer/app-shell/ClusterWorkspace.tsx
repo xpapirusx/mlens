@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, LoaderCircle, Server, ServerCrash } from "lucide-react";
-import { useCatalogStore } from "../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import {
   hasEditorTab,
   useSessionStore,
@@ -12,6 +12,7 @@ import { ResourceBrowser } from "../features/resource-browser/ResourceBrowser";
 import { TerminalDock } from "../features/terminal/TerminalDock";
 import { Button } from "../design-system/components/Button";
 import { cn } from "../lib/cn";
+import { copyText } from "../lib/clipboard";
 
 const CONNECT_STEPS = [
   { key: "api", label: "Contacting the API server" },
@@ -35,7 +36,10 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   const retryConnect = useSessionStore((state) => state.retryConnect);
   const cancelConnect = useSessionStore((state) => state.cancelConnect);
   const setSidebarWidth = useSessionStore((state) => state.setSidebarWidth);
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    sidebarWidth: current?.sidebarWidth,
+    sidebarCollapsed: current?.sidebarCollapsed,
+  }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const clusters = useCatalogStore((state) => state.clusters);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
@@ -120,7 +124,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           <div className="relative flex h-14 w-14 items-center justify-center">
             <span className="absolute -inset-1.5 rounded-full border border-skyhook-500/20" />
             <span className="absolute -inset-1.5 animate-spin rounded-full border-2 border-transparent border-t-skyhook-500" />
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-skyhook-500 to-skyhook-800 text-white shadow-theme-md">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-skyhook-500 text-[var(--brand-contrast)] shadow-theme-md">
               <Server className="h-5 w-5" />
             </div>
           </div>
@@ -130,7 +134,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </div>
             <div className="mt-0.5 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{cluster?.context}</div>
             {cluster?.server ? (
-              <div className="mt-0.5 w-full break-all text-center font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+              <div className="mt-0.5 w-full break-all text-center font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                 {cluster.server}
               </div>
             ) : null}
@@ -178,9 +182,9 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
                     {step.label}
                   </span>
                   {done ? (
-                    <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-status-success">done</span>
+                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-status-success">done</span>
                   ) : current ? (
-                    <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">loading…</span>
+                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-disabled">loading…</span>
                   ) : null}
                 </div>
               );
@@ -201,7 +205,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
     const message = connectError ?? "The connection failed before the API server answered.";
     const copyError = async () => {
       try {
-        await navigator.clipboard.writeText(message);
+        copyText(message, "Error copied");
         setErrorCopied(true);
         window.setTimeout(() => setErrorCopied(false), 1500);
       } catch {
@@ -219,7 +223,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
               <div className="text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
                 Cannot connect to {cluster?.name ?? "cluster"}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+              <div className="mt-0.5 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {cluster?.context}
                 {cluster?.server ? ` · ${cluster.server}` : ""}
               </div>

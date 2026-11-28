@@ -187,7 +187,7 @@ export function HelmUpgradeDialog({
             rows={14}
             className="w-full rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           />
-          <p className="mt-1 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <p className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             Prefilled with the current release values. Empty means <span className="font-mono">--reuse-values</span>.
           </p>
         </div>
@@ -198,11 +198,11 @@ export function HelmUpgradeDialog({
           </div>
         ) : null}
         {output ? (
-          <pre className="mx-4 mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[calc(10px*var(--font-scale))] leading-4 text-theme-text-secondary">
+          <pre className="mx-4 mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-4 text-theme-text-secondary">
             {output}
           </pre>
         ) : null}
-        <div className="flex items-center gap-2 px-4 pb-3 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+        <div className="flex items-center gap-2 px-4 pb-3 text-[length:var(--type-meta)] text-theme-text-disabled">
           <Package className="h-3 w-3" />
           The release history is updated by Helm in the cluster; reopen the release to see the new revision.
           <FileArchive className="ml-auto h-3 w-3" />

@@ -6,7 +6,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { ChevronDown, ChevronUp, RotateCw, Search, X } from "lucide-react";
 import type { TerminalTarget } from "../../stores/session-store";
-import { useCatalogStore } from "../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
+import { monoFontStack } from "../../lib/fonts";
 import { api, errorText } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { podCommandArgv } from "../../lib/command-line";
@@ -736,10 +737,61 @@ const M_BLACK_TERMINAL_THEME = {
   brightWhite: "#ffffff",
 };
 
+
+const AYU_TERMINAL_THEME = {
+  background: "#0d1017", foreground: "#bfbdb6", cursor: "#ffb454", cursorAccent: "#0d1017",
+  selectionBackground: "#ffb45440", black: "#1f2430", red: "#f07178", green: "#aad94c",
+  yellow: "#ffb454", blue: "#59c2ff", magenta: "#d2a6ff", cyan: "#95e6cb", white: "#bfbdb6",
+  brightBlack: "#6c7680", brightRed: "#ff8f8f", brightGreen: "#c2e96e", brightYellow: "#ffd173",
+  brightBlue: "#7fd5ff", brightMagenta: "#e0b6ff", brightCyan: "#b8f5e3", brightWhite: "#ffffff",
+};
+
+const AYU_MIRAGE_TERMINAL_THEME = {
+  background: "#1f2430", foreground: "#cccac2", cursor: "#ffcc66", cursorAccent: "#1f2430",
+  selectionBackground: "#ffcc6640", black: "#2d3441", red: "#f28779", green: "#bae67e",
+  yellow: "#ffcc66", blue: "#73d0ff", magenta: "#d4bfff", cyan: "#95e6cb", white: "#cccac2",
+  brightBlack: "#8a919c", brightRed: "#ffa39e", brightGreen: "#d0f0a0", brightYellow: "#ffe19a",
+  brightBlue: "#a8e2ff", brightMagenta: "#e6d4ff", brightCyan: "#c2f5e8", brightWhite: "#ffffff",
+};
+
+const GRAPHITE_TERMINAL_THEME = {
+  background: "#1c1c1c", foreground: "#e6e6e6", cursor: "#8ab4f8", cursorAccent: "#1c1c1c",
+  selectionBackground: "#8ab4f840", black: "#343434", red: "#f28b82", green: "#81c995",
+  yellow: "#f5c451", blue: "#8ab4f8", magenta: "#c58af9", cyan: "#78d9ec", white: "#e6e6e6",
+  brightBlack: "#9a9a9a", brightRed: "#ffa8a0", brightGreen: "#a5e6b4", brightYellow: "#ffe08a",
+  brightBlue: "#aecbfa", brightMagenta: "#dcb8ff", brightCyan: "#a5f3fc", brightWhite: "#ffffff",
+};
+
+const SOLARIZED_TERMINAL_THEME = {
+  background: "#002b36", foreground: "#93a1a1", cursor: "#268bd2", cursorAccent: "#002b36",
+  selectionBackground: "#268bd240", black: "#073642", red: "#dc322f", green: "#859900",
+  yellow: "#b58900", blue: "#268bd2", magenta: "#6c71c4", cyan: "#2aa198", white: "#93a1a1",
+  brightBlack: "#586e75", brightRed: "#cb4b16", brightGreen: "#859900", brightYellow: "#b58900",
+  brightBlue: "#839496", brightMagenta: "#6c71c4", brightCyan: "#2aa198", brightWhite: "#fdf6e3",
+};
+
+const HIGH_CONTRAST_TERMINAL_THEME = {
+  background: "#000000", foreground: "#ffffff", cursor: "#ffff00", cursorAccent: "#000000",
+  selectionBackground: "#ffff0040", black: "#333333", red: "#ff0000", green: "#00ff00",
+  yellow: "#ffff00", blue: "#00ffff", magenta: "#ff00ff", cyan: "#00ffff", white: "#ffffff",
+  brightBlack: "#a3a3a3", brightRed: "#ff6666", brightGreen: "#66ff66", brightYellow: "#ffff66",
+  brightBlue: "#66ffff", brightMagenta: "#ff66ff", brightCyan: "#66ffff", brightWhite: "#ffffff",
+};
+
 function darkTerminalFor(name: string) {
   switch (name) {
     case "dracula":
       return DRACULA_TERMINAL_THEME;
+    case "ayu":
+      return AYU_TERMINAL_THEME;
+    case "ayu-mirage":
+      return AYU_MIRAGE_TERMINAL_THEME;
+    case "graphite":
+      return GRAPHITE_TERMINAL_THEME;
+    case "solarized":
+      return SOLARIZED_TERMINAL_THEME;
+    case "high-contrast":
+      return HIGH_CONTRAST_TERMINAL_THEME;
     case "freelens":
       return FREELENS_TERMINAL_THEME;
     case "proton":
@@ -806,9 +858,30 @@ function terminalThemeFor(name: string, mode: "match" | "dark" | "light", shellD
   return shellDark ? darkTerminalFor(name) : lightTerminalFor(name);
 }
 
+/** User-theme terminal palette: start from the matching built-in surface and
+ * overlay the keys the theme defines, so a partial file stays usable. */
+function customTerminalFor(colors: Record<string, string>, dark: boolean) {
+  const base = dark ? RADAR_TERMINAL_THEME : LIGHT_TERMINAL_THEME;
+  const out: Record<string, string> = { ...base };
+  for (const key of Object.keys(base)) {
+    if (typeof colors[key] === "string") out[key] = colors[key]!;
+  }
+  return out as typeof base;
+}
+
 
 export function TerminalView({ target, active }: { target: TerminalTarget; active: boolean }) {
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    terminalCopyOnSelect: current?.terminalCopyOnSelect,
+    terminalFontSize: current?.terminalFontSize,
+    fontScale: current?.fontScale,
+    terminalFontFamily: current?.terminalFontFamily,
+    colorTheme: current?.colorTheme,
+    terminalTheme: current?.terminalTheme,
+    customTheme: current?.customTheme,
+    defaultShell: current?.defaultShell,
+  }));
+  const themes = useCatalogStore((state) => state.themes);
   const allClusters = useCatalogStore((state) => state.allClusters);
   const clusterLabel = target.clusterId
     ? (allClusters.find((cluster) => cluster.id === target.clusterId)?.name ?? "cluster")
@@ -844,10 +917,21 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, []);
-  const terminalTheme = useMemo(
-    () => terminalThemeFor(themeName, terminalMode, shellDark),
-    [themeName, terminalMode, shellDark],
-  );
+  const customTheme = settings?.customTheme
+    ? themes.find((theme) => theme.metadata.name === settings.customTheme)
+    : undefined;
+  const terminalTheme = useMemo(() => {
+    if (customTheme) {
+      const wantDark = terminalMode === "dark" || (terminalMode !== "light" && shellDark);
+      const variant = wantDark
+        ? (customTheme.spec.dark ?? customTheme.spec.light)
+        : (customTheme.spec.light ?? customTheme.spec.dark);
+      const darkBase = Boolean(customTheme.spec.dark) && (wantDark || !customTheme.spec.light);
+      if (variant?.terminalColors) return customTerminalFor(variant.terminalColors, darkBase);
+      return darkBase ? RADAR_TERMINAL_THEME : LIGHT_TERMINAL_THEME;
+    }
+    return terminalThemeFor(themeName, terminalMode, shellDark);
+  }, [customTheme, themeName, terminalMode, shellDark]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -859,7 +943,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
 
     const terminal = new XTerm({
       cursorBlink: true,
-      fontFamily: `"${fontFamily}", ui-monospace, Menlo, Monaco, monospace`,
+      fontFamily: monoFontStack(fontFamily),
       fontSize,
       lineHeight: 1.2,
       allowProposedApi: true,
@@ -1022,7 +1106,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     const terminal = xtermRef.current;
     if (!terminal) return;
     terminal.options.fontSize = fontSize;
-    terminal.options.fontFamily = `"${fontFamily}", ui-monospace, Menlo, Monaco, monospace`;
+    terminal.options.fontFamily = monoFontStack(fontFamily);
     const timer = window.setTimeout(() => {
       fitRef.current?.fit();
       // A font change reflows the grid, so the PTY must learn the new
@@ -1060,7 +1144,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
       className={cn("terminal-surface absolute inset-0 flex flex-col", !active && "invisible")}
       style={{ backgroundColor: terminalTheme.background }}
     >
-      <div className="flex h-6 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-surface px-2 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="flex h-6 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
         <span
           className={cn(
             "h-1.5 w-1.5 rounded-full",

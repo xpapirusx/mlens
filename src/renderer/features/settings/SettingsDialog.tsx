@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Blocks,
+  Check,
   Columns3,
+  Download,
   FileCode,
   FolderTree,
   Globe2,
@@ -11,6 +13,7 @@ import {
   PanelBottom,
   PanelLeft,
   PanelLeftClose,
+  PanelsTopLeft,
   Plug,
   Plus,
   RefreshCw,
@@ -23,12 +26,22 @@ import {
   Trash2,
   Upload,
   ShieldCheck,
+  Waypoints,
 } from "lucide-react";
-import type { ClusterColorRule, HelmCliInfo, LogThemeMode, TerminalThemeMode } from "@shared/types";
+import type {
+  ClusterColorRule,
+  ColorTheme,
+  CustomTheme,
+  HelmCliInfo,
+  LogThemeMode,
+  ShellPathStatus,
+  TerminalThemeMode,
+} from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
-import { Card, Field, NumberInput, Select, Switch, TextInput } from "../../design-system/components/Form";
+import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
+import { Card, Field, NumberInput, Select, Switch, TextArea, TextInput } from "../../design-system/components/Form";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { useChromeSessions, useSessionStore } from "../../stores/session-store";
 import { useAppInfo } from "../../lib/use-app-info";
@@ -37,7 +50,10 @@ import { TERMINAL_FONTS, UI_FONTS } from "../../lib/fonts";
 import { CLUSTER_COLOR_PALETTE, clusterColorRuleMatches } from "../../lib/cluster-color";
 import { cn } from "../../lib/cn";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
-import { COLOR_THEME_OPTIONS, THEME_PREVIEWS, themeForcesMode } from "../../lib/theme";
+import { COLOR_THEME_OPTIONS, THEME_PREVIEWS, themeForcesMode, useSystemPrefersDark } from "../../lib/theme";
+import { ACCENT_PRESETS } from "../../lib/accent";
+import { contrastTextFor } from "../../lib/contrast";
+import { resolveCustomThemeVariant } from "../../lib/custom-theme";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { PresetDialog } from "../resource-browser/PresetDialog";
 import { toast } from "../../design-system/components/Toast";
@@ -52,9 +68,11 @@ type SettingsPage =
   | "sidebar"
   | "data"
   | "tables"
+  | "details"
   | "metadata"
   | "editor"
   | "terminal"
+  | "path"
   | "clusters"
   | "permissions"
   | "proxy"
@@ -66,16 +84,40 @@ type SettingsPage =
 /** Stable fallback: a selector must not allocate a new array each call. */
 const EMPTY_NAMESPACES: string[] = [];
 
-const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [
-  { id: "appearance", label: "Appearance", icon: <Sun /> },
+interface ThemeChoice {
+  key: string;
+  label: string;
+  description?: string;
+  mode: "light" | "dark" | "both";
+  preview: {
+    bg: string;
+    surface: string;
+    accent: string;
+    sidebar?: string;
+    text?: string;
+  };
+  custom?: CustomTheme;
+}
+
+const RADAR_LIGHT_PREVIEW = { bg: "#f3f5f8", surface: "#ffffff", accent: "#3b5bdb" };
+
+const TABLE_DENSITY_PRESETS = [
+  { id: "compact", label: "Compact", row: 30, text: 12, toolbar: 12 },
+  { id: "standard", label: "Standard", row: 36, text: 14, toolbar: 14 },
+  { id: "comfortable", label: "Comfortable", row: 44, text: 15, toolbar: 15 },
+] as const;
+
+const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [  { id: "appearance", label: "Appearance", icon: <Sun /> },
   { id: "hotbar", label: "Hotbar", icon: <PanelLeft /> },
   { id: "catalog", label: "Catalog", icon: <FolderTree /> },
   { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose /> },
   { id: "data", label: "Data", icon: <RefreshCw /> },
   { id: "tables", label: "Tables", icon: <Columns3 /> },
+  { id: "details", label: "Details", icon: <PanelsTopLeft /> },
   { id: "metadata", label: "Labels & annotations", icon: <Tags /> },
   { id: "editor", label: "Editor", icon: <FileCode /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
+  { id: "path", label: "PATH", icon: <Waypoints /> },
   { id: "clusters", label: "Clusters", icon: <Blocks /> },
   { id: "permissions", label: "My permissions", icon: <ShieldCheck /> },
   { id: "proxy", label: "Proxy", icon: <Globe2 /> },
@@ -91,6 +133,12 @@ export function SettingsDialog() {
   const settings = useCatalogStore((state) => state.settings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const resetSettings = useCatalogStore((state) => state.resetSettings);
+  const themes = useCatalogStore((state) => state.themes);
+  const themeErrors = useCatalogStore((state) => state.themeErrors);
+  const importTheme = useCatalogStore((state) => state.importTheme);
+  const confirmThemeImport = useCatalogStore((state) => state.confirmThemeImport);
+  const exportTheme = useCatalogStore((state) => state.exportTheme);
+  const removeTheme = useCatalogStore((state) => state.removeTheme);
   const sources = useCatalogStore((state) => state.sources);
   const importViaDialog = useCatalogStore((state) => state.importViaDialog);
   const removeKubeconfig = useCatalogStore((state) => state.removeKubeconfig);
@@ -111,9 +159,107 @@ export function SettingsDialog() {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
+  const [pathDraft, setPathDraft] = useState(settings?.customPath ?? "");
   const [pageSearch, setPageSearch] = useState("");
   const [helmInfo, setHelmInfo] = useState<HelmCliInfo | null>(null);
   const [helmChecking, setHelmChecking] = useState(false);
+  const [shellStatus, setShellStatus] = useState<ShellPathStatus | null>(null);
+  const [themeQuery, setThemeQuery] = useState("");
+  const [pendingThemeImport, setPendingThemeImport] = useState<{
+    importId: string;
+    displayName: string;
+  } | null>(null);
+  const [removeThemeName, setRemoveThemeName] = useState<string | null>(null);
+  const [themeBusy, setThemeBusy] = useState(false);
+  const systemDark = useSystemPrefersDark();
+  const customTheme = settings?.customTheme
+    ? themes.find((theme) => theme.metadata.name === settings.customTheme)
+    : undefined;
+  const darkPreview = settings?.theme === "dark" || (settings?.theme === "system" && systemDark);
+  const themeChoices = useMemo<ThemeChoice[]>(() => {
+    const builtin: ThemeChoice[] = COLOR_THEME_OPTIONS.map((option) => {
+      const forces = themeForcesMode(option.value);
+      const previewDark = forces ? forces === "dark" : darkPreview;
+      const preview =
+        option.value === "radar" && !previewDark
+          ? RADAR_LIGHT_PREVIEW
+          : (THEME_PREVIEWS[option.value] ?? { bg: "#0c0f13", surface: "#14181e", accent: "#7c93ff" });
+      return {
+        key: option.value,
+        label: option.label,
+        mode: forces ?? "both",
+        preview: {
+          ...preview,
+          sidebar: preview.bg,
+          text: previewDark ? "#f5f6f8" : "#1a1c20",
+        },
+      };
+    });
+    const custom: ThemeChoice[] = themes.map((theme) => {
+      const resolved = resolveCustomThemeVariant(theme, settings?.theme ?? "dark", systemDark);
+      const colors = resolved?.variant.colors ?? {};
+      const hasDark = Boolean(theme.spec.dark);
+      const hasLight = Boolean(theme.spec.light);
+      return {
+        key: `custom:${theme.metadata.name}`,
+        label: theme.spec.displayName,
+        description: theme.spec.description ?? theme.spec.author,
+        mode: hasDark && hasLight ? "both" : hasDark ? "dark" : "light",
+        preview: {
+          bg: colors["bg-base"] ?? (resolved?.dark ? "#0c0f13" : "#f3f5f8"),
+          surface: colors["bg-surface"] ?? (resolved?.dark ? "#14181e" : "#ffffff"),
+          accent: colors["color-brand"] ?? (resolved?.dark ? "#7c93ff" : "#3b5bdb"),
+          sidebar: colors["bg-sidebar"],
+          text: colors["text-primary"],
+        },
+        custom: theme,
+      };
+    });
+    const needle = themeQuery.trim().toLowerCase();
+    return [...builtin, ...custom].filter(
+      (choice) =>
+        !needle ||
+        choice.label.toLowerCase().includes(needle) ||
+        choice.key.toLowerCase().includes(needle) ||
+        (choice.description ?? "").toLowerCase().includes(needle),
+    );
+  }, [darkPreview, settings?.theme, systemDark, themeQuery, themes]);
+
+  const chooseTheme = (choice: ThemeChoice) => {
+    if (choice.custom) {
+      void updateSettings({ customTheme: choice.custom.metadata.name }).then(() => {
+        toast.success(`Theme: ${choice.label}`);
+      });
+      return;
+    }
+    void updateSettings({ colorTheme: choice.key as ColorTheme, customTheme: "" }).then(
+      () => toast.success(`Theme: ${choice.label}`),
+    );
+  };
+
+  const handleImportTheme = async () => {
+    setThemeBusy(true);
+    try {
+      const result = await importTheme();
+      if (result.status === "imported") {
+        toast.success(`Imported theme: ${result.theme?.spec.displayName ?? "theme"}`);
+      } else if (result.status === "conflict") {
+        setPendingThemeImport({
+          importId: result.importId!,
+          displayName: result.displayName ?? "this theme",
+        });
+      } else if (result.status === "invalid") {
+        toast.error("Cannot import theme", result.error);
+      }
+    } finally {
+      setThemeBusy(false);
+    }
+  };
+
+  const themeSelected = (choice: ThemeChoice) =>
+    choice.custom
+      ? settings?.customTheme === choice.custom.metadata.name
+      : !customTheme && settings?.colorTheme === choice.key;
 
   useEffect(() => {
     if (!open) setPresetEditor(null);
@@ -123,6 +269,25 @@ export function SettingsDialog() {
   useEffect(() => {
     if (settings) setColorRules(settings.clusterColorRules);
   }, [settings?.clusterColorRules]);
+
+  useEffect(() => {
+    const value = settings?.defaultShell?.trim();
+    if (!open || !value) {
+      setShellStatus(null);
+      return;
+    }
+    let disposed = false;
+    void api.app.shellPath(value).then((next) => {
+      if (!disposed) setShellStatus(next);
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [open, settings?.defaultShell]);
+
+  useEffect(() => {
+    setPathDraft(settings?.customPath ?? "");
+  }, [settings?.customPath]);
 
   useEffect(() => {
     if (open) void loadCatalog();
@@ -167,9 +332,22 @@ export function SettingsDialog() {
 
   if (!settings) return null;
 
-  const forcedMode = themeForcesMode(settings.colorTheme);
+  const customForced = customTheme
+    ? customTheme.spec.dark && customTheme.spec.light
+      ? null
+      : customTheme.spec.dark
+        ? "dark"
+        : "light"
+    : null;
+  const forcedMode = customTheme ? customForced : themeForcesMode(settings.colorTheme);
   const namedTheme = forcedMode !== null;
   const effectiveMode = forcedMode ?? settings.theme;
+  const activeDensity = TABLE_DENSITY_PRESETS.find(
+    (preset) =>
+      preset.row === settings.tableRowHeight &&
+      preset.text === settings.tableTextSize &&
+      preset.toolbar === settings.tableToolbarFontSize,
+  )?.id;
   const pageTerm = pageSearch.trim().toLowerCase();
   const visiblePages = pageTerm
     ? SETTINGS_PAGES.filter((entry) => entry.label.toLowerCase().includes(pageTerm))
@@ -208,7 +386,7 @@ export function SettingsDialog() {
             onClick={() => setPage(entry.id)}
             aria-current={page === entry.id ? "page" : undefined}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors focus-ring",
               page === entry.id
                 ? "bg-skyhook-500/15 font-medium text-accent-text"
                 : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -232,45 +410,232 @@ export function SettingsDialog() {
         {page === "appearance" ? (
           <Card>
           <div className="space-y-3 px-4 py-3">
-            <div>
-              <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Color theme</div>
-              <div className="mt-0.5 max-w-md text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-                The default theme follows the mode below; some named themes are always light, the
-                rest are dark. Click a theme to apply it instantly.
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Color theme</div>
+                <div className="mt-0.5 max-w-md text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+                  Preview cards use the theme's own surfaces and accent. User themes are read
+                  from the themes folder and reload when their file changes.
+                </div>
               </div>
+              <Button size="sm" variant="secondary" disabled={themeBusy} onClick={() => void handleImportTheme()}>
+                <Upload className="h-3.5 w-3.5" />
+                Import theme…
+              </Button>
             </div>
-            <div className="grid w-full grid-cols-4 gap-2">
-              {COLOR_THEME_OPTIONS.map((option) => {
-                const preview = THEME_PREVIEWS[option.value];
+            {themeChoices.length > 8 ? (
+              <SearchInput
+                value={themeQuery}
+                onChange={setThemeQuery}
+                size="sm"
+                shortcut=""
+                placeholder="Search themes…"
+                aria-label="Search themes"
+              />
+            ) : null}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
+              {themeChoices.map((choice) => {
+                const selected = themeSelected(choice);
+                const accentText = contrastTextFor(choice.preview.accent);
                 return (
-                <button
-                  key={option.value}
-                  type="button"
-                  title={option.label}
-                  onClick={() => {
-                    void updateSettings({ colorTheme: option.value });
-                  }}
-                  className={cn(
-                    "flex h-8 w-full min-w-0 items-center justify-start gap-2 rounded-lg border px-2 text-xs transition-colors",
-                    (settings.colorTheme ?? "radar") === option.value
-                      ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
-                      : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
-                  )}
-                >
-                  {preview ? (
-                    <span
-                      aria-hidden="true"
-                      className="flex h-4 w-6 shrink-0 overflow-hidden rounded-sm border border-theme-border"
+                  <div
+                    key={choice.key}
+                    className={cn(
+                      "group relative overflow-hidden rounded-lg border bg-theme-surface transition-colors",
+                      selected
+                        ? "border-skyhook-500/70 ring-1 ring-skyhook-500/35"
+                        : "border-theme-border hover:border-theme-border-light hover:bg-theme-hover/30",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => chooseTheme(choice)}
+                      aria-pressed={selected}
+                      title={choice.description ?? choice.label}
+                      className="block w-full text-left focus-ring"
                     >
-                      <span style={{ width: "34%", background: preview.bg }} />
-                      <span style={{ flex: 1, background: preview.surface }} />
-                      <span style={{ width: 4, background: preview.accent }} />
-                    </span>
-                  ) : null}
-                  <span className="truncate">{option.label}</span>
-                </button>
+                      <span
+                        aria-hidden="true"
+                        className="flex h-16 w-full overflow-hidden border-b border-theme-border"
+                        style={{ background: choice.preview.bg }}
+                      >
+                        <span
+                          className="flex w-[32%] flex-col gap-1.5 p-2"
+                          style={{ background: choice.preview.sidebar ?? choice.preview.bg }}
+                        >
+                          <span
+                            className="h-1 w-3/4 rounded-full"
+                            style={{ background: choice.preview.accent }}
+                          />
+                          <span
+                            className="h-1 w-full rounded-full opacity-70"
+                            style={{ background: choice.preview.text ?? "#8b93a7" }}
+                          />
+                          <span
+                            className="h-1 w-1/2 rounded-full opacity-50"
+                            style={{ background: choice.preview.text ?? "#8b93a7" }}
+                          />
+                        </span>
+                        <span
+                          className="flex flex-1 flex-col gap-1.5 p-2"
+                          style={{ background: choice.preview.surface }}
+                        >
+                          <span
+                            className="h-1 w-2/3 rounded-full opacity-70"
+                            style={{ background: choice.preview.text ?? "#8b93a7" }}
+                          />
+                          <span
+                            className="h-1 w-full rounded-full opacity-40"
+                            style={{ background: choice.preview.text ?? "#8b93a7" }}
+                          />
+                          <span
+                            className="mt-auto flex h-4 w-12 items-center justify-center rounded text-[length:var(--type-meta)] font-medium"
+                            style={{ background: choice.preview.accent, color: accentText }}
+                          >
+                            Aa
+                          </span>
+                        </span>
+                      </span>
+                      <div className="px-2.5 py-2">
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span className="truncate text-xs font-medium text-theme-text-primary">
+                            {choice.label}
+                          </span>
+                          {selected ? (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-accent-text" />
+                          ) : null}
+                        </div>
+                        <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                          <span className="truncate">
+                            {choice.mode === "both"
+                              ? "Light + Dark"
+                              : choice.mode === "light"
+                                ? "Light"
+                                : "Dark"}
+                          </span>
+                          {choice.custom ? (
+                            <span className="shrink-0 rounded bg-theme-elevated px-1 py-0.5 text-[length:var(--type-meta)]">
+                              Custom
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                    {choice.custom ? (
+                      <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          type="button"
+                          title="Export theme"
+                          aria-label={`Export ${choice.label}`}
+                          className="flex h-6 w-6 items-center justify-center rounded-md border border-theme-border bg-theme-surface/95 text-theme-text-secondary shadow-theme-sm transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void exportTheme(choice.custom!.metadata.name).then((result) => {
+                              if (result.status === "exported") {
+                                toast.success("Theme exported", result.path);
+                              } else if (result.status === "invalid") {
+                                toast.error("Cannot export theme", result.error);
+                              }
+                            });
+                          }}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Remove theme"
+                          aria-label={`Remove ${choice.label}`}
+                          className="flex h-6 w-6 items-center justify-center rounded-md border border-theme-border bg-theme-surface/95 text-danger transition-colors hover:bg-danger-bg"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setRemoveThemeName(choice.custom!.metadata.name);
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 );
               })}
+            </div>
+            {themeChoices.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-theme-border px-3 py-4 text-center text-xs text-theme-text-tertiary">
+                No themes match “{themeQuery}”.
+              </div>
+            ) : null}
+            {themeErrors.length > 0 ? (
+              <div className="space-y-1 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-[length:var(--type-meta)] text-status-warning">
+                <div className="font-medium">Some theme files were ignored</div>
+                {themeErrors.map((entry) => (
+                  <div key={entry.file} className="break-words">
+                    <span className="font-mono">{entry.file}</span>: {entry.error}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="border-t border-theme-border px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Accent color</div>
+                <div className="mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+                  Overrides the theme's brand colour; label text and links adjust automatically.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void updateSettings({ accentColor: "" })}
+                className={cn(
+                  "h-7 rounded-md border px-2 text-xs transition-colors",
+                  !settings.accentColor
+                    ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
+                    : "border-theme-border text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
+                )}
+              >
+                Theme default
+              </button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {ACCENT_PRESETS.map((preset) => {
+                const selected = settings.accentColor?.toLowerCase() === preset.value.toLowerCase();
+                return (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    title={`${preset.label} accent`}
+                    aria-label={`${preset.label} accent`}
+                    aria-pressed={selected}
+                    onClick={() => void updateSettings({ accentColor: preset.value })}
+                    className={cn(
+                      "relative flex h-7 w-7 items-center justify-center rounded-md border transition-transform hover:scale-105",
+                      selected ? "border-theme-text-primary ring-1 ring-theme-text-primary/40" : "border-theme-border",
+                    )}
+                    style={{ background: preset.value }}
+                  >
+                    {selected ? (
+                      <Check className="h-3.5 w-3.5" style={{ color: contrastTextFor(preset.value) }} />
+                    ) : null}
+                  </button>
+                );
+              })}
+              <label
+                className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-theme-border px-2 text-xs text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
+                title="Custom accent color"
+              >
+                <span
+                  className="h-3.5 w-3.5 rounded-sm border border-theme-border"
+                  style={{ background: settings.accentColor || "#3b5bdb" }}
+                />
+                Custom
+                <input
+                  type="color"
+                  className="sr-only"
+                  value={settings.accentColor || "#3b5bdb"}
+                  onChange={(event) => void updateSettings({ accentColor: event.target.value })}
+                  aria-label="Custom accent color"
+                />
+              </label>
             </div>
           </div>
           <div className="flex items-center gap-2 px-4 py-3">
@@ -308,9 +673,14 @@ export function SettingsDialog() {
             })}
           </div>
           {namedTheme ? (
-            <div className="px-4 pb-3 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
-              This named theme always uses a {forcedMode} palette. Choose <span className="font-medium text-theme-text-secondary">Default</span> to
-              use Light, Dark or System.
+            <div className="px-4 pb-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+              {customTheme
+                ? `This theme file only has a ${forcedMode} variant, so Light/Dark/System is fixed for it.`
+                : `This named theme always uses a ${forcedMode} palette. Choose `}
+              {customTheme ? null : (
+                <span className="font-medium text-theme-text-secondary">Default</span>
+              )}
+              {customTheme ? null : " to use Light, Dark or System."}
             </div>
           ) : null}
           <Field label="Font size" hint="Scales every font (interface, terminal, YAML editor) without changing layout density.">
@@ -322,7 +692,21 @@ export function SettingsDialog() {
               onCommit={(value) => void updateSettings({ fontScale: value })}
             />
           </Field>
-          <Field label="UI font" hint="Ubuntu and DM Sans are bundled; Noto, DejaVu, Liberation and FreeSans use the fonts shipped with Ubuntu 24; System UI uses the operating system font.">
+          <Field
+            label="Overview style"
+            hint="How the cluster overview shows its counts: cards or a compact multi-column list."
+          >
+            <Select
+              value={settings.clusterOverviewStyle ?? "cards"}
+              onChange={(event) =>
+                void updateSettings({ clusterOverviewStyle: event.target.value as "cards" | "compact" })
+              }
+            >
+              <option value="cards">Cards</option>
+              <option value="compact">Compact</option>
+            </Select>
+          </Field>
+          <Field label="UI font" hint="Proportional interface text. Ubuntu and DM Sans are bundled; Noto, DejaVu, Liberation and FreeSans use the fonts shipped with Ubuntu 24; System UI uses the operating system font. Monospace values follow Editor font.">
             <Select
               value={settings.uiFontFamily ?? "DM Sans"}
               onChange={(event) => void updateSettings({ uiFontFamily: event.target.value })}
@@ -354,7 +738,7 @@ export function SettingsDialog() {
                   aria-pressed={(settings.cornerStyle ?? "soft") === option.value}
                   onClick={() => void updateSettings({ cornerStyle: option.value })}
                   className={cn(
-                    "flex h-8 flex-col items-center justify-center gap-1 rounded-md border px-2.5 text-[calc(10px*var(--font-scale))] transition-colors",
+                    "flex h-8 flex-col items-center justify-center gap-1 rounded-md border px-2.5 text-[length:var(--type-meta)] transition-colors",
                     (settings.cornerStyle ?? "soft") === option.value
                       ? "border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
                       : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
@@ -469,7 +853,7 @@ export function SettingsDialog() {
             </Field>
             <div className="space-y-1 p-4">
               <div className="text-xs font-medium text-theme-text-primary">Sidebar favorites</div>
-              <div className="mb-2 mt-0.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              <div className="mb-2 mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                 Pinned kinds stay at the top of every cluster sidebar.
               </div>
               {settings.favoriteKinds.length === 0 ? (
@@ -487,7 +871,7 @@ export function SettingsDialog() {
                       >
                         <Star className="h-3.5 w-3.5 text-amber-500" />
                         <span className="min-w-0 flex-1 truncate font-mono">
-                          {kind} <span className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{apiVersion}</span>
+                          {kind} <span className="text-[length:var(--type-meta)] text-theme-text-disabled">{apiVersion}</span>
                         </span>
                         <button
                           type="button"
@@ -544,6 +928,23 @@ export function SettingsDialog() {
                 onChange={(checked) => void updateSettings({ colorfulCatalogIcons: checked })}
               />
             </Field>
+            <Field
+              label="Resource counts"
+              hint="Which kinds the sidebar counts. The open page counts the selected kind plus Nodes and CRD definitions (default); All counts every listable kind and costs more API calls; Never disables counts."
+            >
+              <Select
+                value={settings.catalogCountsMode ?? "active"}
+                onChange={(event) =>
+                  void updateSettings({
+                    catalogCountsMode: event.target.value as "active" | "none" | "all",
+                  })
+                }
+              >
+                <option value="active">Open page only (default)</option>
+                <option value="none">Never count</option>
+                <option value="all">All resources</option>
+              </Select>
+            </Field>
           </Card>
         ) : null}
 
@@ -584,13 +985,51 @@ export function SettingsDialog() {
 
         {page === "tables" ? (
           <Card>
+          <Field
+            label="Guided create forms"
+            hint="Create opens a form for common kinds (Deployment, Service, ConfigMap, Secret, Job, CronJob, PVC, Namespace) and preselects the current kind. Off: Create goes straight to the YAML editor."
+          >
+            <Switch
+              checked={settings.guidedCreate ?? false}
+              onChange={(checked) => void updateSettings({ guidedCreate: checked })}
+            />
+          </Field>
           <Field label="Table borders" hint="Show row separators and column dividers; turn off for a borderless table.">
             <Switch
               checked={settings.tableBorders ?? true}
               onChange={(checked) => void updateSettings({ tableBorders: checked })}
             />
           </Field>
-          <Field label="Table row height" hint="Compact fits more rows; comfortable matches the default density.">
+          <Field
+            label="Density"
+            hint="Sets row height, table text and toolbar text together. Use the controls below for a custom combination."
+          >
+            <div className="flex flex-wrap items-center gap-1">
+              {TABLE_DENSITY_PRESETS.map((preset) => (
+                <Button
+                  key={preset.id}
+                  size="xs"
+                  variant={activeDensity === preset.id ? "primary" : "secondary"}
+                  aria-pressed={activeDensity === preset.id}
+                  onClick={() =>
+                    void updateSettings({
+                      tableRowHeight: preset.row,
+                      tableTextSize: preset.text,
+                      tableToolbarFontSize: preset.toolbar,
+                    })
+                  }
+                >
+                  {preset.label}
+                </Button>
+              ))}
+              {activeDensity ? null : (
+                <span className="ml-1 rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                  Custom
+                </span>
+              )}
+            </div>
+          </Field>
+          <Field label="Table row height" hint="Minimum row height; rows grow when the selected text size or font scale needs more space.">
             <Select
               value={settings.tableRowHeight}
               onChange={(event) => void updateSettings({ tableRowHeight: Number(event.target.value) })}
@@ -607,7 +1046,7 @@ export function SettingsDialog() {
           </Field>
           <Field
             label="Table toolbar font size"
-            hint="Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. The global Font size multiplier still applies."
+            hint="Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. Relative to the table text size — 14 matches the table. The global Font size multiplier still applies."
           >
             <Select
               value={settings.tableToolbarFontSize ?? 14}
@@ -622,7 +1061,7 @@ export function SettingsDialog() {
           </Field>
           <Field
             label="Table text size"
-            hint="Row and column header text inside resource tables only. The global Font size multiplier still applies."
+            hint="Row and column header text inside resource tables. Also sets the base size of the cluster catalog, the resource catalog sidebar, the table toolbar and the open resource page (Overview, Details and the other tabs), so they read at the table's size. The global Font size multiplier still applies."
           >
             <Select
               value={settings.tableTextSize ?? 14}
@@ -645,6 +1084,29 @@ export function SettingsDialog() {
             />
           </Field>
         </Card>
+        ) : null}
+
+        {page === "details" ? (
+          <Card>
+            <Field
+              label="Map tab"
+              hint="Show the Map graph tab in resource details. It follows the owner chain and the same relationships as Related. Off by default."
+            >
+              <Switch
+                checked={settings.mapTab ?? false}
+                onChange={(checked) => void updateSettings({ mapTab: checked })}
+              />
+            </Field>
+            <Field
+              label="Files tab"
+              hint="Show the Pod Files browser. It is only available while the Pod is Running — other phases cannot be browsed reliably. On by default."
+            >
+              <Switch
+                checked={settings.filesTab ?? true}
+                onChange={(checked) => void updateSettings({ filesTab: checked })}
+              />
+            </Field>
+          </Card>
         ) : null}
 
         {page === "metadata" ? (
@@ -682,7 +1144,10 @@ export function SettingsDialog() {
 
         {page === "editor" ? (
           <Card>
-          <Field label="Font family">
+          <Field
+            label="Editor font"
+            hint="Monaco plus every monospace UI value — Pod IP, ports, UIDs, resource versions. Terminals keep their own font in Settings → Terminal."
+          >
             <Select
               value={settings.editorFontFamily ?? "DM Mono"}
               onChange={(event) => void updateSettings({ editorFontFamily: event.target.value })}
@@ -782,6 +1247,21 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
+            label="Log font size"
+            hint="Text size for Pod logs, before the global Font size multiplier. Line height grows with it so long logs stay readable."
+          >
+            <Select
+              value={settings.logFontSize ?? 12}
+              onChange={(event) => void updateSettings({ logFontSize: Number(event.target.value) })}
+            >
+              {[11, 12, 13, 14, 15, 16, 18].map((size) => (
+                <option key={size} value={size}>
+                  {size}px
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
             label="Dock menu font size"
             hint="Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size."
           >
@@ -828,7 +1308,21 @@ export function SettingsDialog() {
               Reset dock height
             </Button>
           </div>
-          <Field label="Shell path" hint="Local terminal binary. Empty uses $SHELL (zsh/bash/sh on macOS and Linux).">
+          <Field
+            label="Shell path"
+            hint={
+              <>
+                Local terminal binary. Empty uses <span className="font-mono">$SHELL</span> (zsh/bash/sh on macOS and
+                Linux).
+                {settings.defaultShell?.trim() && shellStatus ? (
+                  <span className={shellStatus.exists ? "text-status-success" : "text-status-error"}>
+                    {" "}
+                    {shellStatus.exists ? `Found: ${shellStatus.resolved}` : "Not found on PATH"}
+                  </span>
+                ) : null}
+              </>
+            }
+          >
             <TextInput
               type="text"
               value={settings.defaultShell ?? ""}
@@ -844,11 +1338,58 @@ export function SettingsDialog() {
               onChange={(checked) => void updateSettings({ terminalCopyOnSelect: checked })}
             />
           </Field>
-          <p className="mt-1 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <p className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             Terminals open in the bottom dock. Local shells use node-pty; pod shells use the Kubernetes exec
             WebSocket (no kubectl required).
           </p>
         </Card>
+        ) : null}
+
+        {page === "path" ? (
+          <Card>
+            <Field
+              label="Custom PATH"
+              hint="Colon-separated entries (one per line also works), highest priority. Used by kubeconfig exec plugins (kubectl oidc_login, aws, gke-gcloud-auth-plugin), local terminals and the optional Helm CLI. Leave empty to use the login-shell PATH plus Homebrew, krew, go and standard system paths."
+            >
+              <div className="flex flex-col items-end gap-1.5">
+                <TextArea
+                  value={pathDraft}
+                  placeholder={"/opt/homebrew/bin:/usr/local/bin:~/.krew/bin"}
+                  spellCheck={false}
+                  onChange={(event) => setPathDraft(event.target.value)}
+                />
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setPathDraft("");
+                      void updateSettings({ customPath: "" });
+                      toast.success("PATH reset to automatic");
+                    }}
+                  >
+                    Automatic
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    onClick={() => {
+                      void updateSettings({ customPath: pathDraft });
+                      toast.success("PATH updated");
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              </div>
+            </Field>
+            <div className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+              Current process PATH starts with your custom entries, then the login shell PATH, then the
+              app-inherited PATH and standard Homebrew/krew/go/Cryptex locations. Changes apply to new
+              terminals, connections and exec plugins immediately; already running processes keep their
+              environment.
+            </div>
+          </Card>
         ) : null}
 
         {page === "clusters" ? (
@@ -1018,9 +1559,10 @@ export function SettingsDialog() {
               <div key={source.path} className="flex items-center gap-2 px-4 py-2.5 hover:bg-theme-hover">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-theme-text-primary">{basename(source.path)}</span>
-                  <span className="block truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary" title={source.path}>
-                    {source.path}
-                  </span>
+                  <MiddleEllipsis
+                    text={source.path}
+                    className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
+                  />
                 </span>
                 <span className={cn("badge-sm", source.error ? "status-unhealthy" : "status-unknown")}>
                   {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
@@ -1052,7 +1594,7 @@ export function SettingsDialog() {
           <div className="border-t border-theme-border">
             <div className="flex items-center gap-2 px-4 pt-3">
               <span className="text-xs font-medium text-theme-text-primary">Sync folders</span>
-              <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                 scanned every 30s and watched for changes
               </span>
               <Button size="sm" variant="secondary" className="ml-auto" onClick={() => void addSyncFolders()}>
@@ -1070,9 +1612,10 @@ export function SettingsDialog() {
                 {(settings.kubeconfigSyncPaths ?? []).map((entry) => (
                   <div key={entry} className="flex items-center gap-2 px-4 py-2">
                     <FolderTree className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary" title={entry}>
-                      {entry}
-                    </span>
+                    <MiddleEllipsis
+                      text={entry}
+                      className="flex-1 font-mono text-[length:var(--type-meta)] text-theme-text-secondary"
+                    />
                     <button
                       type="button"
                       className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
@@ -1133,7 +1676,7 @@ export function SettingsDialog() {
                       }}
                       className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
                     />
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
                       {!pattern ? (
                         <span>Enter a pattern.</span>
                       ) : matches.length > 0 ? (
@@ -1240,7 +1783,7 @@ export function SettingsDialog() {
               {info?.platform ?? "—"} {info?.arch ?? ""}
             </span>
           </div>
-          <p className="px-4 pb-4 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+          <p className="px-4 pb-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
             Standalone Electron app with a Kubernetes resource browser, dense tables and resource details.
             mLens contains no Go backend and runs entirely on your machine.
           </p>
@@ -1290,6 +1833,70 @@ export function SettingsDialog() {
             </p>
             <p>Imported kubeconfig sources are kept; everything else is reset.</p>
           </div>
+        }
+      />
+
+      <ConfirmActionDialog
+        open={pendingThemeImport !== null}
+        onClose={() => {
+          if (pendingThemeImport) void confirmThemeImport(pendingThemeImport.importId, false);
+          setPendingThemeImport(null);
+        }}
+        onConfirm={() => {
+          const pending = pendingThemeImport;
+          setPendingThemeImport(null);
+          if (!pending) return;
+          setThemeBusy(true);
+          void confirmThemeImport(pending.importId, true)
+            .then((result) => {
+              if (result.status === "imported") {
+                toast.success(`Replaced theme: ${result.theme?.spec.displayName ?? pending.displayName}`);
+              } else if (result.status === "invalid") {
+                toast.error("Cannot import theme", result.error);
+              }
+            })
+            .finally(() => setThemeBusy(false));
+        }}
+        title="Replace the theme file?"
+        confirmLabel="Replace theme"
+        danger
+        busy={themeBusy}
+        description={
+          <p>
+            A theme named <span className="font-medium text-theme-text-primary">{pendingThemeImport?.displayName}</span>{" "}
+            already exists. Importing this file replaces its file in the themes folder.
+          </p>
+        }
+      />
+
+      <ConfirmActionDialog
+        open={removeThemeName !== null}
+        onClose={() => setRemoveThemeName(null)}
+        onConfirm={() => {
+          const name = removeThemeName;
+          setRemoveThemeName(null);
+          if (!name) return;
+          setThemeBusy(true);
+          void removeTheme(name)
+            .then((removed) => {
+              if (removed) toast.success("Theme file removed");
+              else toast.error("Cannot remove theme");
+            })
+            .finally(() => setThemeBusy(false));
+        }}
+        title="Remove this theme file?"
+        confirmLabel="Remove theme"
+        danger
+        busy={themeBusy}
+        description={
+          <p>
+            The theme file{" "}
+            <span className="font-medium text-theme-text-primary">
+              {themes.find((theme) => theme.metadata.name === removeThemeName)?.spec.displayName ??
+                removeThemeName}
+            </span>{" "}
+            is deleted from the themes folder. You can import it again later.
+          </p>
         }
       />
 

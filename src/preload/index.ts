@@ -13,6 +13,8 @@ import type {
   ClusterId,
   ClusterUsageHistory,
   ClusterUsageRequest,
+  DebugPodRequest,
+  DebugPodResult,
   DeleteResourceRequest,
   ExecRequest,
   HelmCliInfo,
@@ -37,6 +39,11 @@ import type {
   NamespaceInfo,
   PickFoldersResult,
   PodContainerInfo,
+  PodFilesDownloadRequest,
+  PodFilesDownloadResult,
+  PodFilesListResult,
+  PodFilesReadResult,
+  PodFilesRequest,
   PolicyResourceRequest,
   PolicyResourceResponse,
   PortForwardInfo,
@@ -47,6 +54,8 @@ import type {
   RbacRoleResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
+  NodePodCounts,
+  NodePodCountsRequest,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceDiscoveryResult,
@@ -54,8 +63,12 @@ import type {
   EvictPodRequest,
   RestartRequest,
   ScaleRequest,
+  ShellPathStatus,
   TerminalDataPayload,
   TerminalExitPayload,
+  ThemeExportResult,
+  ThemeImportResult,
+  ThemeList,
   WatchEventBatch,
   WatchResourcesRequest,
 } from "@shared/types";
@@ -80,6 +93,7 @@ const api: MlensApi = {
     isMaximized: () => ipcRenderer.invoke(IPC.appIsMaximized) as Promise<boolean>,
     onWindowState: (callback) => on<boolean>(IPC.appWindowState, callback),
     onMenuCommand: (callback) => on<AppMenuCommand>(IPC.appMenuCommand, callback),
+    shellPath: (value: string) => ipcRenderer.invoke(IPC.appShellPath, value) as Promise<ShellPathStatus>,
   },
   clusters: {
     listKubeconfigs: () =>
@@ -112,6 +126,8 @@ const api: MlensApi = {
     unwatch: (subscriptionId) => ipcRenderer.invoke(IPC.resourcesUnwatch, subscriptionId) as Promise<void>,
     counts: (request: ResourceCountRequest) =>
       ipcRenderer.invoke(IPC.resourcesCounts, request) as Promise<ResourceCountResult[]>,
+    nodePodCounts: (request: NodePodCountsRequest) =>
+      ipcRenderer.invoke(IPC.resourcesNodePodCounts, request) as Promise<NodePodCounts>,
     delete: (request: DeleteResourceRequest) => ipcRenderer.invoke(IPC.resourcesDelete, request) as Promise<void>,
     patch: (request: PatchResourceRequest) => ipcRenderer.invoke(IPC.resourcesPatch, request) as Promise<KubeObject>,
     apply: (request: ApplyYamlRequest) =>
@@ -124,6 +140,8 @@ const api: MlensApi = {
   pods: {
     containers: (clusterId: ClusterId, namespace: string, name: string) =>
       ipcRenderer.invoke(IPC.podContainers, clusterId, namespace, name) as Promise<PodContainerInfo[]>,
+    debug: (request: DebugPodRequest) =>
+      ipcRenderer.invoke(IPC.podDebug, request) as Promise<DebugPodResult>,
   },
   metrics: {
     history: (request: MetricsHistoryRequest) =>
@@ -172,6 +190,15 @@ const api: MlensApi = {
     onData: (callback) => on<TerminalDataPayload>(IPC.execData, callback),
     onExit: (callback) => on<TerminalExitPayload>(IPC.execExit, callback),
   },
+  podFiles: {
+    list: (request: PodFilesRequest) =>
+      ipcRenderer.invoke(IPC.podFilesList, request) as Promise<PodFilesListResult>,
+    download: (request: PodFilesDownloadRequest) =>
+      ipcRenderer.invoke(IPC.podFilesDownload, request) as Promise<PodFilesDownloadResult>,
+    read: (request: PodFilesRequest) =>
+      ipcRenderer.invoke(IPC.podFilesRead, request) as Promise<PodFilesReadResult>,
+    cancel: (requestId) => ipcRenderer.invoke(IPC.podFilesCancel, requestId) as Promise<void>,
+  },
   terminal: {
     create: (request: LocalTerminalRequest) =>
       ipcRenderer.invoke(IPC.terminalCreate, request) as Promise<{ shell: string }>,
@@ -186,6 +213,15 @@ const api: MlensApi = {
     update: (patch) => ipcRenderer.invoke(IPC.settingsUpdate, patch) as Promise<AppSettings>,
     reset: () => ipcRenderer.invoke(IPC.settingsReset) as Promise<AppSettings>,
     onChanged: (callback) => on<AppSettings>(IPC.settingsChanged, callback),
+  },
+  themes: {
+    list: () => ipcRenderer.invoke(IPC.themesList) as Promise<ThemeList>,
+    import: () => ipcRenderer.invoke(IPC.themesImport) as Promise<ThemeImportResult>,
+    confirmImport: (request) =>
+      ipcRenderer.invoke(IPC.themesImportConfirm, request) as Promise<ThemeImportResult>,
+    export: (name) => ipcRenderer.invoke(IPC.themesExport, name) as Promise<ThemeExportResult>,
+    remove: (name) => ipcRenderer.invoke(IPC.themesRemove, name) as Promise<{ removed: boolean }>,
+    onChanged: (callback) => on<ThemeList>(IPC.themesChanged, callback),
   },
 };
 

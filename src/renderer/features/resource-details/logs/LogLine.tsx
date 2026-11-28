@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { cn } from "../../../lib/cn";
+import { copyText } from "../../../lib/clipboard";
 import { StructuredLogLine } from "./StructuredLogLine";
 import { ansiToHtml, formatLogTimestamp, highlightSearchMatches, stripAnsi, type TimestampFormat } from "./log-format";
 import { getLogLevelColor, useLogPalette } from "./log-palette";
@@ -67,7 +68,7 @@ function LogLine(props: LogLineProps) {
       <span className="min-w-0 flex-1">{content}</span>
       <button
         type="button"
-        onClick={() => void navigator.clipboard.writeText(stripAnsi(entry.content))}
+        onClick={() => copyText(stripAnsi(entry.content), "Log line copied")}
         className={cn(
           "ml-1 shrink-0 rounded p-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100",
           palette.textTertiary,

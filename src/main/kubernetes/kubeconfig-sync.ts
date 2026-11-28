@@ -17,16 +17,41 @@ const POLL_INTERVAL_MS = 30_000;
 
 const SKIP_DIRECTORIES = new Set(["node_modules", ".git", ".cache", "dist", "out"]);
 
+/**
+ * Parse result per file, keyed by path and validated by mtime and size: a
+ * 30-second rescan re-parses only files that changed since the last pass.
+ */
+const parseCache = new Map<string, { mtimeMs: number; size: number; ok: boolean }>();
+const PARSE_CACHE_LIMIT = 5_000;
+
 export function isKubeconfigFile(file: string): boolean {
   try {
-    if (fs.statSync(file).size > MAX_FILE_BYTES) return false;
+    const stat = fs.statSync(file);
+    if (stat.size > MAX_FILE_BYTES) return false;
+    const cached = parseCache.get(file);
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.ok;
     const kc = new KubeConfig();
-    kc.loadFromFile(file);
-    return kc.getContexts().length > 0;
+    let ok = false;
+    try {
+      kc.loadFromFile(file);
+      ok = kc.getContexts().length > 0;
+    } catch {
+      ok = false;
+    }
+    if (parseCache.size >= PARSE_CACHE_LIMIT) parseCache.clear();
+    parseCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, ok });
+    return ok;
   } catch {
     return false;
   }
 }
+
+/** Files that cannot be kubeconfigs by name: binaries, media, code, archives. */
+const NON_KUBECONFIG_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg", ".pdf", ".zip", ".gz", ".tgz", ".tar",
+  ".mp4", ".mov", ".mp3", ".exe", ".dll", ".dylib", ".so", ".o", ".a", ".wasm", ".woff", ".woff2",
+  ".ttf", ".map", ".lock", ".md", ".txt", ".js", ".jsx", ".ts", ".tsx", ".css", ".html", ".log",
+]);
 
 function walk(directory: string, depth: number, found: string[]): void {
   if (depth > MAX_DEPTH || found.length >= MAX_FILES) return;
@@ -40,8 +65,12 @@ function walk(directory: string, depth: number, found: string[]): void {
     if (found.length >= MAX_FILES) return;
     if (entry.name.startsWith(".") || SKIP_DIRECTORIES.has(entry.name)) continue;
     const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) walk(target, depth + 1, found);
-    else if (entry.isFile() && isKubeconfigFile(target)) found.push(target);
+    if (entry.isDirectory()) {
+      walk(target, depth + 1, found);
+      continue;
+    }
+    if (!entry.isFile() || NON_KUBECONFIG_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+    if (isKubeconfigFile(target)) found.push(target);
   }
 }
 
@@ -104,6 +133,8 @@ export class KubeconfigSync {
   constructor(private readonly settings: SettingsStore) {}
 
   start(): void {
+    // The first scan runs after the window is shown (see main/index.ts), so
+    // the initial walk never delays the first paint.
     this.refresh();
     this.rewatch();
     this.pollTimer = setInterval(() => this.refresh(), POLL_INTERVAL_MS);

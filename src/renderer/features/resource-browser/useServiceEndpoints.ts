@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiResourceInfo, KubeObject } from "@shared/types";
-import { api, call } from "../../lib/api";
+import { listAllItems } from "../../lib/list-all";
 import { sameMapValues } from "../../lib/stable";
+
+const ENDPOINTS_MAX_PAGES = 10;
 
 /**
  * Maps `${namespace}/${service}` → the number of ready addresses behind it,
@@ -43,7 +45,7 @@ export function useServiceEndpoints({
       const scopes = namespaces.length ? namespaces : [undefined];
       const results = await Promise.allSettled(
         scopes.map((namespace) =>
-          call(api.resources.list({ clusterId, apiVersion: "v1", kind: "Endpoints", namespace, limit: 2000 })),
+          listAllItems({ clusterId, apiVersion: "v1", kind: "Endpoints", namespace }, 2000, ENDPOINTS_MAX_PAGES),
         ),
       );
       if (disposed) return;

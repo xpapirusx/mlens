@@ -17,16 +17,21 @@
   --color-brand: light-dark(#3b5bdb, #7c93ff);
   --color-brand-light: light-dark(#2f4bc4, #9aacff);
   --brand-rgb: light-dark(59 91 219, 124 147 255);
-  /* Text on a filled brand control; themes with a light brand override it. */
-  --brand-contrast: #ffffff;
+  /* Text on a filled brand control. Most named themes use a bright accent in
+     dark mode and a deep accent in light mode, so the contrast text follows
+     the used color-scheme. tg-theme (a light theme with a bright accent)
+     overrides it in themes.css. */
+  --brand-contrast: light-dark(#ffffff, #0c0f13);
 
   /* Type scale -------------------------------------------------------------
      The UI uses one geometric sans (DM Sans) and one mono face (DM Mono).
      Sizes are expressed against the global --font-scale so text-only zoom
      never changes layout geometry. Keep new sizes on this ramp:
-     10 detail/meta · 11 chrome · 12 table header · 13 UI · 14 body · 16 title. */
-  --type-meta: calc(10px * var(--font-scale, 1));
-  --type-chrome: calc(11px * var(--font-scale, 1));
+     11 detail/meta · 12 chrome/label · 13 UI · 14 body · 16 title.
+     These tokens are the px source of truth; the rem-based Tailwind utilities
+     now resolve against the standard 16px root. */
+  --type-meta: calc(11px * var(--font-scale, 1));
+  --type-chrome: calc(12px * var(--font-scale, 1));
   --type-label: calc(12px * var(--font-scale, 1));
   --type-ui: calc(13px * var(--font-scale, 1));
   --type-body: calc(14px * var(--font-scale, 1));

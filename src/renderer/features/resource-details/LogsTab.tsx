@@ -85,7 +85,7 @@ export function LogsTab({
     <div className="flex h-full min-h-0 flex-col">
       {pods.length > 1 || object.kind !== "Pod" ? (
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-2">
-          <span className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Pod</span>
+          <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Pod</span>
           <select
             value={podName}
             onChange={(event) => setPodName(event.target.value)}
@@ -97,7 +97,7 @@ export function LogsTab({
               </option>
             ))}
           </select>
-          <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+          <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
             {pod.namespace}/{pod.name}
           </span>
         </div>

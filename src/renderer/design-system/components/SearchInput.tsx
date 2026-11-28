@@ -31,7 +31,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         className={cn(
           "w-full rounded-lg border bg-theme-elevated pl-8 text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60",
           size === "md"
-            ? cn("h-8 text-[calc(13px*var(--font-scale))]", trailing ? "pr-28" : "pr-16")
+            ? cn("h-8 text-[calc(14px*var(--font-scale))]", trailing ? "pr-28" : "pr-16")
             : cn("h-7 text-xs", trailing ? "pr-24" : "pr-14"),
           regexError ? "border-status-error ring-1 ring-status-error-border" : "border-theme-border",
         )}
@@ -46,7 +46,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
             aria-pressed={Boolean(regex)}
             onClick={() => onRegexChange(!regex)}
             className={cn(
-              "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+              "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
               regex
                 ? "bg-skyhook-500/20 text-accent-text"
                 : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -61,7 +61,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
             title="Clear"
             aria-label="Clear search"
             onClick={() => onChange("")}
-            className="flex h-5 w-5 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+            className="flex h-5 w-5 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
           >
             <X className="h-3.5 w-3.5" />
           </button>

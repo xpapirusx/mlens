@@ -68,7 +68,7 @@ export function ScaleDialog({
           Enter a whole number between 0 and 10000.
         </p>
       ) : null}
-      <p className="mt-1 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+      <p className="mt-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
         If a HorizontalPodAutoscaler manages this workload, change the HPA instead — a manual scale
         will be overwritten.
       </p>

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { COLOR_THEMES, isForcedLightTheme } from "../../src/renderer/lib/theme";
 import { launchApp, mlens, type AppHandle } from "./fixtures";
 
 const FIXTURE = path.resolve(import.meta.dirname, "../fixtures/minimal-kubeconfig.yaml");
@@ -183,27 +184,12 @@ test("UI-01: catalog, settings and palette keep layout invariants", async () => 
   await app.page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
 
-  // Status text and tertiary text must stay AA on the surface in both modes.
+  // Text and brand contrast must stay AA on every surface of every theme.
+  // Toggle the theme classes directly instead of writing settings and
+  // reloading 34 times: the tokens are pure CSS and brand contrast is a
+  // light-dark() token, so this exercises the real cascade.
   const contrastReport = () =>
     app.page.evaluate(() => {
-      const host = document.createElement("div");
-      host.style.cssText =
-        "position:fixed;left:-9999px;top:0;background:var(--bg-surface);padding:4px";
-      const classes = [
-        "status-text-healthy",
-        "status-text-warning",
-        "status-text-error",
-        "status-text-info",
-        "text-theme-text-tertiary",
-      ];
-      const probes = classes.map((className) => {
-        const element = document.createElement("span");
-        element.className = className;
-        element.textContent = "probe";
-        host.appendChild(element);
-        return { className, element };
-      });
-      document.body.appendChild(host);
       const parse = (value: string) => (value.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
       const luminance = (rgb: number[]) => {
         const [r, g, b] = rgb.map((channel) => {
@@ -217,51 +203,79 @@ test("UI-01: catalog, settings and palette keep layout invariants", async () => 
         const second = luminance(parse(background));
         return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
       };
-      const background = getComputedStyle(host).backgroundColor;
-      const result = Object.fromEntries(
-        probes.map(({ className, element }) => [
-          className,
-          ratio(getComputedStyle(element).color, background),
-        ]),
-      );
-      host.remove();
+      const result: Record<string, number> = {};
+      const probe = (label: string, className: string, surface: string) => {
+        const host = document.createElement("div");
+        host.style.cssText = `position:fixed;left:-9999px;top:0;background:var(${surface});padding:4px`;
+        const element = document.createElement("span");
+        element.className = className;
+        element.textContent = "probe";
+        host.appendChild(element);
+        document.body.appendChild(host);
+        result[`${label}@${surface}`] = ratio(
+          getComputedStyle(element).color,
+          getComputedStyle(host).backgroundColor,
+        );
+        host.remove();
+      };
+      for (const surface of ["--bg-surface", "--bg-base", "--bg-elevated"]) {
+        probe("primary", "text-theme-text-primary", surface);
+        probe("secondary", "text-theme-text-secondary", surface);
+        probe("tertiary", "text-theme-text-tertiary", surface);
+        probe("healthy", "status-text-healthy", surface);
+        probe("warning", "status-text-warning", surface);
+        probe("error", "status-text-error", surface);
+        probe("info", "status-text-info", surface);
+      }
+      // Filled brand controls carry their own background.
+      const probeButton = (className: string, key: string) => {
+        const host = document.createElement("div");
+        host.style.cssText = "position:fixed;left:-9999px;top:0;padding:4px";
+        const button = document.createElement("button");
+        button.className = className;
+        button.textContent = "probe";
+        host.appendChild(button);
+        document.body.appendChild(host);
+        const style = getComputedStyle(button);
+        result[key] = ratio(style.color, style.backgroundColor);
+        host.remove();
+      };
+      probeButton("btn-brand", "brand");
+      probeButton("btn-brand-muted", "brand-muted");
       return result;
     });
 
+  const applyThemeClass = (colorTheme: string, dark: boolean) =>
+    app.page.evaluate(
+      ({ colorTheme, dark }) => {
+        const root = document.documentElement;
+        for (const className of [...root.classList]) {
+          if (className.startsWith("theme-")) root.classList.remove(className);
+        }
+        if (colorTheme !== "radar") root.classList.add(`theme-${colorTheme}`);
+        root.classList.toggle("dark", dark);
+        root.style.colorScheme = dark ? "dark" : "light";
+      },
+      { colorTheme, dark },
+    );
+
   const savedTheme = await mlens<any>(app.page, ["settings", "get"]);
-  const startDark = await app.page.evaluate(() => document.documentElement.classList.contains("dark"));
-  if (startDark) {
-    await app.page.getByRole("button", { name: /^Switch to light theme$/ }).click();
-    await app.page.waitForTimeout(150);
-  }
-  expect(await app.page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(false);
-  for (const [className, value] of Object.entries(await contrastReport())) {
-    expect(value, className).toBeGreaterThanOrEqual(4.5);
-  }
-
-  await app.page.getByRole("button", { name: /^Switch to dark theme$/ }).click();
-  await app.page.waitForTimeout(150);
-  expect(await app.page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
-  for (const [className, value] of Object.entries(await contrastReport())) {
-    expect(value, className).toBeGreaterThanOrEqual(4.5);
+  for (const colorTheme of COLOR_THEMES) {
+    const variants = colorTheme === "radar" ? [false, true] : [!isForcedLightTheme(colorTheme)];
+    for (const dark of variants) {
+      await applyThemeClass(colorTheme, dark);
+      for (const [key, value] of Object.entries(await contrastReport())) {
+        expect(value, `${colorTheme}${dark ? " dark" : " light"} ${key}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   }
 
-  // GitHub Light, White and two popular dark themes must keep the same AA
-  // status/tertiary contrast. Settings updates are applied on the next renderer
-  // load, so reload after each theme write.
   const reloadUi = async () => {
     await app.page.reload();
     await app.page.waitForFunction(() => Boolean((window as any).mlens));
     await app.page.getByText("Catalog", { exact: false }).first().waitFor();
     await app.page.waitForTimeout(150);
   };
-  for (const colorTheme of ["github-light", "white", "github", "dracula"]) {
-    await mlens(app.page, ["settings", "update"], { colorTheme, theme: "dark" });
-    await reloadUi();
-    for (const [className, value] of Object.entries(await contrastReport())) {
-      expect(value, `${colorTheme} ${className}`).toBeGreaterThanOrEqual(4.5);
-    }
-  }
 
   // 200% font scale is a supported setting. Apply it through the main store,
   // reload so the renderer picks it up, then assert the catalog has no

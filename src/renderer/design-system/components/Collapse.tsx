@@ -55,12 +55,12 @@ export function CollapseSection({
           aria-expanded={open}
           className="flex min-w-0 flex-1 items-center gap-2 text-left text-theme-text-secondary transition-colors hover:text-theme-text-primary"
         >
-          <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-90")} />
+          <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 collapse-chevron", open && "rotate-90")} />
           {icon ? <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{icon}</span> : null}
           <span
             className={cn(
               "truncate font-medium",
-              variant === "card" ? "text-[calc(11px*var(--font-scale))] uppercase tracking-wider" : "text-[calc(13px*var(--font-scale))]",
+              variant === "card" ? "text-[calc(11px*var(--font-scale))] uppercase tracking-wider" : "text-[calc(14px*var(--font-scale))]",
             )}
           >
             {title}

@@ -1,5 +1,17 @@
 import { create } from "zustand";
-import type { AppSettings, ClusterHealth, ClusterId, ClusterSummary, KubeconfigSource, ResourceKey } from "@shared/types";
+import { useShallow } from "zustand/react/shallow";
+import type {
+  AppSettings,
+  ClusterHealth,
+  ClusterId,
+  ClusterSummary,
+  CustomTheme,
+  KubeconfigSource,
+  ResourceKey,
+  ThemeExportResult,
+  ThemeFileError,
+  ThemeImportResult,
+} from "@shared/types";
 import { api, call, errorText } from "../lib/api";
 import { toast } from "../design-system/components/Toast";
 import { useSessionStore } from "./session-store";
@@ -7,6 +19,15 @@ import { useSessionStore } from "./session-store";
 interface CatalogStore {
   settings: AppSettings | null;
   settingsOpen: boolean;
+  /** User themes read from the themes folder, plus invalid files. */
+  themes: CustomTheme[];
+  themeErrors: ThemeFileError[];
+  loadThemes: () => Promise<void>;
+  setThemes: (themes: CustomTheme[], errors: ThemeFileError[]) => void;
+  importTheme: () => Promise<ThemeImportResult>;
+  confirmThemeImport: (importId: string, replace: boolean) => Promise<ThemeImportResult>;
+  exportTheme: (name: string) => Promise<ThemeExportResult>;
+  removeTheme: (name: string) => Promise<boolean>;
   sources: KubeconfigSource[];
   allClusters: ClusterSummary[];
   clusters: ClusterSummary[];
@@ -50,6 +71,8 @@ interface CatalogStore {
 export const useCatalogStore = create<CatalogStore>((set, get) => ({
   settings: null,
   settingsOpen: false,
+  themes: [],
+  themeErrors: [],
   sources: [],
   allClusters: [],
   clusters: [],
@@ -77,6 +100,59 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
       set({ settings });
     } catch (error) {
       toast.error("Cannot load settings", errorText(error));
+    }
+  },
+
+  loadThemes: async () => {
+    try {
+      const result = await call(api.themes.list());
+      set({ themes: result.themes, themeErrors: result.errors });
+    } catch (error) {
+      toast.error("Cannot load themes", errorText(error));
+    }
+  },
+
+  setThemes: (themes, errors) => set({ themes, themeErrors: errors }),
+
+  importTheme: async () => {
+    try {
+      const result = await call(api.themes.import());
+      if (result.status === "imported") await get().loadThemes();
+      return result;
+    } catch (error) {
+      return { status: "invalid", error: errorText(error) };
+    }
+  },
+
+  confirmThemeImport: async (importId, replace) => {
+    try {
+      const result = await call(api.themes.confirmImport({ importId, replace }));
+      if (result.status === "imported") await get().loadThemes();
+      return result;
+    } catch (error) {
+      return { status: "invalid", error: errorText(error) };
+    }
+  },
+
+  exportTheme: async (name) => {
+    try {
+      return await call(api.themes.export(name));
+    } catch (error) {
+      return { status: "invalid", error: errorText(error) };
+    }
+  },
+
+  removeTheme: async (name) => {
+    try {
+      const result = await call(api.themes.remove(name));
+      if (result.removed) {
+        await get().loadThemes();
+        if (get().settings?.customTheme === name) await get().updateSettings({ customTheme: "" });
+      }
+      return result.removed;
+    } catch (error) {
+      toast.error("Cannot remove theme", errorText(error));
+      return false;
     }
   },
 
@@ -244,3 +320,14 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
     await call(api.settings.update({ recentClusters })).catch(() => undefined);
   },
 }));
+
+/**
+ * Subscribe to a few settings fields instead of the whole object. Every
+ * `updateSettings` replaces `settings`, so a component reading it directly
+ * re-renders on an unrelated toggle (a column width, a saved sort, a recent
+ * namespace). `useShallow` compares the selected fields, so only a change of a
+ * field this component actually reads re-renders it.
+ */
+export function useSettingsSlice<T>(select: (settings: AppSettings | undefined) => T): T {
+  return useCatalogStore(useShallow((state) => select(state.settings ?? undefined)));
+}

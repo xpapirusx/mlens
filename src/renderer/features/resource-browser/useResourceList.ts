@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiResourceInfo, KubeObject, WatchEventBatch, WatchEventPayload } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
 import { helmRow } from "../../lib/helm";
-import { toast } from "../../design-system/components/Toast";
 import { appendPage, applyWatchEvents, mergeByUid, reconcileItems } from "./list-reconcile";
 
 export interface ResourceListState {
@@ -431,11 +430,4 @@ export function useDebouncedValue<T>(value: T, delay = 200): T {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
-}
-
-export function useRefreshToast(): (message: string, error?: unknown) => void {
-  return useCallback((message: string, error?: unknown) => {
-    if (error) toast.error(message, errorText(error));
-    else toast.success(message);
-  }, []);
 }

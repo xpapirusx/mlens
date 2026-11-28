@@ -141,7 +141,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
               "group/tab relative flex h-7 min-w-[6.5rem] max-w-[14rem] flex-1 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
               isActive
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
-                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/60 hover:text-theme-text-secondary",
+                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
             )}
           >
             <span
@@ -155,7 +155,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
               role="tab"
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
-              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-ring"
               onClick={() => activateResource(clusterId, tab)}
             >
               <Icon
@@ -169,7 +169,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             <button
               type="button"
               className={cn(
-                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-ring",
                 isActive ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
               )}
               title="Close tab (⌘W)"

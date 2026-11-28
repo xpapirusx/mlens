@@ -20,7 +20,8 @@ app that talks to main only through a typed, allow-listed IPC bridge.
 │                                │              └── ResourceCatalog               │
 │                                ├── ResourceWatcher   (watch per table)          │
 │                                ├── LogStreams        (pod log streams)          │
-│                                └── ExecSessions      (pod exec WebSockets)      │
+│                                ├── ExecSessions      (pod exec WebSockets)      │
+│                                └── PodFiles          (container file browser)   │
 │                                                                                  │
 │  PtyManager (node-pty) · SettingsStore (JSON, 0600)                             │
 └───────────────────────────────────┬──────────────────────────────────────────────┘
@@ -70,6 +71,9 @@ src/
       resource-watcher.ts        resilient watch loop (reconnects, bookmarks)
       log-streams.ts             pod log streaming with abort + text decoding
       exec-sessions.ts           Kubernetes exec WebSocket + resize
+      exec-status.ts             exec status frame → exit code + error
+      pod-files.ts               container file list + streamed downloads
+      pod-files-parse.ts         POSIX listing script + parser
       port-forwards.ts           loopback TCP → Kubernetes port-forward WebSocket
     terminal/pty-manager.ts      real local shells via node-pty
   preload/
@@ -78,6 +82,7 @@ src/
   shared/
     types.ts                     domain types (no Node/Electron imports)
     ipc.ts                       channel names + MlensApi contract
+    pod-path.ts                  POSIX container path normalize/join
     keys.ts                      resource-count key format
   renderer/
     app-shell/                   Freelens-inspired chrome
@@ -116,13 +121,14 @@ string literals scattered across the code.
 |---|---|
 | `app` | version/platform info, open external URL, minimise/maximise/close, window state |
 | `clusters` | list kubeconfigs + contexts, import file dialog, import path, import pasted YAML, remove source, connect, disconnect, health, namespaces |
-| `resources` | discover, list (filters/paging), get, watch/unwatch, counts, delete, apply YAML, scale, restart, watch events |
+| `resources` | discover, list (filters/paging), get, watch/unwatch, counts, pods-per-node counts (aggregated in main), delete, apply YAML, scale, restart, watch events |
 | `pods` | container list |
 | `rbac` | effective ServiceAccount permissions (direct + group-inherited bindings, flattened rules) and the reverse lookup by Role/ClusterRole (bindings + rules) |
 | `policy` | per-resource policy findings read from the cluster's PolicyReport / ClusterPolicyReport families |
 | `helm` | Helm releases parsed from `owner=helm` Secrets (list + one release with values/manifests); no Helm binary |
 | `logs` | start/stop stream, chunk/end events |
 | `exec` | start, input, resize, close, data/exit events |
+| `podFiles` | list a container directory, read a bounded text preview, stream a file/folder download, cancel a download |
 | `terminal` | create, input, resize, close, data/exit events |
 | `settings` | get, update, changed event |
 
@@ -229,6 +235,18 @@ Namespace column is shown whenever the scope is not exactly one namespace.
   parallel. A 150-kind cluster costs 150 tiny list calls instead of full lists.
   Failures are surfaced as “counts unavailable”, never as zero.
 
+### 4.6a Object events
+
+The details **Events** tab lists core `v1/Event` by `involvedObject.uid` when the
+object has a UID (kind/name fallback for old objects), following every continue
+token up to 20 pages of 500. `renderer/lib/events.ts` folds core `v1` and
+`events.k8s.io/v1` into one shape: latest of `series.lastObservedTime` /
+`eventTime` / `lastTimestamp` / `deprecatedLastTimestamp` / `creationTimestamp`,
+count from `series.count` / `count` / `deprecatedCount`, `regarding` or
+`involvedObject`, and `note` or `message`. The Events tab, Event table, Event
+overview and warning poll all use it, so a busy object no longer hides events
+behind a single 200-item page.
+
 ### 4.7 Mutations
 
 - **Delete**: `DELETE` with `DeleteOptions` and background propagation; force
@@ -248,6 +266,14 @@ Namespace column is shown whenever the scope is not exactly one namespace.
 - **YAML edits** from the details drawer use the same apply path. Apply failures
   are surfaced in a copyable error dialog from both surfaces; the YAML buffer is
   never cleared on failure.
+- **Guided create**: when `settings.guidedCreate` is on (default off),
+  `GuidedCreateDialog` renders Deployment, Service, ConfigMap, Secret, Job,
+  CronJob, PVC and Namespace forms into an ordinary manifest and sends it
+  through the same `resources.apply` IPC with `createOnly: true`. It
+  preselects the current resource kind; its YAML-editor action calls
+  `openYamlTab(..., initialYaml)` and the dock tab seeds/replaces its buffer via
+  the tab's `seed`. No new mutation channel exists; the server still validates
+  the object.
 
 RBAC failures (401/403) and 404s are translated into clear messages. Write
 controls are still shown for read-only users, but the server's error is presented
@@ -288,6 +314,33 @@ Attach uses the same session plumbing with `Attach.attach(...)` and no command:
 `term.mode = "attach"` streams the running process (tty off), while exec opens an
 interactive shell with tty on. The drawer exposes both, and the dock renders them
 identically.
+
+### 4.9a Pod file browser
+
+Kubernetes has no filesystem API, so the Pod **Files** tab is `pods/exec` plus
+the utilities inside the image (the same contract as `kubectl cp`). `PodFiles`
+runs `tty: false` exec sessions and checks the status frame with the shared
+`readExecStatus`; stdout is binary-safe.
+
+- Listing runs one POSIX `sh` loop with the directory as a positional argument.
+  Each entry is `type · isDirectory · base64(name) · size|mtime|mode ·
+  base64(link target)`, so tabs/newlines in names survive the round trip.
+  `stat -c` covers GNU/BusyBox, with a BSD `stat -f` fallback for the smoke
+  server; entries are sorted directories-first in main.
+- A single file streams `cat` into a `PassThrough`. A folder streams
+  `tar -ch -C <parent> ./<name>` (symlinks dereferenced) through gzip.
+- `read` (the Monaco preview) runs `head -c` for at most 2 MiB + 1, so a huge
+  file is never transferred; a NUL byte in the first 8 KiB is treated as
+  binary and no text is returned. The preview is read-only (P2a).
+- Downloads go to a temp file and are copied over the chosen path only after the
+  exec succeeds, so a failure never truncates an existing file. The native save
+  dialog picks the target and the saved item is revealed with
+  `shell.showItemInFolder`; the renderer cannot provide a local path.
+  `MLENS_POD_FILES_TEST_DIR` bypasses the dialog and the reveal for CDP smoke
+  runs.
+- Cancel closes the exec socket and the download rejects as canceled.
+- Missing `/bin/sh`, `base64`, `tar` or a denied `pods/exec` surfaces as an
+  explanation, not a bare OCI error. Distroless images are not browseable.
 
 ### 4.10 Local terminals and cluster context
 
@@ -336,6 +389,23 @@ open: owner references, label selectors (services ↔ pods, workloads → pods),
 ReplicaSet revisions, CronJob-created Jobs, pod-referenced ConfigMaps/Secrets,
 node-scoped pods and bound PVs. Every list is read through the same authenticated
 REST path; RBAC failures are reported as warnings instead of inventing links.
+`useOwnerChain` additionally walks owner references upward (up to 8 levels/16
+fetches) and returns both levels and child→owner links. Related replaces its
+direct Owners group with an **Owner chain** group when ancestors exist.
+
+### 4.12a Resource map
+
+`ResourceMapTab` reuses those groups instead of a second relationship resolver,
+and is hidden unless `settings.mapTab` is on (default off). The renderer lays
+out `useOwnerChain` levels as Ancestors → Owners columns on the left, the
+selected object in the middle and each dependent group in a column to the right;
+edges follow the owner-chain child→owner links (reversed) and root→dependent
+groups as cubic SVG paths. The canvas
+is a transform (`translate` + `scale`) with pointer panning, wheel zoom around
+the cursor and fit-to-view; group chips toggle columns and each group is capped
+at 30 nodes with a note pointing at the Related tab. Clicking a node uses the
+normal `openInPane` path and re-selects the Map tab, so the graph is navigable
+one hop at a time. No cluster-wide enumeration or layout worker is involved.
 
 ### 4.13 Port forwarding
 
@@ -354,8 +424,11 @@ REST path; RBAC failures are reported as warnings instead of inventing links.
 
 No kubectl process and no SPDY implementation are involved. Limits: TCP only,
 one port per forward, loopback bind. Service port cards resolve a ready endpoint
-Pod and its EndpointSlice port in the renderer, then start the same pod forward;
-the main-process protocol stays pod-only.
+Pod and its EndpointSlice port in the renderer and pass `service` with the pod.
+For a service-backed forward, `resolveTarget` verifies the current pod on every
+new local connection and otherwise picks a ready EndpointSlice endpoint (then
+the Service selector), so a rolling update retargets without restarting the
+listener. Pod-only forwards stay pinned to their pod.
 
 ### 4.14 Policy reports
 
@@ -424,6 +497,29 @@ record. `getHelmRelease` additionally returns the revision list and the objects
 parsed out of the manifest, which back the Revisions and Resources sections.
 A true `upgrade` is deliberately absent: re-rendering a chart needs Helm's
 template engine.
+
+### 4.17 YAML draft vs baseline
+
+`YamlTab` keeps `baseline` (the object serialized when edit mode starts) beside
+the draft `value`; the auto-refresh cannot make the buffer look dirty while
+editing. **Diff** opens `YamlDraftDiffDialog`: the original is the baseline, the
+modified side is the draft, and `YamlDiffEditor` reports added/removed lines
+from Monaco's `getLineChanges()` (the stats subscription only reads — it never
+calls `revealFirstDiff`, which would loop with `onDidUpdateDiff`). **Compare
+with server** refetches the live object via `resources.get`, re-serializes it
+with the current "ignore server metadata" setting and replaces the baseline;
+**Revert** copies the baseline back into the draft. Applying closes the dialog.
+
+### 4.18 Hotbar folders and names
+
+Favourites remain the source of truth for the hotbar. A folder is
+`{ id, name, clusters }` in `settings.hotbarFolders`; the slot stores
+`folder:<id>`. `resolvedPages` expands a folder to its member clusters (only
+favourites that still exist), marks them placed so the auto-fill pass does not
+duplicate them, and a cluster in any folder is excluded from unplaced
+favourites. Dragging a cluster onto a folder slot adds it; moving a folder
+swaps slots like any tile. Page capacity trimming and `settings.hotbarNames`
+(custom tile label, independent of the cluster name) are sanitized in main.
 
 node-pty's prebuilt `spawn-helper` must be executable; `scripts/postinstall.cjs`
 enforces that because `pnpm --ignore-scripts` (used in some CI setups) skips
@@ -566,6 +662,7 @@ pnpm dist:linux       # AppImage + deb
 | External navigation | `setWindowOpenHandler` denies popups; `http(s)` URLs open in the OS browser; `will-navigate` blocked |
 | CSP | self-only scripts, blob workers for Monaco, no remote resources |
 | Subprocesses | only node-pty (local shell) and exec credential plugins (explicitly configured by the kubeconfig) |
+| Pod files | read over `pods/exec`; a download only replaces the path chosen in the native save dialog, and only after the stream succeeds |
 | Deletion | destructive actions are confirm dialogs; no auto-delete; apply requires explicit action |
 
 Secrets are never rendered in tables. In the details drawer values are masked

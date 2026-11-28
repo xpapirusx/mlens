@@ -96,10 +96,31 @@ export const UI_FONTS = [
     label: "Source Code Pro",
     stack: '"Source Code Pro", "DM Mono", monospace',
   },
+  {
+    value: "Menlo",
+    label: "Menlo",
+    stack: '"Menlo", "SFMono-Regular", Monaco, monospace',
+  },
+  {
+    value: "Monaco",
+    label: "Monaco",
+    stack: '"Monaco", "SFMono-Regular", Menlo, monospace',
+  },
+  {
+    value: "SFMono-Regular",
+    label: "SF Mono",
+    stack: '"SFMono-Regular", Menlo, Monaco, monospace',
+  },
 ] as const;
 
 export function uiFontStack(value?: string): string {
   return UI_FONTS.find((font) => font.value === value)?.stack ?? UI_FONTS[0].stack;
+}
+
+/** Shared mono stack for UI values, the YAML editor and terminals. */
+export function monoFontStack(value?: string): string {
+  const family = TERMINAL_FONTS.find((font) => font.value === value)?.value ?? "DM Mono";
+  return `"${family}", ui-monospace, SFMono-Regular, Menlo, Monaco, "Cascadia Mono", monospace`;
 }
 
 /** Monospace choices for the terminal and editor; system fonts fall back cleanly. */

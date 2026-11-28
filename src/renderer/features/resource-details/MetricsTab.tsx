@@ -77,7 +77,7 @@ function SampleLegend({
 }) {
   if (!request && !limit) return null;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[calc(9px*var(--font-scale))] text-theme-text-disabled">
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[length:var(--type-meta)] text-theme-text-disabled">
       {request ? (
         <span className="inline-flex items-center gap-1">
           <span className="inline-block w-3 border-t border-dashed" style={{ borderColor: "var(--color-warning)" }} />
@@ -268,7 +268,7 @@ export function MetricsTab({
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <Cpu className="h-4 w-4 shrink-0 text-accent-text" />
         <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">Live resource usage</span>
-        <span className="ml-auto text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
           {formatTimestamp(sampleTime)} · sampled every {history?.intervalSeconds ?? 30}s · kept {keptLabel}
         </span>
       </div>
@@ -281,7 +281,7 @@ export function MetricsTab({
       ) : null}
 
       {error && history ? (
-        <div className="text-[calc(10px*var(--font-scale))] text-warning-text">
+        <div className="text-[length:var(--type-meta)] text-warning-text">
           The chart could not be refreshed: {error}
         </div>
       ) : null}
@@ -305,7 +305,7 @@ export function MetricsTab({
             format={(value) => formatCpuMilli(value)}
             legend={
               isNode ? (
-                <span className="mt-1 block font-mono text-[calc(9px*var(--font-scale))] text-theme-text-disabled">
+                <span className="mt-1 block font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                   allocatable {allocatableCpu === undefined ? "–" : formatCpuMilli(allocatableCpu)}
                 </span>
               ) : undefined
@@ -322,7 +322,7 @@ export function MetricsTab({
             format={(value) => formatMemoryShort(value)}
             legend={
               isNode ? (
-                <span className="mt-1 block font-mono text-[calc(9px*var(--font-scale))] text-theme-text-disabled">
+                <span className="mt-1 block font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                   allocatable {allocatableMemory === undefined ? "–" : formatMemoryShort(allocatableMemory)}
                 </span>
               ) : undefined
@@ -333,7 +333,7 @@ export function MetricsTab({
 
       {isPod ? (
         <div className="space-y-2">
-          <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+          <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
             Containers
           </div>
           {containerNames.length === 0 ? (
@@ -356,7 +356,7 @@ export function MetricsTab({
                     <span className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
                       {containerName}
                     </span>
-                    <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                    <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                       {containerLatest
                         ? `${formatCpuMilli(containerLatest.cpu)} · ${formatMemoryShort(containerLatest.memory)}`
                         : "–"}
@@ -364,7 +364,7 @@ export function MetricsTab({
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-4 gap-y-2">
                     <div className="min-w-0">
-                      <div className="text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+                      <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                         CPU
                       </div>
                       <MetricsChart
@@ -379,7 +379,7 @@ export function MetricsTab({
                       <SampleLegend request={requestCpu} limit={limitCpu} format={(value) => formatCpuMilli(value)} />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+                      <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                         Memory
                       </div>
                       <MetricsChart
@@ -401,7 +401,7 @@ export function MetricsTab({
         </div>
       ) : null}
 
-      <p className="text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-disabled">
+      <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
         Samples come from the Kubernetes metrics.k8s.io API and are collected by mLens every 30 seconds while this
         tab has been open. The newest hour is kept in memory, so a freshly opened tab starts with a short line rather
         than an invented past; older history needs Prometheus.

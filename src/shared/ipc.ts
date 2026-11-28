@@ -12,6 +12,8 @@ import type {
   ClusterSummary,
   ClusterUsageHistory,
   ClusterUsageRequest,
+  DebugPodRequest,
+  DebugPodResult,
   DeleteResourceRequest,
   EvictPodRequest,
   ExecRequest,
@@ -39,6 +41,11 @@ import type {
   PodContainerInfo,
   PolicyResourceRequest,
   PolicyResourceResponse,
+  PodFilesDownloadRequest,
+  PodFilesDownloadResult,
+  PodFilesListResult,
+  PodFilesReadResult,
+  PodFilesRequest,
   PortForwardInfo,
   PortForwardRequest,
   RbacSubjectRequest,
@@ -47,14 +54,20 @@ import type {
   RbacRoleResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
+  NodePodCounts,
+  NodePodCountsRequest,
   ResourceCountRequest,
   ResourceCountResult,
   ResourceDiscoveryResult,
   ResourceKey,
   RestartRequest,
   ScaleRequest,
+  ShellPathStatus,
   TerminalDataPayload,
   TerminalExitPayload,
+  ThemeExportResult,
+  ThemeImportResult,
+  ThemeList,
   WatchEventBatch,
   WatchResourcesRequest,
 } from "./types";
@@ -70,6 +83,7 @@ export const IPC = {
   appIsMaximized: "app:window-is-maximized",
   appWindowState: "app:window-state",
   appMenuCommand: "app:menu-command",
+  appShellPath: "app:shell-path",
 
   kubeconfigList: "kube:config-list",
   kubeconfigAddDialog: "kube:config-add-dialog",
@@ -88,6 +102,7 @@ export const IPC = {
   resourcesWatch: "kube:resources-watch",
   resourcesUnwatch: "kube:resources-unwatch",
   resourcesCounts: "kube:resources-counts",
+  resourcesNodePodCounts: "kube:resources-node-pod-counts",
   resourcesDelete: "kube:resources-delete",
   resourcesPatch: "kube:resources-patch",
   resourcesApply: "kube:resources-apply",
@@ -96,6 +111,7 @@ export const IPC = {
   resourcesEvict: "kube:resources-evict",
   resourcesWatchEvent: "kube:resources-watch-event",
   podContainers: "kube:pod-containers",
+  podDebug: "kube:pod-debug",
   metricsHistory: "kube:metrics-history",
   metricsClusterHistory: "kube:metrics-cluster-history",
   rbacSubject: "kube:rbac-subject",
@@ -126,6 +142,11 @@ export const IPC = {
   execData: "kube:exec-data",
   execExit: "kube:exec-exit",
 
+  podFilesList: "kube:pod-files-list",
+  podFilesDownload: "kube:pod-files-download",
+  podFilesRead: "kube:pod-files-read",
+  podFilesCancel: "kube:pod-files-cancel",
+
   terminalCreate: "terminal:create",
   terminalInput: "terminal:input",
   terminalResize: "terminal:resize",
@@ -137,6 +158,13 @@ export const IPC = {
   settingsUpdate: "settings:update",
   settingsReset: "settings:reset",
   settingsChanged: "settings:changed",
+
+  themesList: "themes:list",
+  themesChanged: "themes:changed",
+  themesImport: "themes:import",
+  themesImportConfirm: "themes:import-confirm",
+  themesExport: "themes:export",
+  themesRemove: "themes:remove",
 } as const;
 
 export interface MlensApi {
@@ -153,6 +181,8 @@ export interface MlensApi {
     onWindowState(callback: (maximized: boolean) => void): () => void;
     /** Actions triggered from the native File/Edit/View/Help menu. */
     onMenuCommand(callback: (command: AppMenuCommand) => void): () => void;
+    /** Whether the configured terminal shell exists and is executable. */
+    shellPath(value: string): Promise<ShellPathStatus>;
   };
   clusters: {
     listKubeconfigs(): Promise<{ sources: KubeconfigSource[]; clusters: ClusterSummary[] }>;
@@ -174,6 +204,8 @@ export interface MlensApi {
     watch(request: WatchResourcesRequest): Promise<void>;
     unwatch(subscriptionId: string): Promise<void>;
     counts(request: ResourceCountRequest): Promise<ResourceCountResult[]>;
+    /** Pods per node, counted in main; cached briefly and shared by every caller. */
+    nodePodCounts(request: NodePodCountsRequest): Promise<NodePodCounts>;
     delete(request: DeleteResourceRequest): Promise<void>;
     patch(request: PatchResourceRequest): Promise<KubeObject>;
     apply(request: ApplyYamlRequest): Promise<ApplyYamlResult[]>;
@@ -184,6 +216,8 @@ export interface MlensApi {
   };
   pods: {
     containers(clusterId: ClusterId, namespace: string, name: string): Promise<PodContainerInfo[]>;
+    /** Creates an ephemeral debug container and waits until it is running. */
+    debug(request: DebugPodRequest): Promise<DebugPodResult>;
   };
   metrics: {
     /**
@@ -241,6 +275,14 @@ export interface MlensApi {
     onData(callback: (payload: TerminalDataPayload) => void): () => void;
     onExit(callback: (payload: TerminalExitPayload) => void): () => void;
   };
+  podFiles: {
+    list(request: PodFilesRequest): Promise<PodFilesListResult>;
+    /** Streams the download and opens the native save dialog. */
+    download(request: PodFilesDownloadRequest): Promise<PodFilesDownloadResult>;
+    /** Reads a bounded text preview; binary files return no text. */
+    read(request: PodFilesRequest): Promise<PodFilesReadResult>;
+    cancel(requestId: string): Promise<void>;
+  };
   terminal: {
     create(request: LocalTerminalRequest): Promise<{ shell: string }>;
     input(sessionId: string, data: string): Promise<void>;
@@ -254,5 +296,13 @@ export interface MlensApi {
     update(patch: Partial<AppSettings>): Promise<AppSettings>;
     reset(): Promise<AppSettings>;
     onChanged(callback: (settings: AppSettings) => void): () => void;
+  };
+  themes: {
+    list(): Promise<ThemeList>;
+    import(): Promise<ThemeImportResult>;
+    confirmImport(request: { importId: string; replace: boolean }): Promise<ThemeImportResult>;
+    export(name: string): Promise<ThemeExportResult>;
+    remove(name: string): Promise<{ removed: boolean }>;
+    onChanged(callback: (list: ThemeList) => void): () => void;
   };
 }

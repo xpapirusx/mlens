@@ -1,9 +1,9 @@
-import { DiffEditor, loader } from "@monaco-editor/react";
-import { editorThemeName, monaco } from "../../lib/monaco";
+import { useEffect, useRef, useState } from "react";
+import { DiffEditor } from "@monaco-editor/react";
+import { editorThemeName } from "../../lib/editor-theme";
+import { loadMonaco } from "../../lib/monaco-loader";
 import { cn } from "../../lib/cn";
 import { useCatalogStore } from "../../stores/catalog-store";
-
-loader.config({ monaco });
 
 /**
  * Read-only side-by-side YAML diff on stock Monaco — the same editor, theme
@@ -16,11 +16,14 @@ export function YamlDiffEditor({
   modified,
   height = "100%",
   className,
+  onStats,
 }: {
   original: string;
   modified: string;
   height?: string | number;
   className?: string;
+  /** Added/removed line counts from Monaco's diff, for draft-vs-baseline headers. */
+  onStats?: (stats: { added: number; removed: number }) => void;
 }) {
   // Stable slices only — a derived object in the selector would loop React (#185).
   const fontScale = useCatalogStore((state) => state.settings?.fontScale);
@@ -31,9 +34,23 @@ export function YamlDiffEditor({
   const editorTabSize = useCatalogStore((state) => state.settings?.editorTabSize);
   const fontSize = Math.max(6, Math.round((editorFontSize ?? 12) * (fontScale ?? 1)));
   const fontFamily = `"${editorFontFamily ?? "DM Mono"}", ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const statsRef = useRef(onStats);
+  statsRef.current = onStats;
+  // Monaco is loaded together with the first editor or diff, never at startup.
+  const [monacoReady, setMonacoReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void loadMonaco().then(() => {
+      if (!cancelled) setMonacoReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <div className={cn("relative min-h-0 overflow-hidden", className)} style={{ height }}>
+      {monacoReady ? (
       <DiffEditor
         height="100%"
         language="yaml"
@@ -72,9 +89,28 @@ export function YamlDiffEditor({
           };
           schedule();
           const modelSub = editor.onDidChangeModel(schedule);
+          // Report line counts to a draft-vs-baseline header. This subscription
+          // never calls revealFirstDiff (that would loop), it only reads.
+          const report = () => {
+            const changes = editor.getLineChanges() ?? [];
+            let added = 0;
+            let removed = 0;
+            for (const change of changes) {
+              if (change.modifiedEndLineNumber > 0) {
+                added += change.modifiedEndLineNumber - change.modifiedStartLineNumber + 1;
+              }
+              if (change.originalEndLineNumber > 0) {
+                removed += change.originalEndLineNumber - change.originalStartLineNumber + 1;
+              }
+            }
+            statsRef.current?.({ added, removed });
+          };
+          report();
+          const statsSub = editor.onDidUpdateDiff(report);
           editor.onDidDispose(() => {
             stop();
             modelSub.dispose();
+            statsSub.dispose();
           });
         }}
         options={{
@@ -104,6 +140,7 @@ export function YamlDiffEditor({
           enableSplitViewResizing: true,
         }}
       />
+      ) : null}
     </div>
   );
 }

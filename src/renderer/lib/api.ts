@@ -9,6 +9,19 @@ const PREFIX = /^Error invoking remote method '[^']+': (Error: )?/;
  * message should say so instead of showing a bare ENOENT.
  */
 function withPathHint(message: string): string {
+  const missingPlugin = /unknown command "([^"]+)" for "kubectl"/i.exec(message);
+  if (missingPlugin) {
+    const command = missingPlugin[1];
+    return (
+      `${message}\n\n` +
+      `kubectl could not find the "${command}" plugin. The kubeconfig's exec block ` +
+      `asks kubectl to run it, and kubectl looks for a binary named "kubectl-${command}" on PATH. ` +
+      `Install it and make sure its directory is on PATH (for OIDC: "brew install kubelogin" ` +
+      `provides kubectl-oidc_login, or "kubectl krew install oidc-login"). mLens adds Homebrew, ` +
+      `~/.local/bin, ~/.krew/bin, ~/go/bin and the login-shell PATH automatically; restart mLens ` +
+      `after installing the plugin.`
+    );
+  }
   if (!/ENOENT/i.test(message)) return message;
   const binary = /spawn (\S+) ENOENT/i.exec(message)?.[1] ?? "the required binary";
   return (

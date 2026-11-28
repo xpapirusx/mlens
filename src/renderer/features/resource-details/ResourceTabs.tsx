@@ -43,20 +43,20 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
     >
       <button
         type="button"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
         title="Restore the editor area (⌘⇧B)"
         aria-label="Restore the editor area"
         onClick={() => restoreDetails(clusterId)}
       >
         <ChevronUp className="h-3 w-3" />
       </button>
-      <span className="shrink-0 pr-1 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+      <span className="shrink-0 pr-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
         {entries.length} open
       </span>
       {entries.length > 1 ? (
         <button
           type="button"
-          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-theme-border text-status-error transition-colors hover:border-status-error-border hover:bg-status-error-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+          className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-theme-border text-status-error transition-colors hover:border-status-error-border hover:bg-status-error-bg focus-ring"
           title="Close all open resources"
           aria-label="Close all open resources"
           onClick={closeAll}

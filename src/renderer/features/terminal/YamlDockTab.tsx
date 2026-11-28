@@ -38,6 +38,9 @@ export function YamlDockTab({
   target,
   startEditing,
   editRequest,
+  draftKey,
+  initialYaml,
+  seed,
   onDirtyChange,
 }: {
   clusterId: string;
@@ -46,11 +49,17 @@ export function YamlDockTab({
   startEditing?: boolean;
   /** Bumped by the header pencil; enters edit mode without losing the buffer. */
   editRequest?: number;
+  /** Unsaved-draft identity for this dock tab (stable while it is open). */
+  draftKey?: string;
+  /** Guided create → YAML: seed the empty create tab with this manifest. */
+  initialYaml?: string;
+  /** Bumped when a new seed must replace the current buffer. */
+  seed?: number;
   /** Reports unsaved YAML so the dock can confirm before closing the tab. */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = useResourceObject(clusterId, target ?? null, 0, active);
-  const [yaml, setYaml] = useState("");
+  const [yaml, setYaml] = useState(initialYaml ?? "");
   const [applied, setApplied] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,6 +70,16 @@ export function YamlDockTab({
     if (target) return;
     onDirtyChange?.(yaml.trim().length > 0 && !applied);
   }, [target, yaml, applied, onDirtyChange]);
+
+  // Guided create hands its generated manifest to the YAML tab. The seed
+  // changes when the same text is sent again, so the buffer is replaced even
+  // if the user had edited an earlier attempt.
+  useEffect(() => {
+    if (target || initialYaml === undefined) return;
+    setYaml(initialYaml);
+    setApplied(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, target]);
 
   const clearDraft = () => {
     setYaml("");
@@ -98,6 +117,7 @@ export function YamlDockTab({
           object={data.object}
           startEditing={startEditing}
           editRequest={editRequest}
+          draftKey={draftKey}
           onDirtyChange={onDirtyChange}
           onApplied={() => {
             void data.refresh();
@@ -146,7 +166,7 @@ export function YamlDockTab({
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-2">
         <FileCode className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
         <span className="text-[calc(11px*var(--font-scale))] text-theme-text-secondary">Create from YAML</span>
-        <span className="hidden truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:inline">
+        <span className="hidden truncate text-[length:var(--type-meta)] text-theme-text-tertiary sm:inline">
           one document, or several separated by ---
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -181,7 +201,7 @@ export function YamlDockTab({
         />
       </div>
 
-      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
         <span className="shrink-0">
           {documentCount(yaml)} document{documentCount(yaml) === 1 ? "" : "s"}
         </span>

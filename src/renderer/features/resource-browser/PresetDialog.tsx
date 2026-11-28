@@ -62,7 +62,7 @@ export function PresetDialog({
       subtitle={`Offered by the ${field === "labels" ? "Labels" : "Annotate"} action. Paste key=value lines or a YAML block with ${field}: — both are accepted.`}
       footer={
         <>
-          <span className="mr-auto text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="mr-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
             {parsed.entries.length} {noun}
             {parsed.entries.length === 1 ? "" : "s"} parsed
             {parsed.ignored > 0 ? ` · ${parsed.ignored} line${parsed.ignored === 1 ? "" : "s"} ignored` : ""}
@@ -102,10 +102,10 @@ export function PresetDialog({
               key={key}
               className="flex items-baseline gap-2 border-b border-theme-border px-2.5 py-1.5 last:border-b-0"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-primary">
+              <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                 {key}
               </span>
-              <span className="max-w-[45%] shrink-0 truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="max-w-[45%] shrink-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {value || '""'}
               </span>
             </div>

@@ -42,6 +42,8 @@ export function useResourceCounts(options: {
 
   useEffect(() => {
     if (resources.length === 0) {
+      setCounts((current) => (Object.keys(current).length === 0 ? current : {}));
+      setLoading(false);
       setError(null);
       setPartial(false);
       return;

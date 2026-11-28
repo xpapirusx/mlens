@@ -36,7 +36,7 @@ Both reference repositories were studied at source level before implementation.
 | Resource Browser | **Radar** | `packages/k8s-ui/src/components/resources/ResourcesView.tsx`, `ResourcesSidebar.tsx` |
 | Resource tables | **Radar** | `TableVirtuoso`, fixed layout, colgroup, 44px rows, 12px uppercase headers |
 | Resource filters | **Radar** | `ActiveFilterBar`, per-column filter popovers, `/` search, regex mode |
-| Resource Details content | **Radar** | Overview / Details / YAML / Events / Logs (Pods) / Metrics tabs |
+| Resource Details content | **Radar** | Overview / Details / Events / Related / Map / Logs (Pods) / Metrics / YAML / Files (Pods) tabs |
 | Typography | **Radar** | DM Sans Variable + DM Mono |
 | Icons | **Radar** | `lucide-react` + kind→icon map |
 | Colors | **Radar** | cool blue-gray surfaces, brand `#4A7CC9`/`#6A9FE0` |
@@ -153,6 +153,12 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
 - The tile area scrolls vertically when the window is short: the scrollbar
   gutter is reserved on both edges and the thumb only appears on hover, so
   tiles never shift sideways (Freelens' `.HotbarItems` behaviour).
+- **Folders** group favourite tiles: a cluster's context menu creates a folder
+  or moves it into one; the folder tile opens a menu with its members, rename
+  and ungroup; dropping a cluster onto a folder tile adds it. Folders persist in
+  `settings.hotbarFolders` and occupy a slot as `folder:<id>`. **Rename hotbar
+  name…** in the same menu gives a tile its own label (tile initials + tooltip),
+  independent of the cluster name; clearing the field restores the derived name.
 - Each cell: a solid seeded-colour tile (`hsl(FNV1a(name) , 60%, 27%)`) with the
   Freelens three-letter short name (`msk-aaa-dev…` → `MAD`), a status LED at the
   top-left with a glow when connected, a press animation on click (empty slots
@@ -310,9 +316,14 @@ contains a single kind.
   them through the server-side-checked path (Dry run / Apply). Apply creates a
   missing object or replaces an existing kind/name, so a pasted manifest can be
   used to fix a live resource. This
-  is the primary create flow: the **Create** button in the
-  resource-browser toolbar opens the same dock tab instead of a modal, and a
-  successful apply makes every mounted table refetch
+  is the primary create flow: with `settings.guidedCreate` on (default off) the
+  **Create** button in the
+  resource-browser toolbar opens a **guided create** dialog first (Deployment,
+  Service, ConfigMap, Secret, Job, CronJob, PVC, Namespace) and preselects the
+  kind of the open resource. The dialog builds the manifest from the form, shows
+  a YAML preview, and applies it with `createOnly` so an existing name is
+  rejected; **YAML editor** in its footer opens the dock tab with that manifest
+  already loaded. Off, **Create** opens the dock tab directly. A successful apply makes every mounted table refetch
   (`mlens:resources-applied`). A rejected manifest (parse error, dry-run or
   apply failure) opens a **scrollable error dialog** with the full server message
   and a **Copy error** button instead of a toast: validation output is often many
@@ -326,7 +337,9 @@ contains a single kind.
 - The pod exec **shell command is a command line**: it is split into argv with
   quote support (`lib/command-line.ts`), so `sh -c "clear; (bash || ash || sh)"`
   behaves exactly as in kubectl. The dialog is pre-filled with a bash → ash → sh
-  probe (`command -v … && exec …`) instead of a fixed `/bin/sh`. The terminal
+  probe (`command -v … && exec …`) instead of a fixed `/bin/sh`. The container
+  picker includes init and **ephemeral** debug containers (marked `(init)` /
+  `(ephemeral)`); only app containers feed port-forward. The terminal
   reports the command's real exit code, and a container without a shell at all
   gets a hint instead of a bare OCI error.
 - Double-clicking the dock header collapses/expands it.
@@ -373,7 +386,21 @@ contains a single kind.
   grows/jumps when it appears. Reload (clockwise arrow)
   refetches data;
   Restart uses the counter-clockwise arrow.
-- Tabs: **Overview, Details, YAML, Events, Related, Logs (Pods only), Metrics**. Related is shown for every kind and lists owners, selectors, services, mounted config, node pods and bound volumes when they exist; the list uses Freelens-style rows (kind, name, namespace, relation, status).
+- Tabs: **Overview, Details, Events, Related, Map, Logs (Pods only), Metrics, YAML, Files (Pods only)**. Related is shown for every kind and lists owners, selectors, services, mounted config, node pods and bound volumes when they exist; the list uses Freelens-style rows (kind, name, namespace, relation, status).
+- **Files** (Pods only) is the container file browser, shown only when
+  `settings.filesTab` is on (default on) and the Pod is Running with at least
+  one app or ephemeral container running; a CrashLoopBackOff pod with no running
+  container hides the tab. It has a container picker for
+  pods with more than one app container (init containers are excluded),
+  parent button, breadcrumb, editable absolute path and a name filter; rows show
+  name, size, modified, mode and a symlink target. Each row has **Open** (a
+  file opens in a read-only Monaco preview capped at 2 MiB, a binary file shows
+  a placeholder, a folder descends) and **Download** (native save dialog, then
+  the saved item is revealed in the OS file manager; a folder becomes
+  `.tar.gz`). Clicking the file name is the same as Open. Long downloads expose
+  a Cancel strip. Read-only in this version (no upload/edit/delete); a missing
+  shell/tar or a denied `pods/exec` is explained in place instead of showing a
+  bare OCI error.
 - `Escape`, `⌘W`/`Ctrl+W` close the active editor tab; with no open tab, `⌘W`
   closes the active cluster tab (never the application window).
 - Opening another row replaces the content of the focused pane and pushes the
@@ -739,11 +766,17 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   genuinely failing (NotReady, Disk/Memory/PID pressure, NetworkUnavailable — a
   cordoned node is not an error and gets its own calm **Cordoned** banner
   instead), then Status (pill, schedulable, roles, age), Node info (OS,
-  architecture, kernel, container runtime, kubelet), Capacity cards with
-  Capacity / Allocatable / **In use** rows, Resource usage (live metrics.k8s.io
-  CPU and memory against allocatable, or the exact reason the API is absent),
-  **Pods on this node** (live `spec.nodeName` list with status badges, first 30
-  then “Show all”, click opens the Pod, count in the header), Addresses,
+  architecture, kernel, container runtime, kubelet), Addresses, **Conditions**
+  (immediately after Addresses), Resource usage (live metrics.k8s.io CPU and
+  memory against allocatable, or the exact reason the API is absent), a
+  **Capacity** section collapsed by default (Pods, Ephemeral storage and every
+  other capacity/allocatable key — GPU, hugepages, extended resources — in the
+  same card design as Resource usage; **In use** is the primary value with a
+  green/amber/red fill bar when a sample exists, allocatable and capacity
+  follow; CPU/memory are not repeated there),
+  **Pods on this node** (collapsed by default; live `spec.nodeName` list with
+  status badges, first 30 then “Show all”, click opens the Pod, count in the
+  header; the filter input appears only when the section is open),
   Platform (instance type, zone, region, node pool, machine family — only when
   those labels exist), Taints and Conditions. Cordon/Uncordon, Drain and
   **Debug shell** stay in the drawer's kind-action row (and the row menu).
@@ -857,15 +890,36 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   the widget draws its chevrons and arrows with. **Indentation folding** is
   registered as well: the gutter chevrons (and `Ctrl+Shift+[` / `]`) collapse
   and expand YAML blocks.
-- **Events** — live event list, warning filter, search, counts, timestamps.
+  In edit mode the toolbar adds **Diff** (draft vs baseline), **Revert** and,
+  inside the diff, **Compare with server** (refetch the live object and re-diff);
+  the dialog shows Monaco's added/removed line counts.
+- **Events** — live event list, warning filter, search, added/removed counts
+  from `series.count`/`count`, and kubectl-style timestamps from
+  `series.lastObservedTime`/`eventTime`/`lastTimestamp`; the tab follows every
+  continue page for the object's UID. The tab is hidden while the object has no
+  events (a one-page `limit=100` probe re-checks every 60s; the open tab stays visible).
 - **Related** — owners/selectors/config/node/volume relationships, refreshed
-  from the live API; empty state says when nothing is related. Owner references
+  from the live API; empty state says when nothing is related. The tab is hidden
+  when no relations exist and shows the total on its badge while closed. When
+  ancestors
+  exist, direct owners are replaced by an **Owner chain** group with every level
+  (Pod → ReplicaSet → Deployment → …), using the same `useOwnerChain` as Details.
+  Owner references
   are opened with their own apiVersion and without a namespace, so cluster-scoped
   owners (e.g. CAPI `PinataHost`) resolve correctly. A sticky filter bar narrows
   the list — substring or regex over kind/name/namespace/relation/status — with
   kind chips as facets and `visible / total` counts in every group header. The
   bar renders whenever there is anything to filter, including single-group
   kinds such as a Node's Pods-on-node list.
+- **Map** — hidden unless `settings.mapTab` is on (default off). It graphs the
+  same relationships as a Radar-styled graph: the owner chain as Ancestors /
+  Owners columns on the left, the selected object in the middle, dependent
+  groups in columns to the right.
+  Group chips toggle groups, the canvas pans by dragging and zooms with the
+  wheel or the +/−/fit controls, and each group is capped at 30 nodes (the
+  Related tab keeps the full list). Clicking a node opens it and keeps the Map
+  tab open for the next hop. This is a resource-scoped map, not a cluster-wide
+  topology.
 - **Logs** — available for **Pods only**; container, tail, follow, previous,
   timestamps, search, copy, download, clear. The viewer follows Radar's log
   surface: each line is parsed into an RFC3339 timestamp (hidden behind a
@@ -915,6 +969,10 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
 - A **Port forwards** panel in the top bar lists every active forward across
   clusters with local/remote ports, start time, open-in-browser and stop.
 - Stops automatically when the cluster is disconnected or the app quits.
+- A **Service** can be the forward target. The loopback listener stays up; on
+  each new connection main verifies the current pod, then picks a ready
+  EndpointSlice/selector pod if it is gone, so a rolling update retargets
+  automatically. The panel shows `service/<name>` and the current pod.
 
 ### 3.7 Terminal and logs
 

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KubeObject } from "@shared/types";
-import { api, call } from "../../lib/api";
+import { listAllItems } from "../../lib/list-all";
+import { eventFacts, eventTimestampValue } from "../../lib/events";
+
+/** Warnings are read up to 5 pages (5000 events); beyond that the badge can be stale. */
+const WARNING_MAX_PAGES = 5;
 
 export interface WarningEntry {
   count: number;
@@ -48,15 +52,16 @@ export function useWarningEvents({
       const scopes = namespaces.length ? namespaces : [undefined];
       const results = await Promise.allSettled(
         scopes.map((namespace) =>
-          call(
-            api.resources.list({
+          listAllItems(
+            {
               clusterId,
               apiVersion: "v1",
               kind: "Event",
               namespace,
               fieldSelector: "type=Warning",
-              limit: 1000,
-            }),
+            },
+            1000,
+            WARNING_MAX_PAGES,
           ),
         ),
       );
@@ -86,22 +91,12 @@ export function useWarningEvents({
 
   return useMemo(() => {
     const built = new Map<string, WarningEntry>();
-    const stamp = (event: KubeObject): number => {
-      const value =
-        (event.lastTimestamp as string | undefined) ??
-        (event.eventTime as string | undefined) ??
-        (event.series as { lastObservedTime?: string } | undefined)?.lastObservedTime ??
-        event.metadata?.creationTimestamp;
-      const parsed = value ? Date.parse(value) : NaN;
-      return Number.isFinite(parsed) ? parsed : 0;
-    };
     for (const event of events) {
-      const involved = event.involvedObject as
-        | { namespace?: string; name?: string; kind?: string; uid?: string }
-        | undefined;
-      if (!involved?.name) continue;
+      const facts = eventFacts(event);
+      const involved = facts.regarding;
+      if (!involved.name) continue;
       const key = involved.uid ?? `${involved.namespace ?? ""}/${involved.name}`;
-      const at = stamp(event);
+      const at = eventTimestampValue(facts);
       const current = built.get(key);
       if (current && (current.at ?? "") >= String(at)) {
         current.count += 1;
@@ -109,8 +104,8 @@ export function useWarningEvents({
       }
       built.set(key, {
         count: (current?.count ?? 0) + 1,
-        message: String(event.message ?? ""),
-        reason: event.reason as string | undefined,
+        message: facts.message,
+        reason: facts.reason || undefined,
         at: String(at),
       });
     }

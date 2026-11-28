@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { copyText } from "../../lib/clipboard";
 
 export function EmptyState({
   icon,
@@ -33,7 +34,7 @@ export function InlineError({ title, message, action }: { title: string; message
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`${title}${message ? `\n${message}` : ""}`);
+      copyText(`${title}${message ? `\n${message}` : ""}`, "Error copied");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -47,7 +48,7 @@ export function InlineError({ title, message, action }: { title: string; message
         {message ? (
           <button
             type="button"
-            className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+            className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             title="Copy error"
             aria-label="Copy error"
             onClick={() => void copy()}

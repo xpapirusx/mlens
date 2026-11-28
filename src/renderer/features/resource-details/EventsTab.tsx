@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { KubeObject } from "@shared/types";
 import { cn } from "../../lib/cn";
 import { formatRelativeTime, formatTimestamp } from "../../lib/format";
+import { eventFacts } from "../../lib/events";
 import { Spinner } from "../../design-system/components/Spinner";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Button } from "../../design-system/components/Button";
@@ -11,11 +12,14 @@ export function EventsTab({
   events,
   loading,
   error,
+  truncated = false,
   onRetry,
 }: {
   events: KubeObject[];
   loading: boolean;
   error: string | null;
+  /** The page cap was reached; older events are not shown. */
+  truncated?: boolean;
   onRetry: () => void;
 }) {
   const [warningsOnly, setWarningsOnly] = useState(false);
@@ -23,11 +27,11 @@ export function EventsTab({
 
   const filtered = useMemo(() => {
     return events.filter((event) => {
-      const typed = event as any;
-      if (warningsOnly && typed.type !== "Warning") return false;
+      const facts = eventFacts(event);
+      if (warningsOnly && facts.type !== "Warning") return false;
       const term = query.trim().toLowerCase();
       if (!term) return true;
-      return `${typed.reason} ${typed.message} ${typed.source?.component}`.toLowerCase().includes(term);
+      return `${facts.reason} ${facts.message} ${facts.source?.component}`.toLowerCase().includes(term);
     });
   }, [events, warningsOnly, query]);
 
@@ -75,7 +79,17 @@ export function EventsTab({
           placeholder="Filter events…"
           className="ml-auto h-6 w-56 rounded border border-theme-border bg-theme-elevated px-2 text-[calc(11px*var(--font-scale))] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
         />
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{filtered.length}</span>
+        {truncated ? (
+          <span
+            className="text-[length:var(--type-meta)] text-status-warning"
+            title="The API returned more pages than the Events tab follows; narrow the time range or use the Events table for the full set."
+          >
+            first page(s)
+          </span>
+        ) : null}
+        <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+          {filtered.length}
+        </span>
       </div>
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
         {filtered.length === 0 ? (
@@ -104,11 +118,11 @@ export function EventsTab({
           />
         ) : (
           filtered.map((event, index) => {
-            const typed = event as any;
-            const warning = typed.type === "Warning";
+            const facts = eventFacts(event);
+            const warning = facts.type === "Warning";
             return (
               <div
-                key={`${typed.metadata?.uid ?? index}`}
+                key={`${event.metadata?.uid ?? index}`}
                 className={cn(
                   "rounded-md border-l-2 px-2.5 py-2",
                   warning
@@ -122,27 +136,29 @@ export function EventsTab({
                   ) : (
                     <Info className="h-3 w-3 text-skyhook-400" />
                   )}
-                  <span className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{typed.reason}</span>
-                  <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
-                    {typed.source?.component}
-                    {typed.source?.host ? ` · ${typed.source.host}` : ""}
+                  <span className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">
+                    {facts.reason || "Event"}
                   </span>
-                  {typed.count > 1 ? (
-                    <span className="badge-sm status-unknown">×{typed.count}</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
+                    {facts.source?.component}
+                    {facts.source?.host ? ` · ${facts.source.host}` : ""}
+                  </span>
+                  {facts.count > 1 ? (
+                    <span className="badge-sm status-unknown">×{facts.count}</span>
                   ) : null}
                   <span
-                    className="ml-auto text-[calc(10px*var(--font-scale))] text-theme-text-disabled"
-                    title={formatTimestamp(typed.lastTimestamp ?? typed.eventTime)}
+                    className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled"
+                    title={formatTimestamp(facts.timestamp)}
                   >
-                    {formatRelativeTime(typed.lastTimestamp ?? typed.eventTime)}
+                    {formatRelativeTime(facts.timestamp)}
                   </span>
                 </div>
                 <div className="mt-1 whitespace-pre-wrap break-words text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
-                  {typed.message}
+                  {facts.message || "–"}
                 </div>
-                <div className="mt-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
-                  {typed.involvedObject?.kind}/{typed.involvedObject?.name}
-                  {typed.metadata?.namespace ? ` · ${typed.metadata.namespace}` : ""}
+                <div className="mt-1 font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
+                  {facts.regarding.kind}/{facts.regarding.name}
+                  {facts.regarding.namespace ? ` · ${facts.regarding.namespace}` : ""}
                 </div>
               </div>
             );

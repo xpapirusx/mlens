@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiResourceInfo, KubeObject } from "@shared/types";
-import { api, call } from "../../lib/api";
+import { listAllItems } from "../../lib/list-all";
 import { parseCpu, parseMemory } from "../../lib/format";
 import { sameMapValues } from "../../lib/stable";
+
+/** Pages followed per metrics list; a larger cluster shows "–" beyond this. */
+const METRICS_MAX_PAGES = 10;
 
 export interface ContainerUsage {
   name: string;
@@ -79,8 +82,14 @@ export function useResourceMetrics(options: {
   const [state, setState] = useState<MetricsState>(EMPTY);
   const [nonce, setNonce] = useState(0);
   const activeRef = useRef(active);
+  // A load requested while the CPU/Memory columns are hidden (or the workspace
+  // is inactive) is deferred; the first time they are shown it runs once.
+  const pendingRef = useRef(false);
   useEffect(() => {
     activeRef.current = active;
+  }, [active]);
+  useEffect(() => {
+    if (active && pendingRef.current) setNonce((value) => value + 1);
   }, [active]);
 
   const podMetrics = resources.find((entry) => entry.kind === "PodMetrics");
@@ -103,6 +112,11 @@ export function useResourceMetrics(options: {
       setState(EMPTY);
       return;
     }
+    if (!activeRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    pendingRef.current = false;
     let disposed = false;
     const load = async () => {
       try {
@@ -114,14 +128,15 @@ export function useResourceMetrics(options: {
             namespaces.length === 0 ? [undefined] : namespaces;
           const results = await Promise.all(
             scopes.map((scope) =>
-              call(
-                api.resources.list({
+              listAllItems(
+                {
                   clusterId,
                   apiVersion: podMetrics.apiVersion,
                   kind: podMetrics.kind,
                   namespace: scope,
-                  limit: 2000,
-                }),
+                },
+                2000,
+                METRICS_MAX_PAGES,
               ),
             ),
           );
@@ -139,13 +154,14 @@ export function useResourceMetrics(options: {
         }
 
         if (wantsNodeUsage && nodeMetrics) {
-          const result = await call(
-            api.resources.list({
+          const result = await listAllItems(
+            {
               clusterId,
               apiVersion: nodeMetrics.apiVersion,
               kind: nodeMetrics.kind,
-              limit: 1000,
-            }),
+            },
+            1000,
+            METRICS_MAX_PAGES,
           );
           for (const item of result.items as KubeObject[]) {
             nodes.set(item.metadata?.name ?? "", {
@@ -157,13 +173,14 @@ export function useResourceMetrics(options: {
         }
 
         if (wantsNodeAllocatable && nodeResource) {
-          const result = await call(
-            api.resources.list({
+          const result = await listAllItems(
+            {
               clusterId,
               apiVersion: nodeResource.apiVersion,
               kind: nodeResource.kind,
-              limit: 1000,
-            }),
+            },
+            1000,
+            METRICS_MAX_PAGES,
           );
           for (const item of result.items as KubeObject[]) {
             const name = item.metadata?.name ?? "";

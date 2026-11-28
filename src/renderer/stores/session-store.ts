@@ -2,9 +2,19 @@ import { create } from "zustand";
 import type { ApiResourceInfo, ClusterConnectionInfo, ClusterId, ResourceKey } from "@shared/types";
 import type { ResourceSearchField } from "../lib/resource-search";
 import { api, call, errorText } from "../lib/api";
+import { clearClusterYamlDrafts, clearYamlDraft, dockYamlDraftKey } from "../lib/yaml-drafts";
 import { toast } from "../design-system/components/Toast";
 
-export type DetailTab = "overview" | "details" | "yaml" | "events" | "related" | "logs" | "metrics";
+export type DetailTab =
+  | "overview"
+  | "details"
+  | "yaml"
+  | "events"
+  | "related"
+  | "map"
+  | "logs"
+  | "files"
+  | "metrics";
 
 /** Where a new editor pane is created relative to its source pane. */
 export type SplitDirection = "right" | "down";
@@ -55,6 +65,10 @@ export interface YamlTab {
   startEditing?: boolean;
   /** Bumped by the header pencil to re-enter edit mode without a remount. */
   editRequest?: number;
+  /** Initial buffer for the create-from-YAML surface (guided create → YAML). */
+  initialYaml?: string;
+  /** Bumped when a new initial buffer must replace the current draft. */
+  seed?: number;
 }
 
 export interface LogsDockTab {
@@ -179,9 +193,16 @@ interface SessionStore {
   setEditorSplit: (id: ClusterId, patch: { columnSplit?: number; rowSplit?: number }) => void;
   openTerminal: (id: ClusterId, target: TerminalTarget) => void;
   /** Opens (or focuses) the dock's multi-document YAML editor tab. */
-  openYamlTab: (id: ClusterId, target?: ResourceKey, startEditing?: boolean) => void;
+  openYamlTab: (
+    id: ClusterId,
+    target?: ResourceKey,
+    startEditing?: boolean,
+    initialYaml?: string,
+  ) => void;
   openLogsTab: (id: ClusterId, target: ResourceKey, container?: string) => void;
   closeTerminal: (id: ClusterId, tabId: string) => void;
+  /** Drag one dock tab (terminal/YAML/logs) before another. */
+  reorderDockTab: (id: ClusterId, sourceId: string, targetId: string) => void;
   selectTerminal: (id: ClusterId, tabId: string) => void;
   setDock: (id: ClusterId, patch: Partial<ClusterSession["dock"]>) => void;
 }
@@ -293,7 +314,7 @@ function withOpenedRef(pane: EditorPaneState, ref: ResourceKey, resources: ApiRe
   const defaultTab: DetailTab = target?.isCrd ? "details" : "overview";
   const tab = same
     ? pane.tab
-    : ref.kind !== "Pod" && pane.tab === "logs"
+    : ref.kind !== "Pod" && (pane.tab === "logs" || pane.tab === "files")
       ? "overview"
       : defaultTab;
   const exists = pane.tabs.some((entry) => sameRef(entry, ref));
@@ -580,6 +601,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   cancelConnect: (id) => {
     nextConnectRun(id);
     nextDiscoveryRun(id);
+    clearClusterYamlDrafts(id);
     set((state) => {
       if (!state.sessions[id]) return state;
       const next = { ...state.sessions };
@@ -593,6 +615,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   dispose: (id) => {
     nextConnectRun(id);
     nextDiscoveryRun(id);
+    clearClusterYamlDrafts(id);
     set((state) => {
       const next = { ...state.sessions };
       delete next[id];
@@ -1003,7 +1026,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const title =
         target.type === "pod"
           ? `${target.mode === "attach" ? "Attach" : "Exec"} · ${target.pod}${target.container ? ` / ${target.container}` : ""}`
-          : `Local shell ${index}`;
+          : `Terminal ${index}`;
       const tab: TerminalTab = {
         id: `term-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         kind: "terminal",
@@ -1027,7 +1050,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     });
   },
 
-  openYamlTab: (id, target, startEditing) => {
+  openYamlTab: (id, target, startEditing, initialYaml) => {
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
@@ -1043,6 +1066,10 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           target && startEditing && existing.kind === "yaml"
             ? (existing.editRequest ?? 0) + 1
             : undefined;
+        const seed =
+          !target && initialYaml !== undefined && existing.kind === "yaml"
+            ? (existing.seed ?? 0) + 1
+            : undefined;
         return {
           sessions: {
             ...state.sessions,
@@ -1052,8 +1079,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
                 ...session.dock,
                 open: true,
                 tabs: session.dock.tabs.map((entry) =>
-                  entry.id === existing.id && editRequest !== undefined
-                    ? { ...entry, startEditing: true, editRequest }
+                  entry.id === existing.id
+                    ? {
+                        ...entry,
+                        ...(editRequest !== undefined
+                          ? { startEditing: true, editRequest }
+                          : {}),
+                        ...(seed !== undefined ? { initialYaml, seed } : {}),
+                      }
                     : entry,
                 ),
                 activeTabId: existing.id,
@@ -1069,6 +1102,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         target,
         startEditing: Boolean(target && startEditing),
         editRequest: target && startEditing ? 1 : 0,
+        ...(!target && initialYaml !== undefined ? { initialYaml, seed: 1 } : {}),
       };
       return {
         sessions: {
@@ -1140,6 +1174,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
 
   closeTerminal: (id, tabId) => {
     const closed = get().sessions[id]?.dock.tabs.find((tab) => tab.id === tabId);
+    // The X already asked before discarding an unsaved YAML document.
+    if (closed?.kind === "yaml") clearYamlDraft(dockYamlDraftKey(id, tabId));
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
@@ -1175,6 +1211,29 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         .then(() => toast.success("Debug pod deleted", `${target.namespace}/${target.pod}`))
         .catch((error) => toast.error("Cannot delete debug pod", errorText(error)));
     }
+  },
+
+  reorderDockTab: (id, sourceId, targetId) => {
+    if (sourceId === targetId) return;
+    set((state) => {
+      const session = state.sessions[id];
+      if (!session) return state;
+      const current = session.dock.tabs;
+      const from = current.findIndex((tab) => tab.id === sourceId);
+      const to = current.findIndex((tab) => tab.id === targetId);
+      if (from < 0 || to < 0 || from === to) return state;
+      const source = current[from];
+      const next = current.filter((tab) => tab.id !== sourceId);
+      const targetIndex = next.findIndex((tab) => tab.id === targetId);
+      // Moving right inserts after the target; moving left inserts before it.
+      next.splice(targetIndex + (from < to ? 1 : 0), 0, source);
+      return {
+        sessions: {
+          ...state.sessions,
+          [id]: { ...session, dock: { ...session.dock, tabs: next } },
+        },
+      };
+    });
   },
 
   selectTerminal: (id, tabId) => {

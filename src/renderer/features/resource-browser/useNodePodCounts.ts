@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { api, call } from "../../lib/api";
 import { sameMapValues } from "../../lib/stable";
 
-const PAGE_LIMIT = 2000;
-const MAX_PAGES = 10;
-
 /**
  * Maps node name → number of pods currently scheduled on it, for the Nodes
- * table's Pods bar (`used / allocatable`). Only fetched while a Nodes table is
- * on screen. Pods are listed once cluster-wide and counted here, so one refresh
- * costs a few paged list calls instead of one request per node.
+ * table's Pods bar (`used / allocatable`). The count is computed in main
+ * (ClusterManager.nodePodCounts), so the renderer receives one small map per
+ * refresh and never the Pod inventory.
+ *
+ * Only fetched while the Nodes table is on screen in an active workspace. A
+ * refresh requested while hidden is deferred until the workspace is shown.
  */
 export function useNodePodCounts({
   clusterId,
@@ -26,8 +26,13 @@ export function useNodePodCounts({
   const [counts, setCounts] = useState<Map<string, number>>(new Map());
   const [nonce, setNonce] = useState(0);
   const activeRef = useRef(active);
+  const pendingRef = useRef(false);
   useEffect(() => {
     activeRef.current = active;
+  }, [active]);
+
+  useEffect(() => {
+    if (active && pendingRef.current) setNonce((value) => value + 1);
   }, [active]);
 
   useEffect(() => {
@@ -35,34 +40,19 @@ export function useNodePodCounts({
       setCounts((current) => (current.size === 0 ? current : new Map()));
       return;
     }
+    if (!activeRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    pendingRef.current = false;
     let disposed = false;
     const load = async () => {
-      const next = new Map<string, number>();
-      let token: string | undefined;
-      let pages = 0;
       try {
-        do {
-          const result = await call(
-            api.resources.list({
-              clusterId,
-              apiVersion: "v1",
-              kind: "Pod",
-              limit: PAGE_LIMIT,
-              continueToken: token,
-            }),
-          );
-          if (disposed) return;
-          for (const pod of result.items) {
-            const node = pod.spec?.nodeName;
-            if (typeof node === "string" && node) next.set(node, (next.get(node) ?? 0) + 1);
-          }
-          token = result.continueToken;
-          pages += 1;
-        } while (token && pages < MAX_PAGES);
-        if (!disposed) {
-          // A13: identical counts keep the previous map identity.
-          setCounts((current) => (sameMapValues(current, next, (left, right) => left === right) ? current : next));
-        }
+        const record = await call(api.resources.nodePodCounts({ clusterId }));
+        if (disposed) return;
+        const next = new Map(Object.entries(record));
+        // A13: identical counts keep the previous map identity.
+        setCounts((current) => (sameMapValues(current, next, (left, right) => left === right) ? current : next));
       } catch {
         // Counts are an enhancement; on failure the cell falls back to "–"
         // instead of inventing zero.

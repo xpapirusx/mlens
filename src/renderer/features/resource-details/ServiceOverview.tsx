@@ -93,12 +93,15 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
           clusterId,
           namespace,
           pod: targetPod,
+          ...(serviceName ? { service: serviceName } : {}),
           remotePort,
           localPort: 0,
         }),
       );
       toast.success(
-        `Forwarding localhost:${info.localPort} → ${targetPod}:${remotePort}`,
+        `Forwarding localhost:${info.localPort} → ${
+          serviceName ? `service/${serviceName}` : targetPod
+        }:${remotePort}`,
         "Manage it in the Port forwards panel (Plug in the top bar).",
       );
       if (settings?.portForwardOpenBrowser ?? true) {
@@ -166,7 +169,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                       <span className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">
                         {port.name || `port-${index + 1}`}
                       </span>
-                      <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{protocol}</span>
+                      <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{protocol}</span>
                       <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
                         {port.port}
                         {port.targetPort != null && port.targetPort !== port.port ? ` → ${port.targetPort}` : ""}
@@ -185,7 +188,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                               ? "Port forwarding is TCP-only"
                               : `Forward ${remotePort} to a local port and open it in the browser`
                         }
-                        className="inline-flex items-center gap-1 rounded bg-theme-elevated px-1.5 py-0.5 text-[calc(10px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:cursor-default disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:cursor-default disabled:opacity-50"
                       >
                         {busyPort === Number(port.port) ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -261,7 +264,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                       <div className="truncate text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">
                         {slice.name}
                       </div>
-                      <div className="mt-0.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                      <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
                         {slice.addressType} address type
                       </div>
                     </div>
@@ -279,7 +282,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
 
           {showLegacyEndpoints ? (
             <div className="mt-3 space-y-2">
-              <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+              <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                 Endpoints addresses
               </div>
               {endpoints.loading && !endpoints.exists && !endpoints.error ? (
@@ -321,6 +324,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
         clusterId={clusterId}
         namespace={namespace ?? ""}
         pod={targetPod ?? ""}
+        service={serviceName}
         defaultRemotePort={dialogPort ?? undefined}
       />
     </div>

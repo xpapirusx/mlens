@@ -20,9 +20,13 @@
  *
  * Serves /version, discovery, namespaces, Pods and a single Pod. Watches are
  * intentionally not streamed: the UI exercises the list/table path, and the
- * watch badge may show an error (that is expected).
+ * watch badge may show an error (that is expected). Pod exec is supported for
+ * the Files tab by running the command on the host, so the loopback-only server
+ * refuses any upgrade that carries a browser Origin header.
  */
 import http from "node:http";
+import { spawn } from "node:child_process";
+import { WebSocketServer } from "ws";
 
 const portFlag = process.argv.indexOf("--port");
 const port = Number(portFlag >= 0 ? process.argv[portFlag + 1] : process.env.PORT ?? 18443);
@@ -341,49 +345,140 @@ function mergePatch(target, patch) {
   return target;
 }
 
-http
-  .createServer((req, res) => {
-    const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-    const logMatch = /^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/]+\/log$/.exec(url.pathname);
-    if (logMatch) {
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(logStream());
-      return;
-    }
-    if (req.method === "PATCH") {
-      let raw = "";
-      req.on("data", (chunk) => (raw += chunk));
-      req.on("end", () => {
-        const target = payload[url.pathname];
-        let patch = {};
-        try {
-          patch = JSON.parse(raw);
-        } catch {
-          // keep empty patch
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
+  const logMatch = /^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/]+\/log$/.exec(url.pathname);
+  if (logMatch) {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(logStream());
+    return;
+  }
+  if (req.method === "PATCH") {
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      const target = payload[url.pathname];
+      let patch = {};
+      try {
+        patch = JSON.parse(raw);
+      } catch {
+        // keep empty patch
+      }
+      if (target && typeof target === "object" && !("items" in target)) {
+        mergePatch(target, patch);
+        if (target.metadata) {
+          target.metadata.resourceVersion = String(Number(target.metadata.resourceVersion ?? 1) + 1);
         }
-        if (target && typeof target === "object" && !("items" in target)) {
-          mergePatch(target, patch);
-          if (target.metadata) {
-            target.metadata.resourceVersion = String(Number(target.metadata.resourceVersion ?? 1) + 1);
-          }
-        }
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(target ?? patch));
-      });
-      return;
-    }
-    const body = payload[url.pathname] ?? { kind: "List", metadata: { resourceVersion: "1" }, items: [] };
-    const discoveryPath =
-      url.pathname === "/api/v1" ||
-      url.pathname === "/apis" ||
-      url.pathname === "/apis/apiextensions.k8s.io/v1/customresourcedefinitions";
-    const respond = () => {
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(body));
-    };
-    if (slowDiscoveryMs > 0 && discoveryPath) setTimeout(respond, slowDiscoveryMs);
-    else respond();
-  })
-  .listen(port, "127.0.0.1", () => {
-    console.log(`fake Kubernetes API on http://127.0.0.1:${port}`);
+      res.end(JSON.stringify(target ?? patch));
+    });
+    return;
+  }
+  const body = payload[url.pathname] ?? { kind: "List", metadata: { resourceVersion: "1" }, items: [] };
+  const discoveryPath =
+    url.pathname === "/api/v1" ||
+    url.pathname === "/apis" ||
+    url.pathname === "/apis/apiextensions.k8s.io/v1/customresourcedefinitions";
+  const respond = () => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+  if (slowDiscoveryMs > 0 && discoveryPath) setTimeout(respond, slowDiscoveryMs);
+  else respond();
+});
+
+/**
+ * Exec over WebSocket (`v4.channel.k8s.io` framing) for the Pod file browser.
+ * The fake pod runs the command on the host, so only the loopback-only test
+ * server should ever see this. stdin/status frames follow the real protocol.
+ */
+const execServer = new WebSocketServer({ noServer: true });
+
+function execFrame(ws, channel, data) {
+  if (ws.readyState !== 1) return;
+  const payload = Buffer.allocUnsafe(data.length + 1);
+  payload[0] = channel;
+  data.copy(payload, 1);
+  ws.send(payload);
+}
+
+function execStatus(ws, exitCode, message) {
+  const status =
+    exitCode === 0
+      ? { metadata: {}, status: "Success" }
+      : {
+          metadata: {},
+          status: "Failure",
+          reason: exitCode === null ? "ExecFailed" : "NonZeroExitCode",
+          message: message ?? `command terminated with exit code ${exitCode}`,
+          ...(exitCode === null
+            ? {}
+            : { details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] } }),
+        };
+  const payload = Buffer.from(JSON.stringify(status));
+  if (ws.readyState !== 1) return;
+  const frame = Buffer.allocUnsafe(payload.length + 1);
+  frame[0] = 3;
+  payload.copy(frame, 1);
+  ws.send(frame, () => {
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
   });
+}
+
+function handleExec(ws, url) {
+  const command = url.searchParams.getAll("command");
+  if (command.length === 0) {
+    execStatus(ws, null, "exec: no command was provided");
+    return;
+  }
+  let settled = false;
+  const child = spawn(command[0], command.slice(1), {
+    env: { ...process.env, LC_ALL: "C", LANG: "C" },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  child.stdout.on("data", (chunk) => execFrame(ws, 1, chunk));
+  child.stderr.on("data", (chunk) => execFrame(ws, 2, chunk));
+  child.on("error", (error) => {
+    if (settled) return;
+    settled = true;
+    execStatus(ws, null, `exec: "${command[0]}": ${error.message}`);
+  });
+  child.on("close", (code, signal) => {
+    if (settled) return;
+    settled = true;
+    execStatus(ws, code ?? (signal ? 1 : 0));
+  });
+  ws.on("message", (data) => {
+    const frame = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    if (frame.length === 0) return;
+    if (frame[0] === 0 && child.stdin.writable) child.stdin.write(frame.subarray(1));
+    if (frame[0] === 255 && child.stdin.writable) child.stdin.end();
+  });
+  ws.on("close", () => {
+    if (!settled) child.kill("SIGTERM");
+  });
+}
+
+server.on("upgrade", (request, socket, head) => {
+  // A browser always sends Origin; refusing it keeps a random page from using
+  // the fake pod exec endpoint to run commands on this machine.
+  if (request.headers.origin) {
+    socket.destroy();
+    return;
+  }
+  const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+  if (!/^\/api\/v1\/namespaces\/[^/]+\/pods\/[^/]+\/exec$/.test(url.pathname)) {
+    socket.destroy();
+    return;
+  }
+  execServer.handleUpgrade(request, socket, head, (ws) => handleExec(ws, url));
+});
+
+server.listen(port, "127.0.0.1", () => {
+  console.log(`fake Kubernetes API on http://127.0.0.1:${port}`);
+});

@@ -13,6 +13,7 @@ export interface Toast {
 
 interface ToastStore {
   toasts: Toast[];
+  leaving: number[];
   push: (toast: Omit<Toast, "id">) => void;
   dismiss: (id: number) => void;
 }
@@ -21,17 +22,26 @@ let counter = 0;
 
 export const useToastStore = create<ToastStore>((set) => ({
   toasts: [],
+  leaving: [],
   push: (toast) => {
     const id = ++counter;
     set((state) => ({ toasts: [...state.toasts.slice(-4), { ...toast, id }] }));
     // Errors stay until dismissed: server messages are often long and need to
     // be read or copied, not chased for nine seconds.
     if (toast.tone === "error") return;
-    window.setTimeout(() => {
-      set((state) => ({ toasts: state.toasts.filter((entry) => entry.id !== id) }));
-    }, 4500);
+    window.setTimeout(() => useToastStore.getState().dismiss(id), 4500);
   },
-  dismiss: (id) => set((state) => ({ toasts: state.toasts.filter((entry) => entry.id !== id) })),
+  dismiss: (id) => {
+    set((state) =>
+      state.leaving.includes(id) ? state : { leaving: [...state.leaving, id] },
+    );
+    window.setTimeout(() => {
+      set((state) => ({
+        toasts: state.toasts.filter((entry) => entry.id !== id),
+        leaving: state.leaving.filter((entry) => entry !== id),
+      }));
+    }, 200);
+  },
 }));
 
 export const toast = {
@@ -57,6 +67,7 @@ const TONE_CLASSES: Record<ToastTone, string> = {
 
 export function ToastViewport() {
   const toasts = useToastStore((state) => state.toasts);
+  const leaving = useToastStore((state) => state.leaving);
   const dismiss = useToastStore((state) => state.dismiss);
 
   return (
@@ -67,7 +78,10 @@ export function ToastViewport() {
           <div
             key={entry.id}
             className={cn(
-              "motion-toast pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-theme-surface px-3 py-2.5 shadow-theme-lg",
+              "flex items-start gap-2.5 rounded-lg border bg-theme-surface px-3 py-2.5 shadow-theme-lg",
+              leaving.includes(entry.id)
+                ? "motion-toast-out pointer-events-none"
+                : "motion-toast pointer-events-auto",
               TONE_CLASSES[entry.tone],
             )}
             role={entry.tone === "error" ? "alert" : "status"}

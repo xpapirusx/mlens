@@ -426,7 +426,7 @@ export function CommandPalette({
               return (
                 <div key={command.id} role="presentation">
                   {showGroup ? (
-                    <div className="px-2 pb-0.5 pt-2 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-disabled">
+                    <div className="px-2 pb-0.5 pt-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled">
                       {command.group}
                     </div>
                   ) : null}
@@ -439,7 +439,7 @@ export function CommandPalette({
                     onMouseEnter={() => setIndex(commandIndex)}
                     onClick={() => run(command)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] focus-ring",
                       commandIndex === index
                         ? "selection-strong text-theme-text-primary"
                         : "text-theme-text-secondary",
@@ -450,7 +450,7 @@ export function CommandPalette({
                     </span>
                     <span className="min-w-0 flex-1 truncate">{command.label}</span>
                     {command.hint ? (
-                      <span className="max-w-[12rem] truncate font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                      <span className="max-w-[12rem] truncate font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                         {command.hint}
                       </span>
                     ) : null}
@@ -462,7 +462,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex h-7 shrink-0 items-center gap-2 border-t border-theme-border px-3 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+        <div className="flex h-7 shrink-0 items-center gap-2 border-t border-theme-border px-3 text-[length:var(--type-meta)] text-theme-text-disabled">
           <Command className="h-2.5 w-2.5" />
           <span>{filtered.length} results</span>
           {searchingResources ? (

@@ -7,7 +7,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Folder,
   Plus,
+  Pencil,
   Plug,
   Settings,
   StarOff,
@@ -19,19 +21,26 @@ import { cn } from "../lib/cn";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { ContextMenu } from "../design-system/components/ContextMenu";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../design-system/components/Menu";
+import { Modal } from "../design-system/components/Modal";
+import { Button } from "../design-system/components/Button";
 import { disconnectCluster, openCluster } from "../lib/cluster-actions";
 import { clusterShortName } from "../lib/short-name";
 import { CLUSTER_COLOR_PALETTE, resolveClusterColor } from "../lib/cluster-color";
-import type { ClusterSummary } from "@shared/types";
+import { contrastTextFor } from "../lib/contrast";
+import type { AppSettings, ClusterSummary, HotbarFolder } from "@shared/types";
 
 /** Upper bound on hotbar pages; slots per page are configurable. */
 const MAX_PAGES = 12;
 const DEFAULT_SLOTS_PER_PAGE = 10;
 
+type HotbarEntry =
+  | { kind: "cluster"; id: string; cluster: ClusterSummary }
+  | { kind: "folder"; id: string; folder: HotbarFolder; clusters: ClusterSummary[] };
+
 function padPage(
-  page: Array<ClusterSummary | null>,
+  page: Array<HotbarEntry | null>,
   slotCount: number,
-): Array<ClusterSummary | null> {
+): Array<HotbarEntry | null> {
   const padded = [...page.slice(0, slotCount)];
   while (padded.length < slotCount) padded.push(null);
   return padded;
@@ -126,6 +135,13 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   const dragRef = useRef<{ id: string; startX: number; startY: number; active: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [folderMenu, setFolderMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [nameDialog, setNameDialog] = useState<
+    | { kind: "cluster"; id: string; value: string }
+    | { kind: "folder-new"; clusterId: string; value: string }
+    | { kind: "folder-rename"; id: string; value: string }
+    | null
+  >(null);
 
   // ── Rail resize ─────────────────────────────────────────────────
   // Same model as the sidebar drag: write the CSS var straight to the DOM on
@@ -209,26 +225,42 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   const resolvedPages = useMemo(() => {
     const byId = new Map(clusters.map((cluster) => [cluster.id, cluster]));
     const favorites = settings?.favorites ?? [];
+    const folderById = new Map((settings?.hotbarFolders ?? []).map((folder) => [folder.id, folder]));
     const placed = new Set<string>();
 
     const result = storedPages.map((page) =>
       padPage(
-        page.map((id) => {
-          if (!id || !favorites.includes(id) || placed.has(id)) return null;
+        page.map((id): HotbarEntry | null => {
+          if (!id) return null;
+          if (id.startsWith("folder:")) {
+            const folder = folderById.get(id.slice("folder:".length));
+            if (!folder) return null;
+            const members = folder.clusters
+              .filter(
+                (clusterId) =>
+                  !placed.has(clusterId) && favorites.includes(clusterId) && byId.has(clusterId),
+              )
+              .map((clusterId) => byId.get(clusterId)!);
+            if (members.length === 0) return null;
+            for (const member of members) placed.add(member.id);
+            return { kind: "folder", id, folder, clusters: members };
+          }
+          if (!favorites.includes(id) || placed.has(id)) return null;
           const cluster = byId.get(id);
           if (!cluster) return null;
           placed.add(id);
-          return cluster;
+          return { kind: "cluster", id, cluster };
         }),
         slotCount,
       ),
     );
 
-    // No favourite is ever lost: anything not explicitly placed fills the
-    // first free slot, starting from the page the user is currently on.
+    // No favourite is ever lost: anything not explicitly placed (and not in a
+    // folder) fills the first free slot, starting from the current page.
+    const inFolders = new Set((settings?.hotbarFolders ?? []).flatMap((folder) => folder.clusters));
     const pageOrder = result.map((_, index) => (pageIndex + index) % result.length);
     for (const id of favorites) {
-      if (placed.has(id)) continue;
+      if (placed.has(id) || inFolders.has(id)) continue;
       const cluster = byId.get(id);
       if (!cluster) continue;
       let target: { page: number; slot: number } | null = null;
@@ -240,12 +272,12 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         }
       }
       if (!target) break;
-      result[target.page][target.slot] = cluster;
+      result[target.page][target.slot] = { kind: "cluster", id, cluster };
       placed.add(id);
     }
 
     return result;
-  }, [storedPages, clusters, settings?.favorites, pageIndex, slotCount]);
+  }, [storedPages, clusters, settings?.favorites, settings?.hotbarFolders, pageIndex, slotCount]);
 
   // A favourite added while another page is active belongs on that page:
   // persist the placement instead of deriving it, so it does not jump pages.
@@ -260,11 +292,14 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     });
     if (pages.length === 0) return;
     const visible = new Set(clusters.map((cluster) => cluster.id));
+    const inFolders = new Set((settings.hotbarFolders ?? []).flatMap((folder) => folder.clusters));
     const placed = new Set<string>();
     for (const page of pages) {
       for (const id of page) if (id) placed.add(id);
     }
-    const unplaced = settings.favorites.filter((id) => visible.has(id) && !placed.has(id));
+    const unplaced = settings.favorites.filter(
+      (id) => visible.has(id) && !placed.has(id) && !inFolders.has(id),
+    );
     if (unplaced.length === 0) return;
     const active = Math.min(Math.max(0, settings.hotbarPageIndex ?? 0), pages.length - 1);
     const order = pages.map((_, index) => (active + index) % pages.length);
@@ -301,7 +336,15 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
 
   const slots = resolvedPages[pageIndex] ?? padPage([], slotCount);
   const placedFavorites = new Set(
-    resolvedPages.flatMap((page) => page.map((entry) => entry?.id).filter((id): id is string => Boolean(id))),
+    resolvedPages.flatMap((page) =>
+      page.flatMap((entry) =>
+        entry
+          ? entry.kind === "cluster"
+            ? [entry.cluster.id]
+            : entry.clusters.map((cluster) => cluster.id)
+          : [],
+      ),
+    ),
   );
   const overflowFavorites =
     resolvedPages.length >= MAX_PAGES && settings
@@ -310,7 +353,11 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         ).length
       : 0;
 
-  const writePages = (next: Array<Array<string | null>>, activeIndex = pageIndex) => {
+  const writePages = (
+    next: Array<Array<string | null>>,
+    activeIndex = pageIndex,
+    extra?: Partial<AppSettings>,
+  ) => {
     const index = Math.min(Math.max(0, activeIndex), next.length - 1);
     const page = (next[index] ?? []).slice(0, slotCount);
     const ids = page.map((entry) => entry ?? null);
@@ -318,7 +365,8 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       hotbarPages: next.map((entry) => entry.slice(0, slotCount).map((id) => id ?? null)),
       hotbarPageIndex: index,
       hotbarSlots: ids,
-      hotbarOrder: ids.filter((id): id is string => Boolean(id)),
+      hotbarOrder: ids.filter((id): id is string => typeof id === "string" && !id.startsWith("folder:")),
+      ...extra,
     });
   };
 
@@ -355,14 +403,83 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
 
   const removePage = (index: number) => {
     if (resolvedPages.length <= 1) return;
-    const next = resolvedPages.filter((_, position) => position !== index).map((page) => page.map((entry) => entry?.id ?? null));
-    writePages(next, Math.min(index, next.length - 1));
+    const removed = resolvedPages[index] ?? [];
+    const removedFolders = new Set(
+      removed.flatMap((entry) => (entry?.kind === "folder" ? [entry.folder.id] : [])),
+    );
+    const next = resolvedPages
+      .filter((_, position) => position !== index)
+      .map((page) => page.map((entry) => entry?.id ?? null));
+    writePages(next, Math.min(index, next.length - 1), {
+      hotbarFolders: (settings?.hotbarFolders ?? []).filter((folder) => !removedFolders.has(folder.id)),
+    });
+  };
+
+  const createFolder = (clusterId: string, name: string) => {
+    const folder: HotbarFolder = {
+      id: `f-${crypto.randomUUID()}`,
+      name: name.trim().slice(0, 32) || "Folder",
+      clusters: [clusterId],
+    };
+    const pages = resolvedPages.map((page) => page.map((entry) => entry?.id ?? null));
+    const slot = pages[pageIndex].indexOf(clusterId);
+    if (slot < 0) return;
+    pages[pageIndex][slot] = `folder:${folder.id}`;
+    writePages(pages, pageIndex, {
+      hotbarFolders: [...(settings?.hotbarFolders ?? []), folder],
+    });
+  };
+
+  const renameFolder = (id: string, name: string) => {
+    const next = (settings?.hotbarFolders ?? []).map((folder) =>
+      folder.id === id ? { ...folder, name: name.trim().slice(0, 32) || "Folder" } : folder,
+    );
+    void updateSettings({ hotbarFolders: next });
+  };
+
+  const addClusterToFolder = (folderId: string, clusterId: string) => {
+    const folders = (settings?.hotbarFolders ?? [])
+      .map((folder) =>
+        folder.id === folderId
+          ? { ...folder, clusters: [...new Set([...folder.clusters, clusterId])] }
+          : { ...folder, clusters: folder.clusters.filter((id) => id !== clusterId) },
+      )
+      .filter((folder) => folder.clusters.length > 0);
+    const validFolders = new Set(folders.map((folder) => `folder:${folder.id}`));
+    const pages = resolvedPages.map((page) => page.map((entry) => entry?.id ?? null));
+    for (const page of pages) {
+      for (let index = 0; index < page.length; index += 1) {
+        const entry = page[index];
+        if (!entry) continue;
+        if (entry === clusterId || (entry.startsWith("folder:") && !validFolders.has(entry))) {
+          page[index] = null;
+        }
+      }
+    }
+    writePages(pages, pageIndex, { hotbarFolders: folders });
+  };
+
+  const ungroupFolder = (id: string) => {
+    const slotId = `folder:${id}`;
+    const pages = resolvedPages.map((page) => page.map((entry) => entry?.id ?? null));
+    for (const page of pages) {
+      const at = page.indexOf(slotId);
+      if (at >= 0) page[at] = null;
+    }
+    writePages(pages, pageIndex, {
+      hotbarFolders: (settings?.hotbarFolders ?? []).filter((folder) => folder.id !== id),
+    });
   };
 
   const moveToSlot = (sourceId: string, targetIndex: number) => {
-    const ids = slots.map((cluster) => cluster?.id ?? null);
+    const ids = slots.map((entry) => entry?.id ?? null);
     const from = ids.indexOf(sourceId);
     if (from < 0 || from === targetIndex) return;
+    const target = slots[targetIndex];
+    if (target?.kind === "folder" && !sourceId.startsWith("folder:")) {
+      addClusterToFolder(target.folder.id, sourceId);
+      return;
+    }
     const displaced = ids[targetIndex];
     ids[targetIndex] = sourceId;
     ids[from] = displaced;
@@ -423,8 +540,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     window.addEventListener("pointerup", onUp);
   };
 
-  const pageMenuItems = (close: () => void) => (
-    <>
+  const pageMenuItems = (close: () => void) => (    <>
       <MenuLabel>Hotbar pages</MenuLabel>
       {resolvedPages.map((_, index) => (
         <MenuItem
@@ -462,9 +578,27 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     </>
   );
 
+  const saveName = () => {
+    if (!nameDialog) return;
+    const value = nameDialog.value.trim().slice(0, 32);
+    if (nameDialog.kind === "cluster") {
+      const next = { ...(settings?.hotbarNames ?? {}) };
+      if (value) next[nameDialog.id] = value;
+      else delete next[nameDialog.id];
+      void updateSettings({ hotbarNames: next });
+    } else if (nameDialog.kind === "folder-new") {
+      createFolder(nameDialog.clusterId, value || "Folder");
+    } else {
+      renameFolder(nameDialog.id, value || "Folder");
+    }
+    setNameDialog(null);
+  };
+
   return (
+    <>
     <nav
       ref={navRef}
+      data-cluster-switcher="true"
       className="relative flex w-16 shrink-0 flex-col items-center gap-2 border-r border-theme-border bg-theme-sidebar py-2"
       aria-label="Clusters"
       style={{ width: "var(--shell-hotbar-width)" }}
@@ -502,8 +636,21 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       <div className="my-1 h-px w-90 bg-theme-border" />
 
       <div className="hotbar-scroll flex min-h-0 flex-1 flex-col items-center gap-[12px] overflow-y-auto overflow-x-hidden px-[12px] pt-2">
-        {slots.map((cluster, slotIndex) => {
+        {slots.map((entry, slotIndex) => {
+          const cluster = entry?.kind === "cluster" ? entry.cluster : undefined;
+          const folder = entry?.kind === "folder" ? entry : undefined;
           const active = cluster?.id === activeClusterId;
+          const customName = cluster ? settings?.hotbarNames?.[cluster.id]?.trim() : undefined;
+          const tileName = customName || cluster?.name || "";
+          const tileColor = cluster
+            ? resolveClusterColor(
+                cluster.id,
+                cluster.name,
+                settings?.clusterColors,
+                settings?.clusterColorRules,
+                cluster.context,
+              )
+            : undefined;
           const session = cluster ? sessions[cluster.id] : undefined;
           const state: string | undefined = cluster
             ? (session?.status ?? health[cluster.id]?.status)
@@ -527,7 +674,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
 
           return (
             <div
-              key={cluster?.id ?? `slot-${pageIndex}-${slotIndex}`}
+              key={entry?.id ?? `slot-${pageIndex}-${slotIndex}`}
               data-hotbar-slot={slotIndex}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -547,14 +694,75 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 dropSlot === slotIndex && "ring-2 ring-skyhook-400 ring-offset-1 ring-offset-theme-sidebar",
               )}
             >
-              {cluster ? (
+              {folder ? (
                 <HotbarTooltip
                   side="right"
                   content={
                     <div>
-                      <div className="font-medium text-theme-text-primary">{cluster.name}</div>
-                      {/* <div className="mt-0.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{cluster.context}</div> */}
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                      <div className="font-medium text-theme-text-primary">{folder.folder.name}</div>
+                      <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                        {folder.clusters.slice(0, 4).map((member) => member.name).join(", ")}
+                        {folder.clusters.length > 4 ? ` +${folder.clusters.length - 4}` : ""}
+                      </div>
+                      <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-disabled">
+                        {folder.clusters.length} cluster{folder.clusters.length === 1 ? "" : "s"} · click to open
+                      </div>
+                    </div>
+                  }
+                >
+                  <button
+                    type="button"
+                    draggable
+                    onDragStart={(event) => {
+                      dragRef.current = null;
+                      setDragging(folder.id);
+                      suppressClick.current = true;
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", folder.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragging(null);
+                      setDropSlot(null);
+                      window.setTimeout(() => {
+                        suppressClick.current = false;
+                      }, 0);
+                    }}
+                    onPointerDown={(event) => beginPointerDrag(event, folder.id)}
+                    onClick={(event) => {
+                      if (suppressClick.current) return;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setFolderMenu({ id: folder.folder.id, x: rect.right + 6, y: rect.top });
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setFolderMenu({ id: folder.folder.id, x: event.clientX, y: event.clientY });
+                    }}
+                    className={cn(
+                      "relative flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-theme-border bg-theme-elevated text-theme-text-secondary transition-shadow duration-100 hover:text-theme-text-primary",
+                      dragging === folder.id && "opacity-40",
+                      pressed === folder.id && "hotbar-press",
+                    )}
+                    aria-label={`${folder.folder.name}, ${folder.clusters.length} clusters`}
+                  >
+                    <Folder className="h-[calc(var(--shell-hotbar-tile)*0.4)] w-[calc(var(--shell-hotbar-tile)*0.4)]" />
+                    <span className="absolute bottom-[2px] right-[3px] rounded bg-theme-surface px-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                      {folder.clusters.length}
+                    </span>
+                  </button>
+                </HotbarTooltip>
+              ) : cluster ? (
+                <HotbarTooltip
+                  side="right"
+                  content={
+                    <div>
+                      <div className="font-medium text-theme-text-primary">{tileName}</div>
+                      {customName ? (
+                        <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                          {cluster.name}
+                        </div>
+                      ) : null}
+                      {/* <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">{cluster.context}</div> */}
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-disabled">
                         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot)} />
                         <span>
                           {state === "connected"
@@ -598,7 +806,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       setMenu({ id: cluster.id, x: event.clientX, y: event.clientY });
                     }}
                     className={cn(
-                      "relative flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] font-semibold uppercase tracking-wide text-white transition-shadow duration-100",
+                      "relative flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] font-semibold uppercase tracking-wide transition-shadow duration-100",
                       active
                         ? "shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--accent)]"
                         : "hover:shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--border-default)]",
@@ -606,20 +814,15 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                       pressed === cluster.id && "hotbar-press",
                     )}
                     style={{
-                      background: resolveClusterColor(
-                        cluster.id,
-                        cluster.name,
-                        settings?.clusterColors,
-                        settings?.clusterColorRules,
-                        cluster.context,
-                      ),
+                      background: tileColor,
+                      color: contrastTextFor(tileColor ?? "#000000"),
                       // One or two initials get a slightly larger glyph so the
                       // narrow rail stays readable.
                       fontSize: `calc(var(--shell-hotbar-tile) * ${letterCount > 2 ? 0.3 : 0.38} * var(--font-scale))`,
                     }}
-                    aria-label={`${cluster.name}, ${stateLabel}`}
+                    aria-label={`${tileName}, ${stateLabel}`}
                   >
-                    {clusterShortName(cluster.name).slice(0, letterCount)}
+                    {clusterShortName(tileName).slice(0, letterCount)}
                     <span
                       className={cn(
                         "absolute left-[3px] top-[3px] h-[calc(var(--shell-hotbar-tile)*0.2)] w-[calc(var(--shell-hotbar-tile)*0.2)] rounded-full border border-theme-sidebar",
@@ -667,7 +870,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         >
           <button
             type="button"
-            className="mt-1 flex h-6 items-center justify-center rounded border border-amber-500/40 bg-status-warning-fill/10 px-1.5 font-mono text-[calc(10px*var(--font-scale))] text-status-warning"
+            className="mt-1 flex h-6 items-center justify-center rounded border border-amber-500/40 bg-status-warning-fill/10 px-1.5 font-mono text-[length:var(--type-meta)] text-status-warning"
             onClick={() => setActiveCluster(null)}
           >
             +{overflowFavorites}
@@ -794,6 +997,46 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
               >
                 Move down
               </MenuItem>
+              <MenuItem
+                icon={<Pencil className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setMenu(null);
+                  setNameDialog({
+                    kind: "cluster",
+                    id: menu.id,
+                    value: settings?.hotbarNames?.[menu.id] ?? "",
+                  });
+                }}
+              >
+                Rename hotbar name…
+              </MenuItem>
+              <MenuItem
+                icon={<Folder className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setMenu(null);
+                  setNameDialog({ kind: "folder-new", clusterId: menu.id, value: "" });
+                }}
+              >
+                Create hotbar folder…
+              </MenuItem>
+              {(settings?.hotbarFolders ?? []).length > 0 ? (
+                <>
+                  <MenuSeparator />
+                  <MenuLabel>Move into folder</MenuLabel>
+                  {(settings?.hotbarFolders ?? []).map((folder) => (
+                    <MenuItem
+                      key={folder.id}
+                      icon={<Folder className="h-3.5 w-3.5" />}
+                      onClick={() => {
+                        setMenu(null);
+                        addClusterToFolder(folder.id, menu.id);
+                      }}
+                    >
+                      {folder.name}
+                    </MenuItem>
+                  ))}
+                </>
+              ) : null}
               <MenuSeparator />
               <MenuLabel>Move to page</MenuLabel>
               {resolvedPages.map((_, index) => (
@@ -880,6 +1123,125 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           );
         })()}
       </ContextMenu>
+
+      <ContextMenu
+        open={Boolean(folderMenu)}
+        x={folderMenu?.x ?? 0}
+        y={folderMenu?.y ?? 0}
+        onClose={() => setFolderMenu(null)}
+        width={240}
+      >
+        {(() => {
+          if (!folderMenu) return null;
+          const folder = (settings?.hotbarFolders ?? []).find((entry) => entry.id === folderMenu.id);
+          if (!folder) return null;
+          const members = folder.clusters
+            .filter((id) => (settings?.favorites ?? []).includes(id))
+            .map((id) => clusters.find((cluster) => cluster.id === id))
+            .filter((cluster): cluster is ClusterSummary => Boolean(cluster));
+          return (
+            <>
+              <MenuLabel>{folder.name}</MenuLabel>
+              {members.map((member) => (
+                <MenuItem
+                  key={member.id}
+                  icon={
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        sessions[member.id]?.status === "connected"
+                          ? "bg-status-success-fill"
+                          : "bg-theme-text-disabled/50",
+                      )}
+                    />
+                  }
+                  onClick={() => {
+                    setFolderMenu(null);
+                    void openCluster(member.id);
+                  }}
+                >
+                  {member.name}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuItem
+                icon={<Pencil className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setFolderMenu(null);
+                  setNameDialog({ kind: "folder-rename", id: folder.id, value: folder.name });
+                }}
+              >
+                Rename folder…
+              </MenuItem>
+              <MenuItem
+                icon={<Folder className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setFolderMenu(null);
+                  ungroupFolder(folder.id);
+                }}
+              >
+                Ungroup folder
+              </MenuItem>
+            </>
+          );
+        })()}
+      </ContextMenu>
+
+      <Modal
+        open={nameDialog !== null}
+        onClose={() => setNameDialog(null)}
+        title={
+          nameDialog?.kind === "cluster"
+            ? "Hotbar name"
+            : nameDialog?.kind === "folder-new"
+              ? "New hotbar folder"
+              : "Rename folder"
+        }
+        subtitle={
+          nameDialog?.kind === "cluster"
+            ? clusters.find((cluster) => cluster.id === nameDialog.id)?.name
+            : nameDialog?.kind === "folder-new"
+              ? clusters.find((cluster) => cluster.id === nameDialog.clusterId)?.name
+              : (settings?.hotbarFolders ?? []).find((folder) => folder.id === nameDialog?.id)?.name
+        }
+        width={420}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setNameDialog(null)}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={saveName}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+          {nameDialog?.kind === "cluster" ? "Tile name" : "Folder name"}
+          <input
+            autoFocus
+            value={nameDialog?.value ?? ""}
+            onChange={(event) =>
+              setNameDialog((current) => (current ? { ...current, value: event.target.value } : current))
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                saveName();
+              }
+            }}
+            maxLength={32}
+            placeholder={nameDialog?.kind === "cluster" ? "3-letter name" : "Folder name"}
+            className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+          />
+        </label>
+        <p className="mt-2 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+          {nameDialog?.kind === "cluster"
+            ? "Shown as the tile initials and in the tooltip. Leave it empty to use the cluster name."
+            : "Clusters stay favorites. Drag another cluster onto the folder tile to add it."}
+        </p>
+      </Modal>
     </nav>
+    </>
   );
 }

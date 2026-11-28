@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
 import { useMenuLayer } from "../../lib/overlay";
+import { useAnimatedPresence } from "../../lib/use-presence";
 
 export interface MenuRenderProps {
   close: () => void;
@@ -21,17 +22,32 @@ interface MenuProps {
   side?: "top" | "bottom";
   width?: number;
   className?: string;
+  /**
+   * The trigger anchor is `inline-flex`, so a `w-full` trigger shrinks to its
+   * content. Pass `w-full min-w-0` when the trigger must fill its container
+   * (a truncating image reference, for example).
+   */
+  wrapperClassName?: string;
 }
 
-export function Menu({ trigger, children, align = "start", side = "bottom", width, className }: MenuProps) {
+export function Menu({
+  trigger,
+  children,
+  align = "start",
+  side = "bottom",
+  width,
+  className,
+  wrapperClassName,
+}: MenuProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const { mounted, closing } = useAnimatedPresence(open, 100);
 
   const close = useCallback(() => {
+    // Keep the last placement while the exit animation runs.
     setOpen(false);
-    setPosition(null);
   }, []);
 
   // Arrow/Home/End/type-ahead, Escape and focus return for every menu built
@@ -74,16 +90,21 @@ export function Menu({ trigger, children, align = "start", side = "bottom", widt
 
   return (
     <>
-      <span ref={anchorRef} className="inline-flex">
+      <span ref={anchorRef} className={cn("inline-flex", wrapperClassName)}>
         {trigger({ open, toggle: () => (open ? close() : setOpen(true)) })}
       </span>
-      {open &&
+      {(open || mounted) &&
         createPortal(
           <div
             ref={panelRef}
             role="menu"
             tabIndex={-1}
-            className={cn("menu-surface motion-menu fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none", className)}
+            aria-hidden={closing || undefined}
+            className={cn(
+              "menu-surface fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none",
+              closing ? "motion-menu-out pointer-events-none" : "motion-menu",
+              className,
+            )}
             style={{ left: position?.left ?? -9999, top: position?.top ?? -9999, width }}
           >
             {typeof children === "function" ? children({ close }) : children}
@@ -135,5 +156,5 @@ export function MenuSeparator() {
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
-  return <div className="px-2 py-1 text-[calc(10px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-tertiary">{children}</div>;
+  return <div className="px-2 py-1 text-[length:var(--type-meta)] font-medium uppercase tracking-wider text-theme-text-tertiary">{children}</div>;
 }

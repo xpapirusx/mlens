@@ -12,6 +12,7 @@ import { SettingsStore } from "./settings/store";
 import { KubeconfigManager } from "./kubernetes/kubeconfig";
 import { KubeconfigSync } from "./kubernetes/kubeconfig-sync";
 import { ClusterManager } from "./kubernetes/cluster-manager";
+import { ThemeStore } from "./theme/store";
 import { PtyManager } from "./terminal/pty-manager";
 import { PortForwardManager } from "./kubernetes/port-forwards";
 import { registerIpc } from "./ipc/register";
@@ -21,11 +22,6 @@ const { app, BrowserWindow, Menu, dialog, nativeTheme, shell } = electron;
 
 process.on("uncaughtException", (error) => console.error("[main uncaught]", error));
 process.on("unhandledRejection", (error) => console.error("[main unhandled]", error));
-
-// Before anything authenticates: kubeconfig exec plugins (kubectl oidc-login,
-// aws, …) spawn binaries through this process' env, and a GUI launch only has
-// launchd's minimal PATH.
-augmentProcessPath();
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !app.isPackaged;
@@ -37,6 +33,7 @@ let kubeconfigs: KubeconfigManager;
 let kubeconfigSync: KubeconfigSync;
 let terminals: PtyManager;
 let portForwards: PortForwardManager;
+let themes: ThemeStore;
 
 function buildMenu(): void {
   const isMac = process.platform === "darwin";
@@ -250,12 +247,21 @@ if (!singleInstance) {
 
   void app.whenReady().then(() => {
     settings = new SettingsStore();
+    // Before any connection/exec plugin: build PATH from the user's explicit
+    // setting, the login shell and the standard system locations.
+    augmentProcessPath(settings.get().customPath);
     kubeconfigs = new KubeconfigManager(settings);
     kubeconfigSync = new KubeconfigSync(settings);
-    kubeconfigSync.start();
     clusters = new ClusterManager(kubeconfigs, settings);
     terminals = new PtyManager();
     portForwards = new PortForwardManager((id) => clusters.connection(id));
+    themes = new ThemeStore();
+    themes.start();
+    themes.onChange((list) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC.themesChanged, list);
+      }
+    });
 
     registerIpc({
       settings,
@@ -263,6 +269,7 @@ if (!singleInstance) {
       clusters,
       terminals,
       portForwards,
+      themes,
       getWindow: () => mainWindow,
     });
 
@@ -277,6 +284,8 @@ if (!singleInstance) {
 
     buildMenu();
     createWindow();
+    // Start kubeconfig sync once the window is visible, not before it.
+    mainWindow?.once("ready-to-show", () => setImmediate(() => kubeconfigSync.start()));
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -293,6 +302,7 @@ if (!singleInstance) {
     portForwards?.closeAll();
     clusters?.disposeAll();
     terminals?.closeAll();
+    themes?.stop();
     kubeconfigs?.clearTerminalKubeconfigs(path.join(app.getPath("userData"), "terminal-kubeconfigs"));
   });
 }

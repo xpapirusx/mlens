@@ -45,6 +45,7 @@ export function StartPortForwardDialog({
   clusterId,
   namespace,
   pod,
+  service,
   defaultRemotePort,
   onStarted,
 }: {
@@ -53,6 +54,8 @@ export function StartPortForwardDialog({
   clusterId: string;
   namespace: string;
   pod: string;
+  /** Service target; the main process retargets a new pod after a restart. */
+  service?: string;
   defaultRemotePort?: number;
   onStarted?: () => void;
 }) {
@@ -125,11 +128,15 @@ export function StartPortForwardDialog({
           clusterId,
           namespace,
           pod,
+          ...(service ? { service } : {}),
           remotePort: remote,
           localPort: local || undefined,
         }),
       );
-      toast.success("Port forward started", `http://127.0.0.1:${info.localPort} → ${pod}:${remote}`);
+      toast.success(
+        "Port forward started",
+        `http://127.0.0.1:${info.localPort} → ${service ? `service/${service}` : pod}:${remote}`,
+      );
       if (openBrowser) void api.app.openExternal(`http://127.0.0.1:${info.localPort}`);
       onStarted?.();
       onClose();
@@ -146,7 +153,7 @@ export function StartPortForwardDialog({
       onClose={onClose}
       width={460}
       title="Port forward"
-      subtitle={`${namespace}/${pod}`}
+      subtitle={service ? `service/${service} · ${namespace}` : `${namespace}/${pod}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -178,7 +185,7 @@ export function StartPortForwardDialog({
               </option>
             ))}
           </select>
-          <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+          <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
             {portOptions.length} declared ports across {containers.filter((container) => container.ports.length > 0).length} containers
           </span>
         </label>
@@ -209,7 +216,7 @@ export function StartPortForwardDialog({
               <Shuffle className={`h-3.5 w-3.5 ${suggesting ? "animate-pulse" : ""}`} />
             </button>
           </div>
-          <span className="mt-1 block text-[calc(10px*var(--font-scale))] font-normal text-theme-text-tertiary">
+          <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
             A free random port is suggested; 0 lets the OS pick one
           </span>
         </label>
@@ -239,7 +246,7 @@ export function StartPortForwardDialog({
         />
         <span>Open in browser after starting</span>
       </label>
-      <p className="mt-2 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+      <p className="mt-2 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
         mLens opens a loopback listener on 127.0.0.1 and tunnels it through the Kubernetes
         port-forward WebSocket. No kubectl process is started. The forward stays active until you stop it
         in the Port forwards panel.
@@ -307,7 +314,7 @@ export function PortForwardsPanel({
       subtitle="Loopback listeners tunnelled to pods in connected clusters"
       footer={
         <div className="flex w-full items-center justify-between gap-3">
-          <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
             Refreshes every 3 seconds.
           </span>
           <Button variant="secondary" onClick={onClose}>
@@ -338,14 +345,14 @@ export function PortForwardsPanel({
           <EmptyState
             icon={<Plug />}
             title="No active port forwards"
-            description="Open a Pod, switch to Overview, and use the Ports section (or the Plug button in the details header) to forward a container port."
+            description="Open a Pod or Service, switch to Overview, and use the Ports section (or the Plug button in the details header) to forward a port."
           />
         )
       ) : (
         <div className="overflow-hidden rounded-lg border border-theme-border">
-          <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_84px_36px] gap-2 border-b border-theme-border bg-theme-base px-3 py-1.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+          <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_84px_36px] gap-2 border-b border-theme-border bg-theme-base px-3 py-1.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
             <span>Cluster</span>
-            <span>Pod</span>
+            <span>Target</span>
             <span>Local</span>
             <span>Remote</span>
             <span>Started</span>
@@ -357,14 +364,18 @@ export function PortForwardsPanel({
               className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_84px_36px] items-center gap-2 border-b-subtle px-3 py-1.5 last:border-0"
             >
               <span
-                className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-secondary"
+                className="truncate text-[length:var(--type-meta)] text-theme-text-secondary"
                 title={entry.clusterId}
               >
                 {clusterLabel(entry.clusterId)}
               </span>
               <div className="min-w-0">
-                <div className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{entry.pod}</div>
-                <div className="truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{entry.namespace}</div>
+                <div className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                  {entry.service ? `service/${entry.service}` : entry.pod}
+                </div>
+                <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
+                  {entry.service ? `${entry.pod} · ${entry.namespace}` : entry.namespace}
+                </div>
               </div>
               <button
                 type="button"
@@ -376,7 +387,7 @@ export function PortForwardsPanel({
                 <ExternalLink className="h-2.5 w-2.5" />
               </button>
               <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">{entry.remotePort}</span>
-              <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {formatRelativeTime(new Date(entry.startedAt).toISOString())}
               </span>
               <button

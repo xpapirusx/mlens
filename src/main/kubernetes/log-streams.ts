@@ -52,12 +52,16 @@ export class LogStreams {
 
     try {
       const log = new Log(connection.kc);
-      handle.abort = await log.log(request.namespace, request.pod, request.container, sink, {
+      const abort = await log.log(request.namespace, request.pod, request.container, sink, {
         follow: request.follow ?? true,
         previous: request.previous ?? false,
         tailLines: request.tailLines ?? 500,
         timestamps: request.timestamps ?? false,
       });
+      // The stream was stopped while the request was being set up: abort now,
+      // otherwise the follow request would keep running with no consumer.
+      if (handle.closed) abort.abort();
+      else handle.abort = abort;
     } catch (error) {
       finish(error instanceof Error ? error.message : String(error));
     }

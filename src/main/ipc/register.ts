@@ -3,10 +3,12 @@ import type { BrowserWindow as BrowserWindowType } from "electron";
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = electron;
 import path from "node:path";
+import fs from "node:fs";
 import type {
   ApplyYamlRequest,
   ClusterConnectResult,
   ClusterUsageRequest,
+  DebugPodRequest,
   DeleteResourceRequest,
   ExecRequest,
   HelmUpgradeRequest,
@@ -20,6 +22,9 @@ import type {
   HelmReleaseRequest,
   HelmReleasesRequest,
   HelmRollbackRequest,
+  PodFilesDownloadRequest,
+  PodFilesRequest,
+  NodePodCountsRequest,
   ResourceCountRequest,
   ResourceKey,
   RestartRequest,
@@ -29,13 +34,18 @@ import type {
   WatchResourcesRequest,
 } from "@shared/types";
 import { IPC } from "@shared/ipc";
-import type { AppSettings } from "@shared/types";
+import type { AppSettings, ShellPathStatus } from "@shared/types";
 import type { SettingsStore } from "../settings/store";
 import type { KubeconfigManager } from "../kubernetes/kubeconfig";
 import type { ClusterManager } from "../kubernetes/cluster-manager";
 import type { PtyManager } from "../terminal/pty-manager";
 import type { PortForwardManager } from "../kubernetes/port-forwards";
+import type { ThemeStore } from "../theme/store";
 import { helmCliInfo, helmUpgrade } from "../kubernetes/helm-cli";
+import { POD_FILES_CANCELLED } from "../kubernetes/pod-files";
+import { localFileName } from "../kubernetes/pod-files-local";
+import { normalizePodPath } from "@shared/pod-path";
+import { augmentProcessPath } from "../path";
 
 interface Dependencies {
   settings: SettingsStore;
@@ -43,6 +53,7 @@ interface Dependencies {
   clusters: ClusterManager;
   terminals: PtyManager;
   portForwards: PortForwardManager;
+  themes: ThemeStore;
   getWindow: () => BrowserWindowType | null;
 }
 
@@ -54,6 +65,17 @@ function assertString(value: unknown, name: string): string {
 function assertObject<T>(value: unknown, name: string): T {
   if (!value || typeof value !== "object") throw new Error(`${name} must be an object`);
   return value as T;
+}
+
+/** Shape check for every Pod file IPC payload (paths are normalized in main). */
+function podFilesRequest(raw: unknown): PodFilesRequest {
+  const request = assertObject<PodFilesRequest>(raw, "request");
+  assertString(request.clusterId, "cluster id");
+  assertString(request.namespace, "namespace");
+  assertString(request.pod, "pod");
+  assertString(request.container, "container");
+  if (typeof request.path !== "string") throw new Error("path must be a string");
+  return request;
 }
 
 /**
@@ -92,7 +114,7 @@ class WatchEventBatcher {
   }
 }
 
-export function registerIpc({ settings, kubeconfigs, clusters, terminals, portForwards, getWindow }: Dependencies): void {
+export function registerIpc({ settings, kubeconfigs, clusters, terminals, portForwards, themes, getWindow }: Dependencies): void {
   const send = (channel: string, payload: unknown): void => {
     const window = getWindow();
     if (window && !window.isDestroyed()) window.webContents.send(channel, payload);
@@ -112,6 +134,28 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
     platform: process.platform,
     arch: process.arch,
   }));
+
+  ipcMain.handle(IPC.appShellPath, (_event, raw: unknown): ShellPathStatus => {
+    const value = String(raw ?? "").trim();
+    if (!value) return { path: "", exists: false, executable: false };
+    const expand = value.replace(/^~(?=$|[\\/])/, process.env.HOME ?? "");
+    const local = path.isAbsolute(expand) || expand.includes(path.sep);
+    const candidates = local
+      ? [expand]
+      : (process.env.PATH ?? "")
+          .split(path.delimiter)
+          .filter(Boolean)
+          .map((entry) => path.join(entry, expand));
+    for (const candidate of candidates) {
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        return { path: value, resolved: candidate, exists: true, executable: true };
+      } catch {
+        // Try the next PATH entry.
+      }
+    }
+    return { path: value, exists: false, executable: false };
+  });
 
   ipcMain.handle(IPC.appMetrics, () => {
     const metrics = app.getAppMetrics();
@@ -250,6 +294,9 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.resourcesCounts, (_event, raw: unknown) =>
     clusters.counts(assertObject<ResourceCountRequest>(raw, "request")),
   );
+  ipcMain.handle(IPC.resourcesNodePodCounts, (_event, raw: unknown) =>
+    clusters.nodePodCounts(assertObject<NodePodCountsRequest>(raw, "request")),
+  );
   ipcMain.handle(IPC.resourcesDelete, (_event, raw: unknown) =>
     clusters.remove(assertObject<DeleteResourceRequest>(raw, "request")),
   );
@@ -289,6 +336,10 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
       assertString(namespace, "namespace"),
       assertString(name, "name"),
     ),
+  );
+
+  ipcMain.handle(IPC.podDebug, (_event, raw: unknown) =>
+    clusters.debugPod(assertObject<DebugPodRequest>(raw, "request")),
   );
 
   ipcMain.handle(IPC.metricsHistory, (_event, raw: unknown) => {
@@ -398,6 +449,62 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   );
   ipcMain.handle(IPC.execClose, (_event, id: unknown) => clusters.exec.close(String(id)));
 
+  // ── Pod file browser ──────────────────────────────────────────
+  ipcMain.handle(IPC.podFilesList, (_event, raw: unknown) =>
+    clusters.podFiles.list(podFilesRequest(raw)),
+  );
+
+  ipcMain.handle(IPC.podFilesRead, (_event, raw: unknown) =>
+    clusters.podFiles.read(podFilesRequest(raw)),
+  );
+
+  ipcMain.handle(IPC.podFilesDownload, async (event, raw: unknown) => {
+    const request = podFilesRequest(raw) as PodFilesDownloadRequest;
+    assertString(request.requestId, "request id");
+    if (typeof request.isDirectory !== "boolean") throw new Error("isDirectory must be a boolean");
+
+    const normalized = normalizePodPath(request.path);
+    const base = path.posix.basename(normalized) || "container";
+    const fileName = localFileName(base, request.isDirectory);
+    // The native save dialog cannot be driven by Playwright/CDP. Automation
+    // may point this variable at a scratch directory; it is never reachable
+    // from the renderer, so the UI cannot write arbitrary files.
+    const testDirectory = process.env.MLENS_POD_FILES_TEST_DIR;
+    let target: string;
+    if (testDirectory) {
+      const root = path.resolve(testDirectory);
+      await fs.promises.mkdir(root, { recursive: true });
+      target = path.join(root, fileName);
+    } else {
+      const window = windowFor(event);
+      const options: Electron.SaveDialogOptions = {
+        title: request.isDirectory ? "Save container folder" : "Save container file",
+        defaultPath: path.join(app.getPath("downloads"), fileName),
+        buttonLabel: "Download",
+        filters: request.isDirectory ? [{ name: "Gzip archive", extensions: ["gz", "tgz"] }] : undefined,
+      };
+      const result = window
+        ? await dialog.showSaveDialog(window, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { canceled: true };
+      target = result.filePath;
+    }
+
+    try {
+      const written = await clusters.podFiles.download(request, target);
+      const revealed = !testDirectory;
+      if (revealed) shell.showItemInFolder(target);
+      return { canceled: false, path: target, bytes: written.bytes, revealed };
+    } catch (error) {
+      if (error instanceof Error && error.message === POD_FILES_CANCELLED) return { canceled: true };
+      throw error;
+    }
+  });
+
+  ipcMain.handle(IPC.podFilesCancel, (_event, id: unknown) =>
+    clusters.podFiles.cancel(assertString(id, "request id")),
+  );
+
   // ── Local terminals ───────────────────────────────────────────
   ipcMain.handle(IPC.terminalCreate, async (_event, raw: unknown) => {
     const request = assertObject<LocalTerminalRequest>(raw, "request");
@@ -430,8 +537,31 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
 
   // ── Settings ──────────────────────────────────────────────────
   ipcMain.handle(IPC.settingsGet, () => settings.get());
-  ipcMain.handle(IPC.settingsUpdate, (_event, raw: unknown) =>
-    settings.update(assertObject<Partial<AppSettings>>(raw, "settings")),
+  ipcMain.handle(IPC.settingsUpdate, (_event, raw: unknown) => {
+    const next = settings.update(assertObject<Partial<AppSettings>>(raw, "settings"));
+    augmentProcessPath(next.customPath);
+    return next;
+  });
+  ipcMain.handle(IPC.settingsReset, () => {
+    const next = settings.reset();
+    augmentProcessPath(next.customPath);
+    return next;
+  });
+
+  // ── User themes ───────────────────────────────────────────────
+  ipcMain.handle(IPC.themesList, () => themes.list());
+  ipcMain.handle(IPC.themesImport, () => themes.importTheme());
+  ipcMain.handle(IPC.themesImportConfirm, (_event, raw: unknown) => {
+    const request = assertObject<{ importId: string; replace: boolean }>(raw, "theme import");
+    return themes.confirmImport({
+      importId: assertString(request.importId, "importId"),
+      replace: Boolean(request.replace),
+    });
+  });
+  ipcMain.handle(IPC.themesExport, (_event, raw: unknown) =>
+    themes.exportTheme(assertString(raw, "theme name")),
   );
-  ipcMain.handle(IPC.settingsReset, () => settings.reset());
+  ipcMain.handle(IPC.themesRemove, (_event, raw: unknown) =>
+    themes.removeTheme(assertString(raw, "theme name")),
+  );
 }

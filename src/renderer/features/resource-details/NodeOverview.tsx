@@ -1,12 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Box, Cpu, Database, Globe, Info, Server, ShieldCheck, Tag } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Box, ChevronRight, Cpu, Database, Globe, Info, Server, ShieldCheck, Tag } from "lucide-react";
 import type { KubeObject } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
-import { formatBytes, formatCpu, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
+import { formatBytes, formatCpu, formatTimestamp, parseCpu, parseMemory, parseQuantityCount } from "../../lib/format";
 import { resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip, nodeConditionSummary, nodeRoles, nodeTaints, NodeTaintsTooltip } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { SearchInput } from "../../design-system/components/SearchInput";
 import { ConditionsList, DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
+import { Collapse } from "../../design-system/components/Collapse";
+import { cn } from "../../lib/cn";
 import type { OverviewProps } from "./OverviewTab";
 
 type AnyObject = any;
@@ -27,7 +30,7 @@ function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
           ) : null}
           {conditions.length > 0 ? (
             <>
-              <div className="pt-0.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+              <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                 Conditions
               </div>
               <ConditionsTooltip conditions={conditions} />
@@ -163,8 +166,18 @@ function useNodeMetrics(clusterId: string, nodeName: string | undefined, refresh
 function capacityRow(value: string | number | undefined, key: string): string {
   if (value === undefined || value === null || value === "") return "–";
   if (key === "cpu") return formatCpu(parseCpu(value));
-  if (key === "memory" || key === "ephemeral-storage") return formatBytes(parseMemory(value));
+  if (key === "memory" || key === "ephemeral-storage" || key.startsWith("hugepages-")) {
+    return formatBytes(parseMemory(value));
+  }
   return String(value);
+}
+
+/** Friendly names for the common extended resources; other keys stay as-is. */
+function nodeResourceLabel(key: string): string {
+  if (key.startsWith("hugepages-")) return `Hugepages ${key.slice("hugepages-".length)}`;
+  if (key === "nvidia.com/gpu") return "GPU (nvidia.com/gpu)";
+  if (key === "amd.com/gpu") return "GPU (amd.com/gpu)";
+  return key;
 }
 
 function NodePodsSection({
@@ -181,54 +194,100 @@ function NodePodsSection({
   onNavigate: OverviewProps["onNavigate"];
 }) {
   const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? pods : pods.slice(0, 30);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matching = term
+    ? pods.filter((pod) => {
+        const name = String(pod.metadata?.name ?? "").toLowerCase();
+        const namespace = String(pod.metadata?.namespace ?? "").toLowerCase();
+        return name.includes(term) || namespace.includes(term) || `${namespace}/${name}`.includes(term);
+      })
+    : pods;
+  const visible = expanded ? matching : matching.slice(0, 30);
 
+  const [open, setOpen] = useState(false);
   return (
-    <DetailSection title="Pods on this node" icon={<Box />} count={pods.length}>
-      {error ? (
-        <div className="text-xs text-theme-text-tertiary">Pod list unavailable: {error}</div>
-      ) : loading && pods.length === 0 ? (
-        <div className="text-xs text-theme-text-tertiary">Loading pods…</div>
-      ) : pods.length === 0 ? (
-        <div className="text-xs text-theme-text-tertiary">No pods are scheduled on this node.</div>
-      ) : (
-        <div className="space-y-0.5">
-          {visible.map((pod) => {
-            const status = resourceStatus(pod, "Pod");
-            const key = `${pod.metadata?.namespace}/${pod.metadata?.name}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-theme-hover"
-                onClick={() => onNavigate("Pod", pod.metadata?.name ?? "", pod.metadata?.namespace)}
-                title={`Open Pod ${key}`}
-              >
-                <span className={`badge-sm shrink-0 ${toneClass(status.tone)}`}>{status.text}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
-                  {pod.metadata?.name}
-                </span>
-                <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
-              </button>
-            );
-          })}
-          {pods.length > visible.length ? (
-            <button
-              type="button"
-              className="mt-1 w-full rounded-md border border-theme-border-subtle px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
-              onClick={() => setExpanded(true)}
-            >
-              Show all {pods.length} pods
-            </button>
-          ) : null}
-          {truncated ? (
-            <div className="pt-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-              The API truncated this list at {PODS_LIMIT} pods.
+    <div className="border-b-subtle pb-4 last:border-0">
+      <div className="mb-2 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left text-theme-text-secondary transition-colors hover:text-theme-text-primary"
+        >
+          <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 collapse-chevron", open && "rotate-90")} />
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
+            <Box />
+          </span>
+          <span className="truncate text-[calc(13px*var(--font-scale))] font-medium">
+            Pods on this node
+          </span>
+          <span className="ml-1 rounded bg-theme-elevated px-1 py-px font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+            {matching.length}
+          </span>
+        </button>
+        {open && pods.length > 0 ? (
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            size="sm"
+            shortcut=""
+            placeholder="Name or namespace…"
+            aria-label="Filter pods by name or namespace"
+            className="w-44"
+          />
+        ) : null}
+      </div>
+      <Collapse open={open}>
+        <div className="pl-5">
+          {error ? (
+            <div className="text-xs text-theme-text-tertiary">Pod list unavailable: {error}</div>
+          ) : loading && pods.length === 0 ? (
+            <div className="text-xs text-theme-text-tertiary">Loading pods…</div>
+          ) : pods.length === 0 ? (
+            <div className="text-xs text-theme-text-tertiary">No pods are scheduled on this node.</div>
+          ) : matching.length === 0 ? (
+            <div className="text-xs text-theme-text-tertiary">No pods match “{query.trim()}”.</div>
+          ) : (
+            <div className="space-y-0.5">
+              {visible.map((pod) => {
+                const status = resourceStatus(pod, "Pod");
+                const key = `${pod.metadata?.namespace}/${pod.metadata?.name}`;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-theme-hover"
+                    onClick={() => onNavigate("Pod", pod.metadata?.name ?? "", pod.metadata?.namespace)}
+                    title={`Open Pod ${key}`}
+                  >
+                    <span className={`badge-sm shrink-0 ${toneClass(status.tone)}`}>{status.text}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                      {pod.metadata?.name}
+                    </span>
+                    <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
+                  </button>
+                );
+              })}
+              {matching.length > visible.length ? (
+                <button
+                  type="button"
+                  className="mt-1 w-full rounded-md border border-theme-border-subtle px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
+                  onClick={() => setExpanded(true)}
+                >
+                  Show all {matching.length} {term ? "matching " : ""}pods
+                </button>
+              ) : null}
+              {truncated ? (
+                <div className="pt-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                  The API truncated this list at {PODS_LIMIT} pods.
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          )}
         </div>
-      )}
-    </DetailSection>
+      </Collapse>
+    </div>
   );
 }
 
@@ -260,16 +319,31 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
   const hasPlatform = Boolean(instanceType || zone || region || nodePool || machineFamily);
 
   const inUse = {
-    cpu: metrics?.cpu,
-    memory: metrics?.memory,
     pods: pods.length,
   };
 
+  const extraCapacityEntries = useMemo(() => {
+    const known = new Set(["cpu", "memory", "pods", "ephemeral-storage"]);
+    return [...new Set([...Object.keys(capacity), ...Object.keys(allocatable)])]
+      .filter((key) => !known.has(key) && key.length > 0)
+      .sort((left, right) => left.localeCompare(right))
+      .map((key) => ({
+        key,
+        label: nodeResourceLabel(key),
+        icon: key.startsWith("hugepages-") ? (
+          <Database className="h-3.5 w-3.5" />
+        ) : key.includes("/") ? (
+          <Cpu className="h-3.5 w-3.5" />
+        ) : (
+          <Server className="h-3.5 w-3.5" />
+        ),
+      }));
+  }, [capacity, allocatable]);
+
   const capacityEntries = [
-    { key: "cpu", label: "CPU", icon: <Cpu className="h-3.5 w-3.5" /> },
-    { key: "memory", label: "Memory", icon: <Database className="h-3.5 w-3.5" /> },
     { key: "pods", label: "Pods", icon: <Box className="h-3.5 w-3.5" /> },
     { key: "ephemeral-storage", label: "Ephemeral storage", icon: <Server className="h-3.5 w-3.5" /> },
+    ...extraCapacityEntries,
   ];
 
   const usageRows = [
@@ -354,6 +428,10 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         </DetailSection>
       ) : null}
 
+      <DetailSection title="Conditions" icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
+        <ConditionsList conditions={status.conditions ?? []} />
+      </DetailSection>
+
       <DetailSection title="Resource usage" icon={<Cpu />} defaultOpen={Boolean(metrics)}>
         {!metrics ? (
           <div className="text-xs text-theme-text-tertiary">
@@ -394,55 +472,72 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         )}
       </DetailSection>
 
-      <DetailSection title="Capacity" icon={<Cpu />}>
-        <div className="space-y-2">
+      <DetailSection
+        title="Capacity"
+        icon={<Cpu />}
+        count={capacityEntries.length}
+        defaultOpen={false}
+      >
+        <div className="space-y-3">
           {capacityEntries.map((entry) => {
             const cap = capacity[entry.key];
             const alloc = allocatable[entry.key];
-            const used =
-              entry.key === "cpu"
-                ? inUse.cpu !== undefined
-                  ? formatCpu(inUse.cpu)
-                  : undefined
-                : entry.key === "memory"
-                  ? inUse.memory !== undefined
-                    ? formatBytes(inUse.memory)
-                    : undefined
-                  : entry.key === "pods"
-                    ? String(inUse.pods)
-                    : undefined;
+            const allocValue = entry.key === "pods" ? parseQuantityCount(allocatable.pods) : undefined;
+            const usedValue = entry.key === "pods" ? inUse.pods : undefined;
+            const percent =
+              allocValue !== undefined && allocValue > 0 && usedValue !== undefined
+                ? (usedValue / allocValue) * 100
+                : null;
+            const bar =
+              percent === null
+                ? "bg-theme-text-disabled/20"
+                : percent > 85
+                  ? "bg-status-error-fill"
+                  : percent > 60
+                    ? "bg-status-warning-fill"
+                    : "bg-status-success-fill";
             return (
-              <div key={entry.key} className="card-inner">
-                <div className="mb-1 flex items-center gap-1.5 text-xs font-medium text-theme-text-secondary">
-                  {entry.icon}
-                  {entry.label}
+              <div key={entry.key} className="card-inner-lg">
+                <div className="mb-1.5 flex items-baseline justify-between text-xs">
+                  <span className="flex items-center gap-1.5 font-medium text-theme-text-primary">
+                    {entry.icon}
+                    {entry.label}
+                  </span>
+                  <span className="text-theme-text-tertiary">
+                    Capacity {capacityRow(cap, entry.key)}
+                  </span>
                 </div>
-                <div className="space-y-0.5 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-theme-text-tertiary">Capacity</span>
-                    <span className="tabular-nums text-theme-text-primary">{capacityRow(cap, entry.key)}</span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-theme-text-tertiary">Allocatable</span>
-                    <span className="tabular-nums text-theme-text-primary">{capacityRow(alloc, entry.key)}</span>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-theme-text-tertiary">In use</span>
-                    <span className="tabular-nums font-medium text-theme-text-primary">{used ?? "–"}</span>
-                  </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-lg font-semibold text-theme-text-primary">
+                    {usedValue !== undefined ? usedValue : "–"}
+                  </span>
+                  <span className="text-xs text-theme-text-tertiary">
+                    / {capacityRow(alloc, entry.key)} allocatable
+                  </span>
                 </div>
+                <div
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-theme-elevated"
+                  title={
+                    percent === null
+                      ? "Usage is not reported for this resource."
+                      : `${Math.round(percent)}% used`
+                  }
+                >
+                  <div
+                    className={`h-full rounded-full ${bar}`}
+                    style={{ width: `${Math.min(100, percent ?? 0)}%` }}
+                  />
+                </div>
+                {percent === null ? (
+                  <div className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                    Usage is not reported for this resource.
+                  </div>
+                ) : null}
               </div>
             );
           })}
         </div>
-        {metricsUnavailable ? (
-          <div className="mt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-            Usage is unavailable: {metricsUnavailable}
-          </div>
-        ) : null}
       </DetailSection>
-
-
 
       <NodePodsSection
         pods={pods}
@@ -488,10 +583,6 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
             </span>
           </Tooltip>
         )}
-      </DetailSection>
-
-      <DetailSection title="Conditions" icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
-        <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
     </div>
   );

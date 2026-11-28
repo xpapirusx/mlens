@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Filter } from "lucide-react";
 import { parseLogfmt, parseZapConsole, tokenizeJson, unescapeJsonStrings, type ZapConsoleRecord } from "./log-format";
 import { selectLevelField, selectPostgresRecord } from "./log-level";
@@ -35,6 +35,13 @@ export function StructuredLogLine({
   const palette = useLogPalette();
   // null = user hasn't toggled this line; defer to the global structured mode.
   const [localExpanded, setLocalExpanded] = useState<boolean | null>(null);
+  // Switching Compact ↔ Expanded is a global command: drop per-line overrides
+  // so every structured line follows the new mode. Without this, a line the
+  // user expanded once stayed open in Compact (and a collapsed one stayed
+  // closed in Expanded), which looked like the mode switch was ignored.
+  useEffect(() => {
+    setLocalExpanded(null);
+  }, [defaultExpanded]);
   const expanded = localExpanded ?? defaultExpanded ?? false;
 
   const parsed = useMemo(() => {

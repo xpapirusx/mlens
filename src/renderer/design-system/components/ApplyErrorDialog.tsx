@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, CircleExclamationPoint, Copy, X } from "lucide-react";
 import { Button } from "./Button";
 import { useModalLayer } from "../../lib/overlay";
+import { copyText } from "../../lib/clipboard";
 
 export interface ApplyErrorDetails {
   title: string;
@@ -45,7 +46,7 @@ export function ApplyErrorDialog({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(error.message);
+      copyText(error.message, "Error copied");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {

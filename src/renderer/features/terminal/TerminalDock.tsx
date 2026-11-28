@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -13,24 +13,33 @@ import {
   X,
 } from "lucide-react";
 import { useSessionStore, type DockTab } from "../../stores/session-store";
-import { useCatalogStore } from "../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
 import { cn } from "../../lib/cn";
 import { hasOverlay } from "../../lib/overlay";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
-import { TerminalView } from "./TerminalView";
+// xterm.js and its addons are only needed once a terminal tab exists, so they
+// are split out of the renderer entry chunk.
+const TerminalView = lazy(() =>
+  import("./TerminalView").then((module) => ({ default: module.TerminalView })),
+);
 import { YamlDockTab } from "./YamlDockTab";
 import { LogsDockTab } from "./LogsDockTab";
 import { TerminalLauncher, type TerminalMode } from "./TerminalLauncher";
+import { dockYamlDraftKey } from "../../lib/yaml-drafts";
 
 export function TerminalDock({ clusterId, active }: { clusterId: string; active: boolean }) {
   // A14: the dock reads only its own slice — kindState/search writes above
   // no longer re-render every terminal.
   const dock = useSessionStore((state) => state.sessions[clusterId]?.dock);
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    dockFontSize: current?.dockFontSize,
+    fontScale: current?.fontScale,
+  }));
   const openTerminal = useSessionStore((state) => state.openTerminal);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
   const closeTerminal = useSessionStore((state) => state.closeTerminal);
+  const reorderDockTab = useSessionStore((state) => state.reorderDockTab);
   const selectTerminal = useSessionStore((state) => state.selectTerminal);
   const setDock = useSessionStore((state) => state.setDock);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
@@ -42,6 +51,9 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   });
   const [dirtyTabs, setDirtyTabs] = useState<Set<string>>(() => new Set());
   const [pendingClose, setPendingClose] = useState<{ id: string; title: string } | null>(null);
+  const [draggingTab, setDraggingTab] = useState<string | null>(null);
+  const [dragOverTab, setDragOverTab] = useState<string | null>(null);
+  const suppressTabClick = useRef(false);
   const previousHeight = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   /** Viewport y of the dock's bottom edge (it sits above the status bar). */
@@ -188,9 +200,46 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   aria-selected={active}
                   aria-label={tab.title}
                   tabIndex={0}
-                  className="dock-tab group cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60"
+                  draggable
+                  onDragStart={(event) => {
+                    suppressTabClick.current = true;
+                    setDraggingTab(tab.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", tab.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggingTab(null);
+                    setDragOverTab(null);
+                    window.setTimeout(() => {
+                      suppressTabClick.current = false;
+                    }, 0);
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    if (draggingTab !== tab.id) setDragOverTab(tab.id);
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                      setDragOverTab((current) => (current === tab.id ? null : current));
+                    }
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const sourceId = draggingTab ?? event.dataTransfer.getData("text/plain");
+                    if (sourceId) reorderDockTab(clusterId, sourceId, tab.id);
+                    setDraggingTab(null);
+                    setDragOverTab(null);
+                    suppressTabClick.current = false;
+                  }}
+                  className={cn(
+                    "dock-tab group cursor-pointer outline-none focus-ring-inset",
+                    draggingTab === tab.id && "opacity-40",
+                    dragOverTab === tab.id && draggingTab !== tab.id && "ring-1 ring-inset ring-skyhook-500/60",
+                  )}
                   data-active={active}
                   onClick={() => {
+                    if (suppressTabClick.current) return;
                     selectTerminal(clusterId, tab.id);
                     setDock(clusterId, { open: true });
                   }}
@@ -244,16 +293,18 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-theme-border bg-theme-base/70 p-0.5">
           <button
             type="button"
-            className="shell-icon-button h-6 w-6"
+            className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
             title="New local terminal (⌘T)"
             aria-label="New local terminal"
             onClick={() => openTerminal(clusterId, { type: "local" })}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <SquareTerminal className="h-3.5 w-3.5" />
+            <span>Terminal</span>
+            <Plus className="h-3 w-3" />
           </button>
           <Menu
             width={250}
-            align="end"
+            align="start"
             trigger={({ toggle }) => (
               <button
                 type="button"
@@ -367,6 +418,9 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   target={tab.target}
                   startEditing={tab.startEditing}
                   editRequest={tab.editRequest}
+                  draftKey={dockYamlDraftKey(clusterId, tab.id)}
+                  initialYaml={tab.initialYaml}
+                  seed={tab.seed}
                   onDirtyChange={(dirty) =>
                     setDirtyTabs((current) => {
                       const has = current.has(tab.id);
@@ -387,7 +441,9 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   container={tab.container}
                 />
               ) : (
-                <TerminalView key={tab.id} target={tab.target} active={active && tab.id === activeTab?.id} />
+                <Suspense key={tab.id} fallback={<div className="flex-1 bg-theme-base" />}>
+                  <TerminalView target={tab.target} active={active && tab.id === activeTab?.id} />
+                </Suspense>
               ),
             )
           )}

@@ -10,8 +10,8 @@
 
   /* Text scale follows the fontScale setting (Tailwind's default values, wrapped
      in calc) so text-* utilities scale without touching the rem-anchored layout. */
-  --text-2xs: calc(0.625rem * var(--font-scale, 1));
-  --text-2xs--line-height: calc(0.875rem * var(--font-scale, 1));
+  --text-2xs: calc(0.6875rem * var(--font-scale, 1));
+  --text-2xs--line-height: calc(1rem * var(--font-scale, 1));
   --text-xs: calc(0.75rem * var(--font-scale, 1));
   --text-xs--line-height: calc(1rem * var(--font-scale, 1));
   --text-sm: calc(0.875rem * var(--font-scale, 1));

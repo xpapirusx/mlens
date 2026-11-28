@@ -179,7 +179,7 @@ export function PolicySection({
                     <div className="text-xs text-theme-text-secondary">{finding.message}</div>
                   ) : null}
                   {finding.severity ? (
-                    <div className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">severity: {finding.severity}</div>
+                    <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">severity: {finding.severity}</div>
                   ) : null}
                 </div>
               </div>

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { KubeObject, ResourceKey } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
 import { helmDetailRow } from "../../lib/helm";
+import { equalitySelector, listAllItems } from "../../lib/list-all";
 import { resourceStatus, isBuiltinApiVersion } from "../../lib/status";
+
+/** Related lists follow up to 5 pages of 1000 per kind. */
+const RELATED_MAX_PAGES = 5;
 
 export interface ResourceObjectState {
   object: KubeObject | null;
@@ -110,15 +114,19 @@ export function useResourceObject(
   return { object, loading, error, lastUpdated, refresh };
 }
 
+import { eventFacts, eventFieldSelector, eventTimestampValue } from "../../lib/events";
+
 export function useEvents(
   clusterId: string,
   ref: ResourceKey | null,
   refreshSeconds: number,
   enabled = true,
-): { events: KubeObject[]; loading: boolean; error: string | null; refresh: () => void } {
+  uid?: string,
+): { events: KubeObject[]; loading: boolean; error: string | null; truncated: boolean; refresh: () => void } {
   const [events, setEvents] = useState<KubeObject[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -127,23 +135,34 @@ export function useEvents(
     const load = async () => {
       setLoading(true);
       try {
-        const result = await call(
-          api.resources.list({
-            clusterId,
-            apiVersion: "v1",
-            kind: "Event",
-            namespace: ref.namespace,
-            fieldSelector: `involvedObject.kind=${ref.kind},involvedObject.name=${ref.name}`,
-            limit: 200,
-          }),
-        );
+        // Follow every page: a busy object can easily have thousands of
+        // events, and a single 200-item page silently hid the older ones.
+        const items: KubeObject[] = [];
+        const selector = eventFieldSelector(ref.kind, ref.name, uid);
+        let continueToken: string | undefined;
+        let pages = 0;
+        do {
+          const result = await call(
+            api.resources.list({
+              clusterId,
+              apiVersion: "v1",
+              kind: "Event",
+              namespace: ref.namespace,
+              fieldSelector: selector,
+              limit: 500,
+              continueToken,
+            }),
+          );
+          items.push(...result.items);
+          continueToken = result.continueToken;
+          pages += 1;
+        } while (continueToken && pages < 20);
         if (disposed) return;
-        const sorted = [...result.items].sort((a, b) => {
-          const left = new Date((a as any).lastTimestamp ?? (a as any).eventTime ?? 0).getTime();
-          const right = new Date((b as any).lastTimestamp ?? (b as any).eventTime ?? 0).getTime();
-          return right - left;
-        });
+        const sorted = items.sort(
+          (left, right) => eventTimestampValue(eventFacts(right)) - eventTimestampValue(eventFacts(left)),
+        );
         setEvents(sorted);
+        setTruncated(Boolean(continueToken));
         setError(null);
       } catch (fetchError) {
         if (!disposed) setError(errorText(fetchError));
@@ -158,9 +177,63 @@ export function useEvents(
       disposed = true;
       window.clearInterval(timer);
     };
-  }, [clusterId, ref, refreshSeconds, enabled, nonce]);
+  }, [clusterId, ref, refreshSeconds, enabled, nonce, uid]);
 
-  return { events, loading, error, refresh: () => setNonce((value) => value + 1) };
+  return { events, loading, error, truncated, refresh: () => setNonce((value) => value + 1) };
+}
+
+/**
+ * Cheap visibility/count probe for the Events tab: one page (`limit=100`) plus
+ * `remainingItemCount`. The full hook only runs when the tab is open;
+ * this lets the tab stay hidden while the object has no events and show the
+ * real count when they start arriving (60s re-check).
+ */
+export function useEventProbe(
+  clusterId: string,
+  ref: ResourceKey | null,
+  enabled = true,
+  uid?: string,
+): number {
+  const [count, setCount] = useState(0);
+  const subject = ref
+    ? `${ref.apiVersion}|${ref.kind}|${ref.namespace ?? ""}|${ref.name}|${uid ?? ""}`
+    : "";
+
+  useEffect(() => {
+    if (!enabled || !ref) return;
+    let disposed = false;
+    const load = async () => {
+      try {
+        const result = await call(
+          api.resources.list({
+            clusterId,
+            apiVersion: "v1",
+            kind: "Event",
+            namespace: ref.namespace,
+            fieldSelector: eventFieldSelector(ref.kind, ref.name, uid),
+            // One page is enough for the badge and the tab visibility: exact
+            // for ordinary objects, and bounded when a noisy object has more.
+            limit: 100,
+          }),
+        );
+        if (!disposed) {
+          setCount(result.items.length + (result.remainingItemCount ?? 0));
+        }
+      } catch {
+        if (!disposed) setCount(0);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+    // `ref` is captured through `subject`; its identity changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clusterId, subject, enabled]);
+
+  return count;
 }
 
 export interface ServiceEndpointsState {
@@ -440,6 +513,16 @@ export interface OwnerChainEntry {
   note?: string;
 }
 
+/** Stable key for an owner-chain node (also used by the Map layout). */
+export function ownerChainKey(entry: {
+  apiVersion: string;
+  kind: string;
+  namespace?: string;
+  name: string;
+}): string {
+  return `${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`;
+}
+
 const OWNER_CHAIN_MAX_LEVELS = 8;
 const OWNER_CHAIN_MAX_FETCHES = 16;
 
@@ -453,8 +536,14 @@ export function useOwnerChain(
   clusterId: string,
   object: KubeObject | null,
   enabled = true,
-): { levels: OwnerChainEntry[][]; loading: boolean; error: string | null } {
+): {
+  levels: OwnerChainEntry[][];
+  links: Array<{ child: string; owner: string }>;
+  loading: boolean;
+  error: string | null;
+} {
   const [levels, setLevels] = useState<OwnerChainEntry[][]>([]);
+  const [links, setLinks] = useState<Array<{ child: string; owner: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const subject = object
@@ -464,6 +553,7 @@ export function useOwnerChain(
   useEffect(() => {
     if (!enabled || !object) {
       setLevels([]);
+      setLinks([]);
       setError(null);
       return;
     }
@@ -472,20 +562,42 @@ export function useOwnerChain(
       setLoading(true);
       setError(null);
       const seen = new Set<string>();
+      const collectedLinks: Array<{ child: string; owner: string }> = [];
+      const seenLinks = new Set<string>();
+      const addLink = (child: string, owner: string) => {
+        if (!child || !owner || child === owner) return;
+        const key = `${child}->${owner}`;
+        if (seenLinks.has(key)) return;
+        seenLinks.add(key);
+        collectedLinks.push({ child, owner });
+      };
       let fetches = 0;
-      let frontier: Array<{ ref: { kind: string; apiVersion: string; name: string }; namespace?: string }> = (
-        object.metadata?.ownerReferences ?? []
-      ).map((owner) => ({ ref: owner, namespace: object.metadata?.namespace }));
+      const rootKey = ownerChainKey({
+        apiVersion: object.apiVersion,
+        kind: object.kind,
+        namespace: object.metadata?.namespace,
+        name: object.metadata?.name,
+      });
+      let frontier: Array<{
+        ref: { kind: string; apiVersion: string; name: string };
+        namespace?: string;
+        childKey: string;
+      }> = (object.metadata?.ownerReferences ?? []).map((owner) => ({
+        ref: owner,
+        namespace: object.metadata?.namespace,
+        childKey: rootKey,
+      }));
       const collected: OwnerChainEntry[][] = [];
 
       while (frontier.length > 0 && collected.length < OWNER_CHAIN_MAX_LEVELS && fetches < OWNER_CHAIN_MAX_FETCHES) {
         const level: OwnerChainEntry[] = [];
         const next: typeof frontier = [];
         await Promise.all(
-          frontier.map(async ({ ref, namespace }) => {
-            const key = `${ref.apiVersion}|${ref.kind}|${namespace ?? ""}|${ref.name}`;
+          frontier.map(async ({ ref, namespace, childKey }) => {
+            const key = ownerChainKey(ref);
             if (seen.has(key)) return;
             seen.add(key);
+            addLink(childKey, key);
             fetches += 1;
             try {
               const owner = await call(
@@ -507,7 +619,7 @@ export function useOwnerChain(
                 status: { text: status.text, tone: status.tone },
               });
               for (const parent of owner.metadata?.ownerReferences ?? []) {
-                next.push({ ref: parent, namespace: owner.metadata?.namespace });
+                next.push({ ref: parent, namespace: owner.metadata?.namespace, childKey: key });
               }
             } catch (fetchError) {
               if (disposed) return;
@@ -531,6 +643,7 @@ export function useOwnerChain(
       }
       if (!disposed) {
         setLevels(collected);
+        setLinks(collectedLinks);
         setLoading(false);
       }
     };
@@ -542,7 +655,7 @@ export function useOwnerChain(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clusterId, subject, enabled]);
 
-  return { levels, loading, error };
+  return { levels, links, loading, error };
 }
 
 export interface RelatedItem {
@@ -614,17 +727,27 @@ export function useRelatedResources(
     const kind = isBuiltinApiVersion(ref.apiVersion) ? ref.kind : "";
     const namespace = object.metadata?.namespace;
 
-    const list = async (apiVersion: string, listKind: string, listNamespace?: string, fieldSelector?: string) => {
+    const list = async (
+      apiVersion: string,
+      listKind: string,
+      listNamespace?: string,
+      fieldSelector?: string,
+      labelSelector?: string,
+    ) => {
       try {
-        const result = await call(
-          api.resources.list({
+        // Label selectors are applied by the server, so a namespace with many
+        // Pods is not transferred just to find the few that match.
+        const result = await listAllItems(
+          {
             clusterId,
             apiVersion,
             kind: listKind,
             namespace: listNamespace,
             fieldSelector,
-            limit: 1000,
-          }),
+            labelSelector,
+          },
+          1000,
+          RELATED_MAX_PAGES,
         );
         return result.items.map((item) => ({
           ...item,
@@ -696,7 +819,7 @@ export function useRelatedResources(
         if (["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob"].includes(kind)) {
           const selector = (object.spec as any)?.selector?.matchLabels ?? (object.spec as any)?.template?.metadata?.labels ?? {};
           if (Object.keys(selector).length) {
-            const pods = (await list("v1", "Pod", namespace)).filter((pod) =>
+            const pods = (await list("v1", "Pod", namespace, undefined, equalitySelector(selector))).filter((pod) =>
               matchesSelector(pod.metadata?.labels, selector),
             );
             if (pods.length) output.push({ title: "Pods", items: pods.map((item) => toItem(item, "managed by this workload")) });
@@ -720,7 +843,7 @@ export function useRelatedResources(
         if (kind === "Service") {
           const selector = (object.spec as any)?.selector ?? {};
           if (Object.keys(selector).length) {
-            const pods = (await list("v1", "Pod", namespace)).filter((pod) =>
+            const pods = (await list("v1", "Pod", namespace, undefined, equalitySelector(selector))).filter((pod) =>
               matchesSelector(pod.metadata?.labels, selector),
             );
             if (pods.length) output.push({ title: "Selected pods", items: pods.map((item) => toItem(item, "selected by service")) });

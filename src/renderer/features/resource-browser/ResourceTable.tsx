@@ -9,6 +9,7 @@ import { cn } from "../../lib/cn";
 import { Spinner } from "../../design-system/components/Spinner";
 
 const EMPTY_PINNED = new Set<string>();
+const EMPTY_SELECTED_KEYS = new Set<string>();
 
 interface ResourceTableProps {
   rows: KubeObject[];
@@ -21,8 +22,6 @@ interface ResourceTableProps {
   onContextMenu: (object: KubeObject, event: React.MouseEvent) => void;
   /** Opens the same row menu from the leading "…" button. */
   onRowMenu?: (object: KubeObject, event: React.MouseEvent) => void;
-  /** Click on empty space inside the table (no row, control or header). */
-  onBackgroundClick?: () => void;
   /** Columns frozen to the left edge while the table scrolls horizontally. */
   pinnedKeys?: Set<string>;
   onFilterColumn: (column: ColumnDef, event: React.MouseEvent) => void;
@@ -34,7 +33,8 @@ interface ResourceTableProps {
   emptyState?: React.ReactNode;
   selectionMode?: boolean;
   selectedKeys?: Set<string>;
-  onToggleRow?: (object: KubeObject) => void;
+  onToggleRow?: (object: KubeObject, shiftKey?: boolean) => void;
+  onSelectRows?: (objects: KubeObject[], selected: boolean) => void;
   onToggleAll?: () => void;
   rowHeight?: number;
   /** Row/header font size in px; the global font scale multiplies it. */
@@ -88,7 +88,7 @@ interface TableRowProps {
   onOpen: (object: KubeObject) => void;
   onContextMenu: (object: KubeObject, event: React.MouseEvent) => void;
   onRowMenu?: (object: KubeObject, event: React.MouseEvent) => void;
-  onToggleRow?: (object: KubeObject) => void;
+  onToggleRow?: (object: KubeObject, shiftKey?: boolean) => void;
   setHighlight: (index: number) => void;
 }
 
@@ -144,14 +144,20 @@ const TableRow = memo(function TableRow({
           ? "selection-strong"
           : highlighted
             ? "selection selection-ring"
-            : "hover:bg-theme-hover/40",
+            : "hover:bg-theme-hover/100",
       )}
       style={{
         top,
         height: rowHeight,
         gridTemplateColumns: gridTemplate,
       }}
-      onClick={() => {
+      onClick={(event) => {
+        if (selectionMode && event.shiftKey) {
+          event.preventDefault();
+          setHighlight(index);
+          onToggleRow?.(object, true);
+          return;
+        }
         setHighlight(index);
         onOpen(object);
       }}
@@ -167,7 +173,7 @@ const TableRow = memo(function TableRow({
           className={cn("flex items-center justify-center", borders && "border-r-subtle")}
           onClick={(event) => {
             event.stopPropagation();
-            onToggleRow?.(object);
+            onToggleRow?.(object, event.shiftKey);
           }}
         >
           <input
@@ -179,7 +185,7 @@ const TableRow = memo(function TableRow({
               if (event.key !== " " && event.key !== "Enter") return;
               event.preventDefault();
               event.stopPropagation();
-              onToggleRow?.(object);
+              onToggleRow?.(object, event.shiftKey);
             }}
             className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
           />
@@ -298,8 +304,9 @@ export function ResourceTable({
   loading,
   emptyState,
   selectionMode = true,
-  selectedKeys = new Set<string>(),
+  selectedKeys = EMPTY_SELECTED_KEYS,
   onToggleRow,
+  onSelectRows,
   onToggleAll,
   rowHeight = 36,
   borders = true,
@@ -316,7 +323,6 @@ export function ResourceTable({
   nodePodCounts,
   hideRowMenu,
   onRowMenu,
-  onBackgroundClick,
   pinnedKeys = EMPTY_PINNED,
 }: ResourceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -324,6 +330,10 @@ export function ResourceTable({
   // the toolbar or other screens. `text-sm`/`text-xs` utilities are declared in
   // terms of `--font-scale`, so they scale along with every cell.
   const tableFontScale = Math.max(0.5, fontScale) * (tableTextSize / 14);
+  // The height setting is a minimum, not a hard clip: at a large font scale
+  // 14px text in a 36px row would overlap the next line. Grow the row just
+  // enough for the current text ramp while keeping the user's density choice.
+  const effectiveRowHeight = Math.max(rowHeight, Math.round(tableTextSize * fontScale * 1.45 + 10));
   const [highlight, setHighlight] = useState(-1);
   const [previewWidths, setPreviewWidths] = useState<Record<string, number>>({});
   // A short `top` transition when the list gains/loses rows, so an inserted
@@ -348,7 +358,7 @@ export function ResourceTable({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => rowHeight,
+    estimateSize: () => effectiveRowHeight,
     overscan: 16,
   });
 
@@ -420,8 +430,37 @@ export function ResourceTable({
 
   // A16: stable wrappers for the inline closures the browser passes in — the
   // row memo would otherwise see new function identities on every render.
-  const latest = useRef({ onOpen, onContextMenu, onRowMenu, onToggleRow, onSelectNamespace, onOpenNode, onOpenRef });
-  latest.current = { onOpen, onContextMenu, onRowMenu, onToggleRow, onSelectNamespace, onOpenNode, onOpenRef };
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const selectedKeysRef = useRef(selectedKeys);
+  selectedKeysRef.current = selectedKeys;
+  const selectionAnchor = useRef<number | null>(null);
+  const tableRowKey = (object: KubeObject) =>
+    object.metadata?.uid ?? `${object.metadata?.namespace}/${object.metadata?.name}`;
+  useEffect(() => {
+    selectionAnchor.current = null;
+  }, [columns]);
+
+  const latest = useRef({
+    onOpen,
+    onContextMenu,
+    onRowMenu,
+    onToggleRow,
+    onSelectRows,
+    onSelectNamespace,
+    onOpenNode,
+    onOpenRef,
+  });
+  latest.current = {
+    onOpen,
+    onContextMenu,
+    onRowMenu,
+    onToggleRow,
+    onSelectRows,
+    onSelectNamespace,
+    onOpenNode,
+    onOpenRef,
+  };
   const openRow = useCallback((object: KubeObject) => latest.current.onOpen(object), []);
   const contextRow = useCallback(
     (object: KubeObject, event: React.MouseEvent) => latest.current.onContextMenu(object, event),
@@ -431,7 +470,28 @@ export function ResourceTable({
     (object: KubeObject, event: React.MouseEvent) => latest.current.onRowMenu?.(object, event),
     [],
   );
-  const toggleRow = useCallback((object: KubeObject) => latest.current.onToggleRow?.(object), []);
+  const toggleRow = useCallback((object: KubeObject, shiftKey = false) => {
+    const currentRows = rowsRef.current;
+    const key = tableRowKey(object);
+    const index = currentRows.findIndex((row) => tableRowKey(row) === key);
+    if (shiftKey && selectionAnchor.current !== null && index >= 0) {
+      const start = Math.min(selectionAnchor.current, index);
+      const end = Math.max(selectionAnchor.current, index);
+      const range = currentRows.slice(start, end + 1);
+      const select = !selectedKeysRef.current.has(key);
+      if (latest.current.onSelectRows) {
+        latest.current.onSelectRows(range, select);
+      } else {
+        for (const row of range) {
+          const rowKey = tableRowKey(row);
+          if (select !== selectedKeysRef.current.has(rowKey)) latest.current.onToggleRow?.(row);
+        }
+      }
+      return;
+    }
+    latest.current.onToggleRow?.(object);
+    selectionAnchor.current = index;
+  }, []);
   const selectNamespace = useCallback(
     (namespace: string) => latest.current.onSelectNamespace?.(namespace),
     [],
@@ -448,24 +508,45 @@ export function ResourceTable({
       if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("button, input, a, [role='columnheader']")) return;
-      if (event.key === "ArrowDown") {
+      if (rows.length === 0) return;
+      const moveTo = (next: number) => {
+        const clamped = Math.max(0, Math.min(rows.length - 1, next));
+        setHighlight(clamped);
+        virtualizer.scrollToIndex(clamped, { align: "auto" });
+        if (event.shiftKey && selectionAnchor.current !== null) {
+          const start = Math.min(selectionAnchor.current, clamped);
+          const end = Math.max(selectionAnchor.current, clamped);
+          latest.current.onSelectRows?.(rows.slice(start, end + 1), true);
+        } else {
+          selectionAnchor.current = clamped;
+        }
+      };
+      const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 400) / effectiveRowHeight));
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
         event.preventDefault();
-        setHighlight((value) => {
-          const next = Math.min(rows.length - 1, value + 1);
-          virtualizer.scrollToIndex(next, { align: "auto" });
-          return next;
-        });
+        onToggleAll?.();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        moveTo(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        moveTo(rows.length - 1);
+      } else if (event.key === "PageDown") {
+        event.preventDefault();
+        moveTo((highlight < 0 ? 0 : highlight) + page);
+      } else if (event.key === "PageUp") {
+        event.preventDefault();
+        moveTo((highlight < 0 ? 0 : highlight) - page);
+      } else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        moveTo((highlight < 0 ? -1 : highlight) + 1);
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
-        setHighlight((value) => {
-          const next = Math.max(0, value - 1);
-          virtualizer.scrollToIndex(next, { align: "auto" });
-          return next;
-        });
+        moveTo((highlight < 0 ? 1 : highlight) - 1);
       } else if (event.key === " " && highlight >= 0) {
         event.preventDefault();
         const row = rows[highlight];
-        if (row) onToggleRow?.(row);
+        if (row) toggleRow(row, event.shiftKey);
       } else if (event.key === "Enter" && highlight >= 0) {
         const row = rows[highlight];
         if (row) onOpen(row);
@@ -479,7 +560,7 @@ export function ResourceTable({
         setHighlight(-1);
       }
     },
-    [rows, highlight, onOpen, onToggleRow, virtualizer],
+    [rows, highlight, onOpen, onToggleAll, effectiveRowHeight, virtualizer, toggleRow],
   );
 
   return (
@@ -494,12 +575,7 @@ export function ResourceTable({
       style={{ "--font-scale": String(tableFontScale) } as CSSProperties}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onClick={(event) => {
-        const target = event.target as HTMLElement;
-        if (target.closest('[role="row"], button, input, [role="columnheader"], [role="menuitem"]')) return;
-        onBackgroundClick?.();
-      }}
-      className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60"
+      className="relative min-h-0 flex-1 overflow-auto outline-none focus-ring-inset"
     >
       <div style={{ minWidth }}>
         <div
@@ -544,7 +620,7 @@ export function ResourceTable({
                     : undefined
                 }
                 className={cn(
-                  "group/th relative flex min-w-0 items-center gap-1 text-[calc(12px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-skyhook-500/60",
+                  "group/th relative flex min-w-0 items-center gap-1 text-[calc(12px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-secondary focus-ring-inset",
                   column.compact ? "px-2" : "px-4",
                   stickyOffsets.has(column.key) && "bg-theme-base",
                   index !== columns.length - 1 && borders && "border-r-subtle",
@@ -684,7 +760,7 @@ export function ResourceTable({
                   top={virtualRow.start}
                   gridTemplate={gridTemplate}
                   stickyOffsets={stickyOffsets}
-                  rowHeight={rowHeight}
+                  rowHeight={effectiveRowHeight}
                   borders={borders}
                   // A smooth top transition is a small-list nicety. On a 10k
                   // inventory the watch inserts rows continuously; animating

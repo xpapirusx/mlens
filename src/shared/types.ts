@@ -34,12 +34,69 @@ export type ColorTheme =
   | "om"
   | "vim"
   | "white"
+  | "ayu"
+  | "ayu-mirage"
+  | "graphite"
+  | "solarized"
+  | "high-contrast"
   | "t-theme"
   | "t-theme-black"
   | "tg-theme"
   | "tg-theme-black"
   | "m-theme"
   | "m-theme-black";
+
+/** CSS token name (without the leading `--`) → color value. */
+export type ThemeColorMap = Record<string, string>;
+
+export interface CustomThemeVariant {
+  /** Shell tokens, e.g. `bg-surface`, `text-primary`, `color-brand`. */
+  colors: ThemeColorMap;
+  /** xterm palette keys: background, foreground, black … brightWhite. */
+  terminalColors?: ThemeColorMap;
+}
+
+export interface CustomTheme {
+  apiVersion: "mlens.app/v1";
+  kind: "Theme";
+  metadata: {
+    name: string;
+    labels?: Record<string, string>;
+    annotations?: Record<string, string>;
+  };
+  spec: {
+    displayName: string;
+    description?: string;
+    author?: string;
+    dark?: CustomThemeVariant;
+    light?: CustomThemeVariant;
+  };
+}
+
+export interface ThemeFileError {
+  file: string;
+  error: string;
+}
+
+export interface ThemeList {
+  themes: CustomTheme[];
+  errors: ThemeFileError[];
+}
+
+export interface ThemeImportResult {
+  status: "imported" | "canceled" | "invalid" | "conflict";
+  theme?: CustomTheme;
+  /** For a conflict: which theme/file the import would replace. */
+  displayName?: string;
+  importId?: string;
+  error?: string;
+}
+
+export interface ThemeExportResult {
+  status: "exported" | "canceled" | "invalid";
+  path?: string;
+  error?: string;
+}
 
 export interface KubeconfigSource {
   path: string;
@@ -227,6 +284,13 @@ export interface ResourceCountResult {
   error?: string;
 }
 
+export interface NodePodCountsRequest {
+  clusterId: ClusterId;
+}
+
+/** Scheduled Pod count per node name; computed in main, never a Pod list. */
+export type NodePodCounts = Record<string, number>;
+
 export interface LogRequest {
   streamId: string;
   clusterId: ClusterId;
@@ -263,6 +327,64 @@ export interface ExecRequest {
   mode?: "exec" | "attach";
 }
 
+/** A Pod filesystem request; every path is absolute inside the container. */
+export interface PodFilesRequest {
+  clusterId: ClusterId;
+  namespace: string;
+  pod: string;
+  container: string;
+  path: string;
+}
+
+/** One entry returned by the Pod file browser (`ls` over `pods/exec`). */
+export interface PodFileEntry {
+  name: string;
+  /** `symlink` keeps the link visible; `isDirectory` follows it. */
+  type: "file" | "dir" | "symlink" | "other";
+  /** True for directories and symlinks that resolve to a directory. */
+  isDirectory: boolean;
+  size?: number;
+  modifiedAt?: string;
+  /** Octal permission bits, e.g. `0644`. */
+  mode?: string;
+  linkTarget?: string;
+}
+
+export interface PodFilesListResult {
+  /** The normalized absolute directory that was listed. */
+  path: string;
+  entries: PodFileEntry[];
+}
+
+export interface PodFilesDownloadRequest extends PodFilesRequest {
+  /** Correlates the download with `podFiles.cancel`. */
+  requestId: string;
+  /** A folder is exported as a gzip-compressed tar archive. */
+  isDirectory: boolean;
+}
+
+/** Read-only text preview for the Monaco file viewer (P2a). */
+export interface PodFilesReadResult {
+  path: string;
+  /** UTF-8 text; absent for a binary file. */
+  text?: string;
+  /** A NUL byte in the first 8 KiB marks the file as binary. */
+  binary: boolean;
+  /** The file is larger than the preview cap; `text` holds the first part. */
+  truncated: boolean;
+  /** Bytes returned (or the cap when truncated). */
+  bytes: number;
+}
+
+export interface PodFilesDownloadResult {
+  canceled: boolean;
+  /** Local file written on success. */
+  path?: string;
+  bytes?: number;
+  /** The saved item was revealed in the OS file manager. */
+  revealed?: boolean;
+}
+
 export interface LocalTerminalRequest {
   sessionId: string;
   cwd?: string;
@@ -293,6 +415,19 @@ export interface PodContainerPort {
   protocol?: string;
 }
 
+export interface DebugPodRequest {
+  clusterId: ClusterId;
+  namespace: string;
+  pod: string;
+  image?: string;
+  /** Optional app container whose namespaces/processes the debugger joins. */
+  targetContainer?: string;
+}
+
+export interface DebugPodResult {
+  container: string;
+}
+
 export interface PodContainerInfo {
   name: string;
   image: string;
@@ -302,6 +437,10 @@ export interface PodContainerInfo {
   startedAt?: string;
   /** Declared container ports, used by the port-forward picker. */
   ports: PodContainerPort[];
+  /** Init container: runs before the app containers and is usually terminated. */
+  init?: boolean;
+  /** Ephemeral debug container added at runtime via `kubectl debug`. */
+  ephemeral?: boolean;
 }
 
 export interface PodSummary {
@@ -422,6 +561,10 @@ export interface MetricsHistory {
 
 /** Catalog cluster list ordering; remembered across sessions. */
 export type CatalogSort = "status" | "name" | "recent" | "source";
+/** Which resource counts the sidebar fetches: open page, none, or every kind. */
+export type CatalogCountsMode = "active" | "none" | "all";
+/** Cluster overview presentation: cards or a compact list. */
+export type OverviewStyle = "cards" | "compact";
 
 /** Regex → colour rule for cluster avatars/tiles (checked top to bottom). */
 export interface ClusterColorRule {
@@ -506,22 +649,51 @@ export interface AppMetrics {
   memoryBytes: number;
 }
 
+/** Result of checking the configured local shell binary. */
+export interface ShellPathStatus {
+  path: string;
+  /** Absolute binary found on the process PATH; absent when missing. */
+  resolved?: string;
+  exists: boolean;
+  executable: boolean;
+}
+
+export interface HotbarFolder {
+  id: string;
+  name: string;
+  clusters: ClusterId[];
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   colorTheme: ColorTheme;
+  /** User theme from the themes folder; empty means use colorTheme. */
+  customTheme: string;
+  /** Accent override for both modes; empty means the theme's own accent. */
+  accentColor: string;
   kubeconfigPaths: string[];
   /** Folders/files scanned for kubeconfigs and watched for changes. */
   kubeconfigSyncPaths: string[];
   /** Kubeconfig files added by the sync scanner (removed when they disappear). */
   kubeconfigSyncManaged: string[];
+  /** Explicit PATH entries for exec plugins/terminals; takes precedence. */
+  customPath: string;
   favorites: ClusterId[];
   recentClusters: Array<{ id: ClusterId; openedAt: number }>;
   /** User drag order of the open cluster tabs (newest unknown ids go last). */
   clusterTabOrder: ClusterId[];
   /** Last sort chosen in the cluster catalog. */
   catalogSort: CatalogSort;
+  /** Sidebar resource counts: the open page (default), none, or all kinds. */
+  catalogCountsMode: CatalogCountsMode;
+  /** Cluster overview layout: cards (default) or a compact list. */
+  clusterOverviewStyle: OverviewStyle;
   /** Manual colour per cluster (hotbar context menu); wins over regex rules. */
   clusterColors: Record<ClusterId, string>;
+  /** Custom hotbar tile name per cluster; empty means derive from the name. */
+  hotbarNames: Record<ClusterId, string>;
+  /** Clusters grouped into one hotbar folder tile. */
+  hotbarFolders: HotbarFolder[];
   /** First matching regex rule paints a cluster; no match → seeded colour. */
   clusterColorRules: ClusterColorRule[];
   /** Default outbound proxy for every cluster (manual/system). */
@@ -536,6 +708,15 @@ export interface AppSettings {
   clusterProxies: Record<ClusterId, ClusterProxySettings>;
   /** Show horizontal row separators and the header divider in resource tables. */
   tableBorders: boolean;
+  /** Show the Map graph tab in resource details. Off by default. */
+  mapTab: boolean;
+  /** Show the Pod Files tab; only rendered while the Pod is Running. On by default. */
+  filesTab: boolean;
+  /**
+   * Open the guided create form for common kinds. Off by default: Create goes
+   * straight to the YAML dock. The form still preselects the current kind.
+   */
+  guidedCreate: boolean;
   /** Animate mouse-wheel scrolling; trackpads keep native scrolling. */
   smoothMouseWheel: boolean;
   /** Show aggregate CPU/RAM usage in the status bar; off by default. */
@@ -564,6 +745,8 @@ export interface AppSettings {
   terminalTheme: TerminalThemeMode;
   /** Pod log viewer palette: match the shell, or force dark/light. */
   logTheme: LogThemeMode;
+  /** Pod log text size in px before the global font scale is applied. */
+  logFontSize: number;
   defaultShell?: string;
   confirmBeforeDelete: boolean;
   showSystemNamespaces: boolean;
@@ -684,6 +867,8 @@ export interface PortForwardRequest {
   clusterId: ClusterId;
   namespace: string;
   pod: string;
+  /** When set, the forward retargets a new pod of this Service after a restart. */
+  service?: string;
   remotePort: number;
   localPort?: number;
 }
@@ -696,6 +881,8 @@ export interface PortForwardInfo {
   remotePort: number;
   localPort: number;
   startedAt: number;
+  /** Service-backed forwards resolve a fresh pod on each new connection. */
+  service?: string;
 }
 
 export interface NamespaceInfo {

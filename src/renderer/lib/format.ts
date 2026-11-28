@@ -92,12 +92,20 @@ export function parseCpu(value?: string | number): number | undefined {
 
 /** Parses Kubernetes memory quantities into bytes. */
 export function parseMemory(value?: string | number): number | undefined {
-  if (value === undefined || value === null) return undefined;
+  if (value === undefined || value === null || value === "") return undefined;
   if (typeof value === "number") return value;
-  const match = /^([0-9.]+)([a-zA-Z]*)$/.exec(String(value).trim());
+  const text = String(value).trim();
+  // Kubernetes quantities may use decimal exponents (`1e3`, `1E-3`).
+  const scientific = /^([0-9.]+)[eE]([+-]?\d+)$/.exec(text);
+  if (scientific) {
+    const amount = Number(scientific[1]);
+    const exponent = Number(scientific[2]);
+    return Number.isFinite(amount) && Number.isFinite(exponent) ? amount * 10 ** exponent : undefined;
+  }
+  const match = /^([0-9.]+)([a-zA-Zµ]*)$/.exec(text);
   if (!match) return undefined;
   const amount = Number(match[1]);
-  if (Number.isNaN(amount)) return undefined;
+  if (!Number.isFinite(amount)) return undefined;
   const units: Record<string, number> = {
     "": 1,
     k: 1e3,
@@ -107,6 +115,10 @@ export function parseMemory(value?: string | number): number | undefined {
     T: 1e12,
     P: 1e15,
     E: 1e18,
+    m: 1e-3,
+    u: 1e-6,
+    µ: 1e-6,
+    n: 1e-9,
     Ki: 1024,
     Mi: 1024 ** 2,
     Gi: 1024 ** 3,
@@ -114,7 +126,8 @@ export function parseMemory(value?: string | number): number | undefined {
     Pi: 1024 ** 5,
     Ei: 1024 ** 6,
   };
-  return amount * (units[match[2]] ?? 1);
+  const factor = units[match[2]];
+  return factor === undefined ? undefined : amount * factor;
 }
 
 export function formatCpu(millicores?: number): string {

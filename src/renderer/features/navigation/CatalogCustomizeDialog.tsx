@@ -254,7 +254,7 @@ export function CatalogCustomizeDialog({
                   : undefined
               }
               className={cn(
-                "flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 last:border-0 hover:bg-theme-hover/50",
+                "flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 last:border-0 hover:bg-theme-hover/75",
                 draggable && "cursor-grab active:cursor-grabbing",
                 dragOver === row.key && "bg-skyhook-500/10 ring-1 ring-inset ring-skyhook-500/40",
               )}
@@ -331,7 +331,7 @@ export function CatalogCustomizeDialog({
           </div>
         ) : null}
       </div>
-      <p className="mt-2 flex items-start gap-1.5 text-[calc(10px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+      <p className="mt-2 flex items-start gap-1.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
         <SlidersHorizontal className="mt-0.5 h-3 w-3 shrink-0" />
         Drag a kind or a CRD folder onto any group here or in the sidebar to move
         it there. Use ↑/↓ to reorder kinds inside a folder (for example Istio

@@ -104,8 +104,18 @@ describe("parseMemory", () => {
     expect(parseMemory("1.5Gi")).toBe(1.5 * 1024 ** 3);
   });
 
+  it("parses milli, micro, nano and exponent quantities", () => {
+    expect(parseMemory("500m")).toBe(0.5);
+    expect(parseMemory("100u")).toBeCloseTo(100e-6, 12);
+    expect(parseMemory("100µ")).toBeCloseTo(100e-6, 12);
+    expect(parseMemory("5n")).toBeCloseTo(5e-9, 15);
+    expect(parseMemory("1e3")).toBe(1000);
+    expect(parseMemory("1.5E-3")).toBe(0.0015);
+  });
+
   it("rejects missing and malformed values", () => {
     expect(parseMemory(undefined)).toBeUndefined();
+    expect(parseMemory("1Zi")).toBeUndefined();
     expect(parseMemory("1.2.3Mi")).toBeUndefined();
   });
 });

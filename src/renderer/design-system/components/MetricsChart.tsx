@@ -184,7 +184,7 @@ export function MetricsChart({
     <div className={cn("min-w-0", className)}>
       <div className="flex" style={{ height }}>
         <div
-          className="flex shrink-0 flex-col justify-between whitespace-nowrap pr-1 text-right font-mono text-[calc(9px*var(--font-scale))] leading-none text-theme-text-tertiary"
+          className="flex shrink-0 flex-col justify-between whitespace-nowrap pr-1 text-right font-mono text-[length:var(--type-meta)] leading-none text-theme-text-tertiary"
           style={{ width: axisWidth, paddingTop: padTop, paddingBottom: padBottom }}
         >
           <span>{hasPoints ? format(data.domainMax) : ""}</span>
@@ -194,7 +194,7 @@ export function MetricsChart({
 
         <div ref={containerRef} className="relative min-w-0 flex-1">
           {!hasPoints ? (
-            <div className="flex h-full items-center text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+            <div className="flex h-full items-center text-[length:var(--type-meta)] text-theme-text-disabled">
               {emptyLabel}
             </div>
           ) : width > 0 ? (
@@ -308,7 +308,7 @@ export function MetricsChart({
 
           {hoveredPoint ? (
             <div
-              className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded border border-theme-border bg-theme-elevated px-1.5 py-0.5 font-mono text-[calc(9px*var(--font-scale))] text-theme-text-primary shadow-theme-sm"
+              className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded border border-theme-border bg-theme-elevated px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-primary shadow-theme-sm"
               style={{
                 left: Math.min(Math.max(hoveredPoint.x, 44), Math.max(44, plotWidth - 44)),
                 top: 0,
@@ -328,7 +328,7 @@ export function MetricsChart({
       </div>
 
       <div
-        className="mt-1 flex items-center justify-between font-mono text-[calc(9px*var(--font-scale))] text-theme-text-disabled"
+        className="mt-1 flex items-center justify-between font-mono text-[length:var(--type-meta)] text-theme-text-disabled"
         style={{ paddingLeft: axisWidth }}
       >
         {hasPoints ? (

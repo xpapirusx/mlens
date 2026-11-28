@@ -15,7 +15,10 @@ its own shell, data layer and UI. See
 - Full rules: [`DESIGN_SPEC.md`](DESIGN_SPEC.md) · internals:
   [`ARCHITECTURE.md`](ARCHITECTURE.md) · project map and data flows:
   [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) · release history:
-  [`CHANGELOG.md`](CHANGELOG.md) · contributor rules: [`AGENTS.md`](AGENTS.md).
+  [`CHANGELOG.md`](CHANGELOG.md) · English highlights:
+  [`CHANGELOG.en.md`](CHANGELOG.en.md) · feature tour:
+  [`FEATURES.md`](FEATURES.md) / [`FEATURES_ENG.md`](FEATURES_ENG.md) ·
+  contributor rules: [`AGENTS.md`](AGENTS.md).
 
 ---
 
@@ -32,7 +35,8 @@ its own shell, data layer and UI. See
   right of the table: 1–4 panes in a 2×2 grid, per-pane tab strips with
   drag-to-reorder, drag between panes, middle-click close, Close others / Close
   to the right, Split right / Split down, and a per-pane overflow menu.
-- **Dense tables.** 44px rows, uppercase 12px headers, status language,
+- **Dense tables.** 36px rows by default (24–52px, with Compact/Standard/
+  Comfortable presets), uppercase 12px headers, status language,
   per-column filters, regex search, pinned columns, virtualised rows and paged
   loading for very large inventories.
 - **Real Kubernetes, directly.** Discovery, CRDs and printer columns, watches,
@@ -40,6 +44,10 @@ its own shell, data layer and UI. See
   apply, scale/restart/pause/suspend, Node drain and debug shells.
 - **No mock data.** If the API, metrics-server or a permission is unavailable,
   the UI says so; missing metric samples render `–`, never invented values.
+
+New here? Click the **mLens version** in the status bar: the dialog opens the
+changelog, an English release summary, and **Features** tours (Russian and
+English) of everything currently available.
 
 ---
 
@@ -203,8 +211,8 @@ src/renderer
   - Per-pane tab strips: drag to reorder, drop onto another pane to move,
     middle-click or context menu to close, Close others/right, Split
     right/down, overflow menu.
-  - Per-pane inner tabs (Overview/Details/YAML/Events/Related/Logs/Metrics) and
-    a 25-entry Back history.
+  - Per-pane inner tabs (Overview/Details/Events/Related/Map/Logs/Metrics/YAML/Files)
+    and a 25-entry Back history.
   - Expand over the table, or minimize to the shadow tray above the terminal —
     every tab stays open.
 - Cluster tabs use the same tab shape as editor tabs and keep a health LED;
@@ -212,7 +220,9 @@ src/renderer
   error / Not connected).
 - Hotbar with 10 slots per page, multiple pages (up to 12), drag/context-menu
   repositioning, seeded solid colours and three-letter short names. A favourite
-  added from the catalog lands on the **active page**.
+  added from the catalog lands on the **active page**. Tiles can be grouped into
+  **folders** (click the folder to open its members) and given a separate
+  hotbar name from the same context menu.
 - Command palette (`⌘K`/`Ctrl+K`) for clusters, resources and actions, `g`-prefix
   letter navigation, and a `?` shortcut overlay (also a keyboard button in the
   top bar and a palette action).
@@ -241,7 +251,8 @@ src/renderer
   (virtualised). Search or a column filter auto-loads the remaining pages, so a
   name beyond the first page is still found. Sidebar counts are lazy.
 - Kubernetes-aware cells: Pod container squares, Node CPU/Memory bars against
-  allocatable, node pod counts, condition/taint tooltips, live
+  allocatable, all Node capacity/allocatable resources (GPU, hugepages,
+  extended), node pod counts, condition/taint tooltips, live
   Service endpoints, ConfigMap size, Secret type/TLS expiry, Role subjects,
   CRD kind/status, warning-event counts, and exact age tooltips everywhere.
 - Multi-select with bulk actions: delete, saved labels/annotations (selection is
@@ -251,29 +262,53 @@ src/renderer
   "Compare with selected" on a resource in another cluster; the pinned side
   survives cluster switches.
 - Row actions: details, edit YAML, logs, exec/attach (Pods; **Exec** opens a
-  dialog to choose the container and command, e.g. `/bin/sh` or `/bin/bash`),
+  dialog to choose the container — app, init or ephemeral — and command, e.g.
+  `/bin/sh` or `/bin/bash`),
   scale, restart,
   pause/resume rollout, suspend/resume and trigger (Jobs/CronJobs), set image,
   cordon/uncordon, drain and debug shell (Nodes), copy kubectl command, delete
   and force delete.
 - Custom resources are first-class: sidebar group per API group, printer
-  columns, and create/edit from YAML with server-side dry-run. The **Create from
-  YAML** dock applies a missing manifest or replaces an existing resource;
-  the header pencil opens YAML straight in edit mode.
+  columns, and create/edit from YAML with server-side dry-run. With **Settings →
+  Tables → Guided create forms** on (off by default), **Create** opens a guided
+  form for Deployment, Service, ConfigMap, Secret, Job, CronJob, PVC and
+  Namespace, preselecting the open resource's kind, with a YAML preview. Its
+  **YAML editor** action opens the dock's **Create from YAML** tab with that
+  manifest already loaded; with the setting off, **Create** goes straight to the
+  YAML tab. The header pencil opens YAML straight in edit mode.
 
 ### Resource details
 
-- Each editor pane shows Overview / Details / YAML / Events / Related /
-  Logs (Pods only) / Metrics, with kind actions in a right-aligned row under the
-  resource name. Pod Overview includes **Volume mounts** — per container
+- Each editor pane shows Overview / Details / Events / Related / Map / Logs /
+  Metrics / YAML / Files, with kind actions in a right-aligned row under the resource name. Pod Overview includes **Volume
+  mounts** — per container
   (init marked) mount path, volume, `subPath` and read-only flag.
+- **Files** (Pods) browses the container filesystem through `pods/exec`.
+  Settings → **Details → Files tab** controls it (on by default); it is shown
+  only while the Pod is Running and at least one app or ephemeral container is
+  running, so CrashLoopBackOff pods do not offer a broken browser. It has
+  breadcrumbs, path field and name filter; with more than one app container the
+  header offers a container picker (init containers are excluded). Each row has
+  **Open** (read-only Monaco preview up to 2 MiB; binary files get a
+  placeholder; a folder opens) and **Download** (save dialog, then the file is
+  shown in Finder; a folder is saved as `.tar.gz`). Long downloads have a
+  Cancel strip. No kubectl, no upload/edit/delete yet.
 - **YAML** hides server-managed metadata by default (`uid`, `resourceVersion`,
   `generation`, `creationTimestamp`, `managedFields`, `selfLink`) behind an
   "Ignore server metadata" toggle; Apply still merges live metadata and the
-  correct resourceVersion.
-- **Events** are real Kubernetes events for the object; **Related** lists owners,
+  correct resourceVersion. In edit mode **Diff** compares the draft with the
+  baseline (and can reload it from the server), with added/removed line counts
+  and **Revert**.
+- **Events** are real Kubernetes events for the object and follow every page;
+  timestamps/counts fold `events.k8s.io/v1` (`series`, `eventTime`) and core
+  `v1` like `kubectl get events`. The tab is hidden while the object has no
+  events (one-page `limit=100` probe, re-checked every 60s). **Related** lists owners,
   selectors, services, mounted config, node pods and volumes, with clickable
-  references.
+  references; the tab is hidden when there are none and its badge shows the total.
+  **Map** turns the same relations into a pannable/zoomable
+  root-centric graph with the owner chain (Ancestors → Owners → Selected) and
+  group filters; it is enabled in Settings → **Details** (off by default), and
+  clicking a node opens it and stays on the Map tab.
 - Status badges and condition cards explain themselves through tooltips with
   conditions sorted newest-first, reason/message, relative age and the exact
   `lastTransitionTime`.
@@ -293,7 +328,9 @@ src/renderer
 - Port forwarding over the Kubernetes WebSocket protocol (no kubectl process),
   one loopback port per forward. The start dialog has **Open in browser after
   starting** (on by default); the one-click Forward action honours the same
-  preference. The Port forwards panel lists and stops active forwards.
+  preference. A **Service** target retargets a new ready pod after a rolling
+  update without restarting the listener. The Port forwards panel lists and
+  stops active forwards.
 
 ### Themes and settings
 

@@ -130,7 +130,7 @@ export function EditDataDialog({
       }
     >
       <div className="space-y-2">
-        <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_32px] gap-2 border-b border-theme-border pb-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+        <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_32px] gap-2 border-b border-theme-border pb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
           <span>Key</span>
           <span>Value</span>
           <span />
@@ -164,7 +164,7 @@ export function EditDataDialog({
           <div className="py-6 text-center text-xs text-theme-text-tertiary">No keys. Add one to start.</div>
         ) : null}
       </div>
-      <p className="mt-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <p className="mt-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
         Saving sends a merge patch on <span className="inline-code">data</span>. Removed keys are deleted.
       </p>
     </Modal>

@@ -46,13 +46,13 @@ export function NetworkPolicyOverview({
       <DetailSection title="Target" icon={<Shield />}>
         <div className="space-y-3">
           <div>
-            <div className="mb-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+            <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
               Pod selector
             </div>
             <SelectorBadges selector={podSelector} emptyText="All pods in namespace" />
           </div>
           <div>
-            <div className="mb-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+            <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
               Policy types
             </div>
             <div className="flex flex-wrap items-center gap-1">
@@ -108,7 +108,7 @@ function RuleCard({ rule, direction }: { rule: any; direction: "from" | "to" }) 
   return (
     <div className="card-inner space-y-2">
       <div>
-        <div className="mb-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+        <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
           {direction === "from" ? "From" : "To"}
         </div>
         {peers.length > 0 ? (
@@ -125,7 +125,7 @@ function RuleCard({ rule, direction }: { rule: any; direction: "from" | "to" }) 
       </div>
       {ports.length > 0 ? (
         <div>
-          <div className="mb-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Ports</div>
+          <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Ports</div>
           <div className="flex flex-wrap gap-1">
             {ports.map((port, index) => (
               <span key={index} className="badge-sm status-neutral font-mono">
@@ -240,7 +240,7 @@ function FlowHeading({ label, tone, dot }: { label: string; tone: string; dot: s
   return (
     <div className="flex items-center gap-1.5">
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
-      <span className={`text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider ${tone}`}>{label}</span>
+      <span className={`text-[length:var(--type-meta)] font-semibold uppercase tracking-wider ${tone}`}>{label}</span>
     </div>
   );
 }
@@ -318,7 +318,7 @@ function FlowRow({
               </span>
             </div>
             {peer.sublabel ? (
-              <div className="ml-3 truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{peer.sublabel}</div>
+              <div className="ml-3 truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{peer.sublabel}</div>
             ) : null}
           </div>
         </div>

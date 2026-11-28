@@ -235,7 +235,7 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
                     </button>
                     <div className="flex shrink-0 items-center gap-2">
                       {pod.spec?.nodeName ? (
-                        <span className="hidden truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:inline">
+                        <span className="hidden truncate text-[length:var(--type-meta)] text-theme-text-tertiary sm:inline">
                           {String(pod.spec.nodeName)}
                         </span>
                       ) : null}

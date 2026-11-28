@@ -67,7 +67,7 @@ export function ResourceBar({
         <span className="text-theme-text-tertiary"> / {total}</span>
       </span>
       {showPercent ? (
-        <span className="shrink-0 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="shrink-0 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           {Math.round(clamped)}%
         </span>
       ) : null}
@@ -94,7 +94,7 @@ export function ResourceBar({
           ) : null}
         </div>
         {showPercent ? (
-          <span className="w-8 shrink-0 text-right font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="w-8 shrink-0 text-right font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
             {Math.round(clamped)}%
           </span>
         ) : null}

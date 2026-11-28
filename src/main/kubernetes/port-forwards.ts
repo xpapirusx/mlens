@@ -3,12 +3,15 @@ import net from "node:net";
 import WebSocket from "ws";
 import type { PortForwardInfo, PortForwardRequest } from "@shared/types";
 import type { ClusterConnection } from "./session";
+import { kubeRequest } from "./http";
 
 interface ForwardHandle {
   info: PortForwardInfo;
   server: net.Server;
   sockets: Set<net.Socket>;
   tunnels: Set<WebSocket>;
+  /** Coalesce concurrent target resolutions for a service-backed forward. */
+  resolving?: Promise<string>;
 }
 
 function frame(channel: number, payload: Buffer): Buffer {
@@ -103,6 +106,7 @@ export class PortForwardManager {
       clusterId: request.clusterId,
       namespace: request.namespace,
       pod: request.pod,
+      ...(request.service ? { service: request.service } : {}),
       remotePort: request.remotePort,
       localPort: address.port,
       startedAt: Date.now(),
@@ -130,8 +134,13 @@ export class PortForwardManager {
     const cluster = connection.kc.getCurrentCluster();
     if (!cluster) throw new Error("Cluster has no API server.");
 
+    // A Service-backed forward resolves the current pod on every new local
+    // connection, so a rolling update only drops in-flight connections; the
+    // listener and the next request go to the replacement pod.
+    const pod = await this.resolveTarget(connection, handle);
+
     const apiUrl = new URL(cluster.server);
-    apiUrl.pathname = `/api/v1/namespaces/${encodeURIComponent(handle.info.namespace)}/pods/${encodeURIComponent(handle.info.pod)}/portforward`;
+    apiUrl.pathname = `/api/v1/namespaces/${encodeURIComponent(handle.info.namespace)}/pods/${encodeURIComponent(pod)}/portforward`;
     apiUrl.search = new URLSearchParams({ ports: String(handle.info.remotePort) }).toString();
 
     // RequestContext only accepts absolute http(s) URLs; build the WebSocket URL
@@ -184,6 +193,113 @@ export class PortForwardManager {
 
     socket.on("error", () => tunnel.close());
     socket.on("close", () => tunnel.close());
+  }
+
+  /**
+   * Resolve the pod a service-backed forward should hit. Pod-only forwards
+   * keep their original target; service-backed ones verify it is still running
+   * and otherwise pick a ready endpoint (EndpointSlice first, Service selector
+   * as a fallback). The resolved name is written back to `info` so the panel
+   * shows the pod that is actually receiving traffic.
+   */
+  private resolveTarget(connection: ClusterConnection, handle: ForwardHandle): Promise<string> {
+    if (!handle.info.service) return Promise.resolve(handle.info.pod);
+    if (handle.resolving) return handle.resolving;
+    const promise = this.resolveServiceTarget(connection, handle).finally(() => {
+      handle.resolving = undefined;
+    });
+    handle.resolving = promise;
+    return promise;
+  }
+
+  private async resolveServiceTarget(
+    connection: ClusterConnection,
+    handle: ForwardHandle,
+  ): Promise<string> {
+    const { namespace, service, pod } = handle.info;
+    if (await this.podRunning(connection, namespace, pod)) return pod;
+
+    const replacement = await this.findServicePod(connection, namespace, service!);
+    if (!replacement) {
+      throw new Error(
+        `No running pod backs service/${service} in ${namespace}; the forward will retry on the next connection.`,
+      );
+    }
+    handle.info.pod = replacement;
+    return replacement;
+  }
+
+  private async podRunning(
+    connection: ClusterConnection,
+    namespace: string,
+    pod: string,
+  ): Promise<boolean> {
+    try {
+      const current = await kubeRequest<{
+        metadata?: { deletionTimestamp?: string };
+        status?: { phase?: string };
+      }>(
+        connection.kc,
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}`,
+      );
+      return current.status?.phase === "Running" && !current.metadata?.deletionTimestamp;
+    } catch {
+      return false;
+    }
+  }
+
+  private async findServicePod(
+    connection: ClusterConnection,
+    namespace: string,
+    service: string,
+  ): Promise<string | null> {
+    // EndpointSlices cover selectorless services and named target ports.
+    try {
+      const slices = await kubeRequest<{
+        items?: Array<{
+          endpoints?: Array<{
+            conditions?: { ready?: boolean };
+            targetRef?: { kind?: string; name?: string };
+          }>;
+        }>;
+      }>(
+        connection.kc,
+        `/apis/discovery.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/endpointslices`,
+        { query: { labelSelector: `kubernetes.io/service-name=${service}` } },
+      );
+      for (const slice of slices.items ?? []) {
+        for (const endpoint of slice.endpoints ?? []) {
+          if (endpoint.conditions?.ready === false) continue;
+          if (endpoint.targetRef?.kind === "Pod" && endpoint.targetRef.name) {
+            return endpoint.targetRef.name;
+          }
+        }
+      }
+    } catch {
+      // Discovery is optional on older clusters; fall back to the selector.
+    }
+
+    try {
+      const definition = await kubeRequest<{ spec?: { selector?: Record<string, string> } }>(
+        connection.kc,
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/services/${encodeURIComponent(service)}`,
+      );
+      const selector = Object.entries(definition.spec?.selector ?? {})
+        .map(([key, value]) => `${key}=${value}`)
+        .join(",");
+      if (!selector) return null;
+      const pods = await kubeRequest<{
+        items?: Array<{ metadata?: { name?: string; deletionTimestamp?: string }; status?: { phase?: string } }>;
+      }>(connection.kc, `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods`, {
+        query: { labelSelector: selector },
+      });
+      const candidate = (pods.items ?? []).find(
+        (entry) => entry.status?.phase === "Running" && !entry.metadata?.deletionTimestamp,
+      );
+      return candidate?.metadata?.name ?? null;
+    } catch {
+      return null;
+    }
   }
 
   stopCluster(clusterId: string): void {

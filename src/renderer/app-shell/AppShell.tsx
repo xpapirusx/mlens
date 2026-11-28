@@ -11,26 +11,44 @@ import { CatalogPage } from "../features/catalog/CatalogPage";
 import { SettingsDialog } from "../features/settings/SettingsDialog";
 import { PortForwardsPanel } from "../features/port-forward/PortForwardDialog";
 import { ToastViewport } from "../design-system/components/Toast";
-import { useCatalogStore } from "../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import { hasEditorTab, useSessionStore, useChromeSessions, activePaneOf, sameRef } from "../stores/session-store";
 import { closeClusterTab } from "../lib/cluster-actions";
 import { api } from "../lib/api";import { Spinner } from "../design-system/components/Spinner";
 import { MlensLogo } from "../design-system/components/MlensLogo";
 import { cn } from "../lib/cn";
-import { uiFontStack } from "../lib/fonts";
+import { monoFontStack, uiFontStack } from "../lib/fonts";
 import { setTimeZonePreference } from "../lib/format";
 import { useSmoothWheelScroll } from "../lib/smooth-wheel";
 import { hasOverlay } from "../lib/overlay";
 import { COLOR_THEMES, resolveDarkMode } from "../lib/theme";
+import { applyCustomTheme, clearCustomTheme, resolveCustomThemeVariant } from "../lib/custom-theme";
+import { applyAccentOverride, clearAccentOverride } from "../lib/accent";
 
 const EMPTY_RESOURCES: never[] = [];
 
 export function AppShell() {
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    smoothMouseWheel: current?.smoothMouseWheel,
+    colorTheme: current?.colorTheme,
+    theme: current?.theme,
+    customTheme: current?.customTheme,
+    accentColor: current?.accentColor,
+    fontScale: current?.fontScale,
+    hotbarWidth: current?.hotbarWidth,
+    hotbarIconSize: current?.hotbarIconSize,
+    cornerStyle: current?.cornerStyle,
+    uiFontFamily: current?.uiFontFamily,
+    editorFontFamily: current?.editorFontFamily,
+    timeZone: current?.timeZone,
+  }));
   useSmoothWheelScroll(settings?.smoothMouseWheel ?? false);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const loadSettings = useCatalogStore((state) => state.loadSettings);
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
+  const loadThemes = useCatalogStore((state) => state.loadThemes);
+  const themes = useCatalogStore((state) => state.themes);
+  const setThemes = useCatalogStore((state) => state.setThemes);
   const openSettings = useCatalogStore((state) => state.openSettings);
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const splitClusterId = useCatalogStore((state) => state.splitClusterId);
@@ -100,7 +118,12 @@ export function AppShell() {
   useEffect(() => {
     void loadSettings();
     void loadCatalog();
-  }, [loadSettings, loadCatalog]);
+    void loadThemes();
+  }, [loadSettings, loadCatalog, loadThemes]);
+
+  useEffect(() => {
+    return api.themes.onChanged((list) => setThemes(list.themes, list.errors));
+  }, [setThemes]);
 
   // Settings can change outside this renderer (IPC from tests, a future second
   // window). Main emits the sanitised document; adopt it so toggles such as
@@ -157,7 +180,7 @@ export function AppShell() {
       // a resource row (which opens a resource instead), dialogs and menus.
       if (
         !target ||
-        target.closest("[data-editor-area], [data-editor-tray], [data-terminal-dock], [data-resource-row], [role='dialog'], .menu-surface")
+        target.closest("[data-editor-area], [data-editor-tray], [data-terminal-dock], [data-resource-row], [data-cluster-switcher], [role='dialog'], .menu-surface")
       ) {
         return;
       }
@@ -175,35 +198,77 @@ export function AppShell() {
   useEffect(() => {
     if (!settings) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const mode = settings.theme ?? "system";
     const apply = () => {
       const themeName = settings.colorTheme ?? "radar";
+      const custom = settings.customTheme
+        ? themes.find((theme) => theme.metadata.name === settings.customTheme)
+        : undefined;
+      const customResolved = custom
+        ? resolveCustomThemeVariant(custom, mode, media.matches)
+        : null;
+
+      // Accent is an override on top of the active theme, so remove it first;
+      // a custom theme re-applies its own brand before the accent is layered.
+      clearAccentOverride();
       for (const name of COLOR_THEMES) {
         if (name === "radar") continue;
-        document.documentElement.classList.toggle(`theme-${name}`, themeName === name);
+        document.documentElement.classList.toggle(
+          `theme-${name}`,
+          !customResolved && themeName === name,
+        );
       }
-      const dark = resolveDarkMode(themeName, settings.theme, media.matches);
+      const dark = customResolved
+        ? customResolved.dark
+        : resolveDarkMode(themeName, mode, media.matches);
       document.documentElement.classList.toggle("dark", dark);
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
-      // CSS var consumed by the font-size calc()s; spacing stays rem-anchored and unscaled.
-      document.documentElement.style.setProperty("--font-scale", String(settings.fontScale ?? 1));
-      // Shell metrics the user can resize: the hotbar rail width (also dragged
-      // on its edge) and the cluster tile size. Both drive the rail and the
-      // cluster-tab strip, so the two rows always line up.
-      document.documentElement.style.setProperty("--shell-hotbar-width", `${settings.hotbarWidth ?? 75}px`);
-      document.documentElement.style.setProperty("--shell-hotbar-icon", `${settings.hotbarIconSize ?? 40}px`);
-      // Corner style is applied with a data attribute; the design-system CSS
-      // overrides the Tailwind radius utilities without touching the circles.
-      document.documentElement.dataset.corners = settings.cornerStyle ?? "soft";
-      // UI family: Ubuntu/DM Sans/System UI. Tailwind's --font-sans var is
-      // defined on :root, so an inline property on <html> wins.
-      document.documentElement.style.setProperty("--font-sans", uiFontStack(settings.uiFontFamily));
-      setTimeZonePreference(settings.timeZone);
+      if (custom && customResolved) {
+        applyCustomTheme(custom, customResolved.variant, customResolved.dark);
+      } else {
+        clearCustomTheme();
+      }
+      applyAccentOverride(settings.accentColor ?? "", dark);
+
     };
     apply();
-    if (settings.theme !== "system") return;
+    if (mode !== "system") return;
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
-  }, [settings]);
+    // Keyed on the colour inputs only: a width or font change must not rewrite
+    // the theme classes and every palette variable on the document.
+  }, [settings?.colorTheme, settings?.theme, settings?.customTheme, settings?.accentColor, themes]);
+
+  // Geometry and typography. Each dependency is a primitive, so an unrelated
+  // settings write does not touch the document styles.
+  useEffect(() => {
+    if (!settings) return;
+    // CSS var consumed by the font-size calc()s; spacing stays rem-anchored and unscaled.
+    document.documentElement.style.setProperty("--font-scale", String(settings.fontScale ?? 1));
+    // Shell metrics the user can resize: the hotbar rail width (also dragged
+    // on its edge) and the cluster tile size. Both drive the rail and the
+    // cluster-tab strip, so the two rows always line up.
+    document.documentElement.style.setProperty("--shell-hotbar-width", `${settings.hotbarWidth ?? 75}px`);
+    document.documentElement.style.setProperty("--shell-hotbar-icon", `${settings.hotbarIconSize ?? 40}px`);
+    // Corner style is applied with a data attribute; the design-system CSS
+    // overrides the Tailwind radius utilities without touching the circles.
+    document.documentElement.dataset.corners = settings.cornerStyle ?? "soft";
+    // UI family: Ubuntu/DM Sans/System UI. Tailwind's --font-sans var is
+    // defined on :root, so an inline property on <html> wins.
+    document.documentElement.style.setProperty("--font-sans", uiFontStack(settings.uiFontFamily));
+    // Editor font is the single mono choice for UI values (Pod IP, ports,
+    // UIDs), the YAML editor and Monaco; terminals keep their own font.
+    document.documentElement.style.setProperty("--font-mono", monoFontStack(settings.editorFontFamily));
+    setTimeZonePreference(settings.timeZone);
+  }, [
+    settings?.fontScale,
+    settings?.hotbarWidth,
+    settings?.hotbarIconSize,
+    settings?.cornerStyle,
+    settings?.uiFontFamily,
+    settings?.editorFontFamily,
+    settings?.timeZone,
+  ]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

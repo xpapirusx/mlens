@@ -21,6 +21,7 @@ import { YamlDiffEditor } from "../../design-system/components/YamlDiffEditor";
 import { HelmUpgradeDialog } from "./HelmUpgradeDialog";
 import { formatAge, formatTimestamp } from "../../lib/format";
 import { cn } from "../../lib/cn";
+import { copyText } from "../../lib/clipboard";
 import { HELM_STATUS_TONES } from "../../lib/columns";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
@@ -143,10 +144,9 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
 
   const copy = (key: string, text: string) => {
     if (!text) return;
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(key);
-      window.setTimeout(() => setCopied(null), 1500);
-    });
+    copyText(text);
+    setCopied(key);
+    window.setTimeout(() => setCopied(null), 1500);
   };
 
   const pickForCompare = (revision: number) => {

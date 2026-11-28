@@ -560,7 +560,7 @@ export function IntegrationSummary({ object }: { object: AnyObject }) {
           {icon ? <IconLike icon={icon} /> : null}
           {integrationLabel(family)}
         </span>
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           {apiVersion} · {kind}
         </span>
       </div>
@@ -588,7 +588,7 @@ function rowsSection(
   return (
     <DetailSection title={title} icon={<IconLike icon={icon} />} count={rows.length}>
       <div className="space-y-1">
-        <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+        <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
           {subtitle}
         </div>
         <div className="overflow-hidden rounded-md border border-theme-border">

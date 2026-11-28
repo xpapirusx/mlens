@@ -215,25 +215,25 @@ export function NodeDrainDialog({
           <>
             <div className="grid grid-cols-4 gap-2">
               <div className="card-inner">
-                <div className="flex items-center gap-1 text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+                <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                   <Boxes className="h-3 w-3" /> Pods
                 </div>
                 <div className="mt-1 font-mono text-[calc(18px*var(--font-scale))] font-semibold text-theme-text-primary">{plan.length}</div>
               </div>
               <div className="card-inner">
-                <div className="flex items-center gap-1 text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+                <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                   <CheckCircle2 className="h-3 w-3" /> Evictable
                 </div>
                 <div className="mt-1 font-mono text-[calc(18px*var(--font-scale))] font-semibold text-status-success">{evictable.length}</div>
               </div>
               <div className="card-inner">
-                <div className="flex items-center gap-1 text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+                <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                   <Server className="h-3 w-3" /> DaemonSet
                 </div>
                 <div className="mt-1 font-mono text-[calc(18px*var(--font-scale))] font-semibold text-theme-text-secondary">{daemonSetCount}</div>
               </div>
               <div className="card-inner">
-                <div className="flex items-center gap-1 text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+                <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                   <AlertTriangle className="h-3 w-3" /> Blocked
                 </div>
                 <div className="mt-1 font-mono text-[calc(18px*var(--font-scale))] font-semibold text-status-warning">{blocked.length}</div>
@@ -259,11 +259,11 @@ export function NodeDrainDialog({
                       )}
                     />
                     <span className="min-w-0 flex-1 truncate font-mono text-theme-text-primary">{entry.name}</span>
-                    <span className="w-24 shrink-0 truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{entry.namespace}</span>
-                    <span className="w-40 shrink-0 truncate text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+                    <span className="w-24 shrink-0 truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{entry.namespace}</span>
+                    <span className="w-40 shrink-0 truncate text-[length:var(--type-meta)] text-theme-text-disabled">
                       {entry.owner ?? "unmanaged"}
                     </span>
-                    <span className="w-56 shrink-0 truncate text-[calc(10px*var(--font-scale))] text-status-warning">
+                    <span className="w-56 shrink-0 truncate text-[length:var(--type-meta)] text-status-warning">
                       {entry.reason ?? "evict"}
                     </span>
                   </div>
@@ -271,9 +271,9 @@ export function NodeDrainDialog({
               )}
             </div>
             {mirrorCount > 0 ? (
-              <div className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{mirrorCount} mirror pod(s) are ignored.</div>
+              <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{mirrorCount} mirror pod(s) are ignored.</div>
             ) : null}
-            <div className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+            <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
               The plan is read live from the API. Eviction honours PodDisruptionBudgets; blocked evictions are reported
               after the drain.
             </div>

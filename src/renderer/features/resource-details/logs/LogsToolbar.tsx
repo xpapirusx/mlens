@@ -76,7 +76,7 @@ function buttonInactiveTertiary(palette: LogPalette): string {
   return `rounded p-1.5 transition-colors ${palette.textTertiary} ${palette.hoverText} ${palette.hoverBg}`;
 }
 function selectClass(palette: LogPalette): string {
-  return `h-6 rounded border ${palette.borderLight} ${palette.elevatedBg} px-1 text-[calc(10px*var(--font-scale))] ${palette.textSecondary} focus:outline-none disabled:opacity-40`;
+  return `h-6 rounded border ${palette.borderLight} ${palette.elevatedBg} px-1 text-[length:var(--type-meta)] ${palette.textSecondary} focus:outline-none disabled:opacity-40`;
 }
 
 export interface LogsToolbarProps {
@@ -182,7 +182,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         aria-pressed={follow}
         title={follow ? "Stop following new lines" : "Follow new lines"}
         className={cn(
-          "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors",
+          "flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--type-meta)] transition-colors",
           follow
             ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
             : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
@@ -205,7 +205,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
               : "Stop loading new lines (keeps the current buffer)"
         }
         className={cn(
-          "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors disabled:opacity-40",
+          "flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--type-meta)] transition-colors disabled:opacity-40",
           streamStopped
             ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
             : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
@@ -221,7 +221,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         aria-pressed={previous}
         title="Logs from the pod's previous instance"
         className={cn(
-          "flex h-6 items-center gap-1 rounded border px-1.5 text-[calc(10px*var(--font-scale))] transition-colors disabled:opacity-40",
+          "flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--type-meta)] transition-colors disabled:opacity-40",
           previous
             ? `${palette.borderLight} ${palette.toolbarActive}`
             : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,

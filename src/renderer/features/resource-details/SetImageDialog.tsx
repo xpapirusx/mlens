@@ -145,7 +145,7 @@ export function SetImageDialog({
         ].map((group) =>
           group.list.length === 0 ? null : (
             <div key={group.title}>
-              <div className="mb-1 flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <div className="mb-1 flex items-center gap-1.5 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <Box className="h-3 w-3" />
                 {group.title}
                 <span className="font-mono text-theme-text-disabled">{group.list.length}</span>
@@ -153,7 +153,7 @@ export function SetImageDialog({
               <div className="space-y-2">
                 {group.list.map((container) => (
                   <label key={container.name} className="block">
-                    <span className="mb-0.5 block font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                    <span className="mb-0.5 block font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                       {container.name}
                     </span>
                     <input
@@ -175,7 +175,7 @@ export function SetImageDialog({
             <Loader2 className="h-3 w-3 animate-spin" /> Patching pod template…
           </div>
         ) : null}
-        <div className="text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+        <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
           Patches the full container list of the pod template, so other fields stay intact. A rollout is triggered by
           the workload controller.
         </div>

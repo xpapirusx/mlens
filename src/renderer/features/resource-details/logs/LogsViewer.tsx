@@ -5,7 +5,7 @@ import { api, errorText } from "../../../lib/api";
 import { toast } from "../../../design-system/components/Toast";
 import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
-import { useCatalogStore } from "../../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../../stores/catalog-store";
 import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
 import { hasOverlay } from "../../../lib/overlay";
 import { LogGroupItem } from "./LogLine";
@@ -78,11 +78,20 @@ export function LogsViewer({
   /** Container requested from the Logs action menu. */
   initialContainer?: string;
 }) {
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    logTheme: current?.logTheme,
+    logFontSize: current?.logFontSize,
+    fontScale: current?.fontScale,
+  }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const appDark = useDocumentDarkMode();
   const logTheme = settings?.logTheme ?? "match";
-  const palette = resolveLogPalette(logTheme, appDark);
+  const palette = useMemo(() => resolveLogPalette(logTheme, appDark), [logTheme, appDark]);
+  const logFontSize = Math.max(
+    9,
+    Math.round((settings?.logFontSize ?? 12) * (settings?.fontScale ?? 1)),
+  );
+  const logLineHeight = Math.round(logFontSize * 1.55);
 
   const containerOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -360,7 +369,7 @@ export function LogsViewer({
   const virtualizer = useVirtualizer({
     count: groupedEntries.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 20,
+    estimateSize: () => logLineHeight,
     overscan: 20,
   });
   virtualizerRef.current = virtualizer;
@@ -676,7 +685,8 @@ export function LogsViewer({
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollRef}
-            className={cn("h-full selectable overflow-auto py-1 font-mono text-[calc(11px*var(--font-scale))]", palette.textPrimary)}
+            className={cn("h-full selectable overflow-auto py-1 font-mono", palette.textPrimary)}
+            style={{ fontSize: logFontSize, lineHeight: `${logLineHeight}px` }}
             onScroll={(event) => {
               const element = event.currentTarget;
               const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
@@ -731,7 +741,7 @@ export function LogsViewer({
 
       <div
         className={cn(
-          "flex h-6 shrink-0 items-center gap-3 border-t px-3 text-[calc(10px*var(--font-scale))]",
+          "flex h-6 shrink-0 items-center gap-3 border-t px-3 text-[length:var(--type-meta)]",
           palette.border,
           palette.toolbarBg,
           palette.textTertiary,

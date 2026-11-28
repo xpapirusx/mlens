@@ -92,7 +92,7 @@ export function FilterPopover({
       style={{ left: position.left, top: position.top }}
     >
       <div className="flex items-center justify-between border-b border-theme-border px-2 py-1.5">
-        <span className="text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+        <span className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
           {column.label}
         </span>
         <button
@@ -127,7 +127,7 @@ export function FilterPopover({
               type="button"
               aria-pressed={checked}
               onClick={() => toggle(option.value)}
-              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-theme-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-theme-elevated focus-ring"
             >
               <input
                 type="checkbox"
@@ -138,7 +138,7 @@ export function FilterPopover({
               <span className={cn("min-w-0 flex-1 truncate", checked ? "text-theme-text-primary" : "text-theme-text-secondary")}>
                 {option.value}
               </span>
-              <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{option.count}</span>
+              <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{option.count}</span>
             </button>
           );
         })}

@@ -68,10 +68,6 @@ export function logBufferView(state: LogBufferState): LogBufferView {
     ? state.latest.length
     : entries.length + state.latest.length - overlap;
   const missingLineCount = isFollowing ? 0 : Math.max(0, latestFirstId - readingLastId - 1);
-  const retainedEntries =
-    isFollowing || state.reading === state.latest
-      ? state.latest
-      : [...state.reading!, ...state.latest.filter((entry) => entry.id > readingLastId)];
   return {
     entries,
     isFollowing,
@@ -79,6 +75,11 @@ export function logBufferView(state: LogBufferState): LogBufferView {
     retainedLineCount,
     missingLineCount,
     latestEntryId: state.latest.at(-1)?.id ?? -1,
-    retainedEntries,
+    // Computed on access: the viewer re-derives this object on every render,
+    // and the concatenated copy is only needed by the download action.
+    get retainedEntries(): LogEntry[] {
+      if (isFollowing || state.reading === state.latest) return state.latest;
+      return [...state.reading!, ...state.latest.filter((entry) => entry.id > readingLastId)];
+    },
   };
 }

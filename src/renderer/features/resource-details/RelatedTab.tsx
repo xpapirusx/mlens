@@ -115,7 +115,7 @@ export function RelatedTab({
     totalCount > 0 ? (
       <div className="sticky top-0 z-10 -mx-3 -mt-3 border-b border-theme-border bg-theme-surface px-3 py-2">
       <div className="flex items-center gap-2">
-        <div className="w-64 min-w-32">
+        <div className="w-72 min-w-32">
           <SearchInput
             value={query}
             onChange={setQuery}
@@ -123,17 +123,16 @@ export function RelatedTab({
             onRegexChange={setRegex}
             regexError={regexError}
             placeholder="Filter related…"
-            size="sm"
             shortcut=""
           />
         </div>
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="font-mono text-[calc(12px*var(--font-scale))] text-theme-text-tertiary">
           {filteredCount} / {totalCount}
         </span>
         {hasFilters ? (
           <button
             type="button"
-            className="flex h-6 items-center gap-1 rounded border border-theme-border px-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
+            className="flex h-7 items-center gap-1 rounded border border-theme-border px-2 text-[calc(12px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
             onClick={() => {
               setQuery("");
               setRegex(false);
@@ -160,7 +159,7 @@ export function RelatedTab({
                   )
                 }
                 className={cn(
-                  "flex h-6 items-center gap-1 rounded-full border px-2 text-[calc(10px*var(--font-scale))] transition-colors",
+                  "flex h-7 items-center gap-1 rounded-full border px-2 text-[calc(12px*var(--font-scale))] transition-colors",
                   active
                     ? "border-skyhook-500/50 bg-skyhook-500/10 text-accent-text"
                     : "border-theme-border bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover",
@@ -182,7 +181,7 @@ export function RelatedTab({
     return (
       <div>
         {warnings?.length ? (
-          <div className="m-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-warning">
+          <div className="m-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(13px*var(--font-scale))] text-status-warning">
             <div className="flex items-center justify-between gap-2 font-medium">
               <span className="flex min-w-0 items-center gap-1.5">
                 <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -193,7 +192,7 @@ export function RelatedTab({
               </button>
             </div>
             {warnings.map((warning) => (
-              <div key={warning} className="mt-1 break-words font-mono text-[calc(10px*var(--font-scale))] opacity-80">
+              <div key={warning} className="mt-1 break-words font-mono text-[calc(12px*var(--font-scale))] opacity-80">
                 {warning}
               </div>
             ))}
@@ -230,17 +229,19 @@ export function RelatedTab({
         visibleGroups.map((group) => (
           <div key={group.title}>
             <div className="mb-1.5 flex items-center gap-1.5">
-              <span className="text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <span className="text-[calc(12px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 {group.title}
               </span>
-              <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
                 {group.items.length}
                 {hasFilters && group.items.length !== (originalCounts.get(group.title) ?? 0)
                   ? ` / ${originalCounts.get(group.title) ?? 0}`
                   : ""}
               </span>
             </div>
-            <div className="overflow-hidden rounded-md border border-theme-border">
+            {/* Container queries: the pane can be narrow while the window is wide,
+                so columns drop out based on the list width, not the viewport. */}
+            <div className="@container overflow-hidden rounded-md border border-theme-border">
               {group.items.map((item, index) => {
                 const Icon = getKindIcon(item.kind);
                 return (
@@ -249,19 +250,32 @@ export function RelatedTab({
                     type="button"
                     onClick={() => onNavigate(item.kind, item.name, item.namespace, item.apiVersion)}
                     className={cn(
-                      "flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors hover:bg-theme-hover/60",
+                      "flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors hover:bg-theme-hover/100",
                       index > 0 && "border-t border-theme-border-subtle",
                     )}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
-                    <span className="w-28 shrink-0 truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{item.kind}</span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <span className="w-28 shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-tertiary" title={item.kind}>
+                      {item.kind}
+                    </span>
+                    <span
+                      className="min-w-0 flex-1 truncate font-mono text-[calc(14px*var(--font-scale))] text-theme-text-primary"
+                      title={item.name}
+                    >
                       {item.name}
                     </span>
                     {item.namespace ? (
-                      <span className="max-w-[8rem] truncate text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{item.namespace}</span>
+                      <span
+                        className="hidden max-w-[8rem] shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-disabled @[440px]:block"
+                        title={item.namespace}
+                      >
+                        {item.namespace}
+                      </span>
                     ) : null}
-                    <span className="hidden w-32 truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary lg:block">
+                    <span
+                      className="hidden w-36 shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-tertiary @[720px]:block"
+                      title={item.relationship}
+                    >
                       {item.relationship}
                     </span>
                     {item.status ? (
@@ -275,7 +289,7 @@ export function RelatedTab({
         ))
       )}
       {warnings?.length ? (
-        <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[calc(10px*var(--font-scale))] text-status-warning">
+        <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
           <div className="flex items-start gap-2">
             <span className="min-w-0 flex-1">
               Some relations could not be read ({warnings.length}).
@@ -302,7 +316,7 @@ export function RelatedTab({
           ) : null}
         </div>
       ) : null}
-      <div className="flex items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+      <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-disabled">
         <Puzzle className="h-3 w-3" />
         Relationships are computed from the live API, not inferred from static manifests.
       </div>

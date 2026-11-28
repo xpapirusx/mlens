@@ -41,7 +41,7 @@ export function SiblingSwitcher({
             aria-haspopup="menu"
             aria-expanded={open}
             className={cn(
-              "flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+              "flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring",
               open && "bg-theme-hover text-theme-text-primary",
             )}
           >

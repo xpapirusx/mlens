@@ -170,6 +170,68 @@ export const LOG_PALETTE_LIGHT: LogPalette = {
   optionBg: "bg-white",
 };
 
+/**
+ * Theme-following console palette. It uses the active shell tokens, so named
+ * themes (White, Black, Dracula, GitHub Light…) and user themes all colour the
+ * logs consistently. Forced Dark/Light keep the dedicated slate palettes.
+ */
+export const LOG_PALETTE_THEME: LogPalette = {
+  colorScheme: "dark",
+  containerBg: "bg-theme-base",
+  toolbarBg: "bg-theme-surface",
+  toolbarBgMuted: "bg-theme-surface/80",
+  menuBg: "bg-theme-surface",
+  elevatedBg: "bg-theme-elevated",
+
+  border: "border-theme-border",
+  borderLight: "border-theme-border-light",
+
+  textPrimary: "text-theme-text-primary",
+  textSecondary: "text-theme-text-secondary",
+  textTertiary: "text-theme-text-tertiary",
+  textDisabled: "text-theme-text-disabled",
+  textError: "text-status-error",
+
+  hoverBg: "hover:bg-theme-hover",
+  hoverSurface: "hover:bg-theme-hover/60",
+  hoverText: "hover:text-theme-text-primary",
+  toolbarActive: "bg-theme-elevated text-theme-text-primary hover:bg-theme-hover",
+
+  currentMatchBg: "bg-status-warning-bg",
+
+  levelActiveError: "bg-status-error-bg text-status-error border-status-error-border",
+  levelActiveWarn: "bg-status-warning-bg text-status-warning border-status-warning-border",
+  levelActiveInfo: "bg-status-info-bg text-status-info border-status-info-border",
+  levelActiveDebug: "bg-theme-elevated text-theme-text-secondary border-theme-border",
+  levelActiveOther: "bg-transparent text-theme-text-secondary border-theme-border-light",
+
+  levelBadgeError: "bg-status-error-bg text-status-error border border-status-error-border",
+  levelBadgeWarn: "bg-status-warning-bg text-status-warning border border-status-warning-border",
+  levelBadgeInfo: "bg-status-info-bg text-status-info border border-status-info-border",
+  levelBadgeDebug: "bg-theme-elevated text-theme-text-secondary border border-theme-border",
+  levelBadgeNeutral: "bg-theme-elevated text-theme-text-tertiary border border-theme-border",
+
+  levelTextError: "text-status-error",
+  levelTextWarn: "text-status-warning",
+  levelTextInfo: "text-status-info",
+  levelTextDebug: "text-theme-text-secondary",
+  levelTextDefault: "text-theme-text-primary",
+
+  syntaxKey: "var(--status-info-text)",
+  syntaxString: "var(--status-success-text)",
+  syntaxNumber: "var(--status-warning-text)",
+  syntaxBoolean: "var(--status-violet-text)",
+  syntaxNull: "var(--text-tertiary)",
+
+  menuClass: "border-theme-border! bg-theme-surface!",
+  menuText: "text-theme-text-primary",
+  menuMuted: "text-theme-text-tertiary",
+  menuHover: "hover:bg-theme-hover",
+  menuAccent: "text-accent-text",
+  placeholder: "placeholder:text-theme-text-tertiary",
+  optionBg: "bg-theme-surface",
+};
+
 export const LogPaletteContext = createContext<LogPalette>(LOG_PALETTE_DARK);
 
 export function useLogPalette(): LogPalette {
@@ -179,7 +241,30 @@ export function useLogPalette(): LogPalette {
 export function resolveLogPalette(mode: "match" | "dark" | "light", appDark: boolean): LogPalette {
   if (mode === "dark") return LOG_PALETTE_DARK;
   if (mode === "light") return LOG_PALETTE_LIGHT;
-  return appDark ? LOG_PALETTE_DARK : LOG_PALETTE_LIGHT;
+  // Match the shell for the surface, text and status colors, but keep the
+  // familiar vivid level ramp: red errors, amber warnings, blue info. The
+  // status contract is intentionally quieter and made the level colours look
+  // washed out on theme surfaces.
+  const levels = appDark ? LOG_PALETTE_DARK : LOG_PALETTE_LIGHT;
+  return {
+    ...LOG_PALETTE_THEME,
+    colorScheme: appDark ? "dark" : "light",
+    currentMatchBg: levels.currentMatchBg,
+    levelActiveError: levels.levelActiveError,
+    levelActiveWarn: levels.levelActiveWarn,
+    levelActiveInfo: levels.levelActiveInfo,
+    levelActiveDebug: levels.levelActiveDebug,
+    levelActiveOther: levels.levelActiveOther,
+    levelBadgeError: levels.levelBadgeError,
+    levelBadgeWarn: levels.levelBadgeWarn,
+    levelBadgeInfo: levels.levelBadgeInfo,
+    levelBadgeDebug: levels.levelBadgeDebug,
+    levelBadgeNeutral: levels.levelBadgeNeutral,
+    levelTextError: levels.levelTextError,
+    levelTextWarn: levels.levelTextWarn,
+    levelTextInfo: levels.levelTextInfo,
+    levelTextDebug: levels.levelTextDebug,
+  };
 }
 
 /** Per-level content colour (the log text body, Radar-style). */

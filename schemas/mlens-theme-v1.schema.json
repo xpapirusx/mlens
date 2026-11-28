@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mlens.app/schemas/mlens-theme-v1.schema.json",
+  "title": "mLens theme",
+  "description": "A user theme for mLens, apiVersion mlens.app/v1. Shell colors are CSS token names without the leading --.",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": { "const": "mlens.app/v1" },
+    "kind": { "const": "Theme" },
+    "metadata": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "description": "Stable theme id, stored in settings"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": ["displayName"],
+      "additionalProperties": false,
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "author": { "type": "string" },
+        "dark": { "$ref": "#/$defs/variant" },
+        "light": { "$ref": "#/$defs/variant" }
+      },
+      "anyOf": [{ "required": ["dark"] }, { "required": ["light"] }]
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+    "colors": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Shell color tokens: bg-*, text-*, border-*, color-*, status-*, danger-*, selection-*, chart-*, terminal-*, ansi-*, accent*.",
+      "propertyNames": {
+        "pattern": "^(bg-|text-|border-|color-|status-|danger-|selection-|chart-|terminal-|ansi-|accent|brand-|warning-text|glow-)"
+      },
+      "additionalProperties": { "$ref": "#/$defs/color" }
+    },
+    "terminalColors": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/color" },
+      "propertyNames": {
+        "enum": [
+          "background",
+          "foreground",
+          "cursor",
+          "cursorAccent",
+          "selectionBackground",
+          "black",
+          "red",
+          "green",
+          "yellow",
+          "blue",
+          "magenta",
+          "cyan",
+          "white",
+          "brightBlack",
+          "brightRed",
+          "brightGreen",
+          "brightYellow",
+          "brightBlue",
+          "brightMagenta",
+          "brightCyan",
+          "brightWhite"
+        ]
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["colors"],
+      "additionalProperties": false,
+      "properties": {
+        "colors": { "$ref": "#/$defs/colors" },
+        "terminalColors": { "$ref": "#/$defs/terminalColors" }
+      }
+    }
+  }
+}

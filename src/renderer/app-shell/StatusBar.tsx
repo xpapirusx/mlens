@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, CircleCheck, CircleExclamationPoint, LoaderCircle } from "lucide-react";
-import type { AppInfo, AppMetrics } from "@shared/types";
-import { useCatalogStore } from "../stores/catalog-store";
+import type { AppMetrics } from "@shared/types";
+import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import { useSessionStore } from "../stores/session-store";
 import { api } from "../lib/api";
+import { useAppInfo } from "../lib/use-app-info";
 import { formatBytes } from "../lib/format";
 import { kindLabel } from "../lib/icons";
 import { cn } from "../lib/cn";
 import { ChangelogDialog } from "./ChangelogDialog";
 
 export function StatusBar({ activeClusterId }: { activeClusterId: string | null }) {
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    showPerformanceMetrics: current?.showPerformanceMetrics,
+    refreshIntervalSeconds: current?.refreshIntervalSeconds,
+  }));
   const sources = useCatalogStore((state) => state.sources);
   const clusters = useCatalogStore((state) => state.clusters);
   const health = useCatalogStore((state) => state.health);
@@ -32,14 +36,10 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
       ? "Overview"
       : kindLabel(selectedKind.kind)
     : null;
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const info = useAppInfo();
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const showMetrics = settings?.showPerformanceMetrics ?? false;
-
-  useEffect(() => {
-    void api.app.info().then(setInfo).catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     const open = () => setChangelogOpen(true);
@@ -77,7 +77,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
     <>
       <footer
         aria-label="Application status"
-        className="flex h-[var(--shell-statusbar-height)] shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary"
+        className="flex h-[var(--shell-statusbar-height)] shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-tertiary"
       >
       <span className="flex items-center gap-1">
         {connected ? (

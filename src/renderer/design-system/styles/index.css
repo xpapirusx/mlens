@@ -21,9 +21,11 @@
 
   html {
     font-family: var(--font-sans);
-    /* Rem anchor for Tailwind spacing/radius utilities — must stay fixed so
-       --font-scale scales fonts only, never layout geometry. */
-    font-size: 14px;
+    /* Standard 16px rem anchor. Tailwind's text/spacing/radius utilities were
+       authored against it; a 14px root silently rendered text-xs at 10.5px and
+       h-8 at 28px. Body text is 14px explicitly below. --font-scale still
+       scales fonts only, never layout geometry. */
+    font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;

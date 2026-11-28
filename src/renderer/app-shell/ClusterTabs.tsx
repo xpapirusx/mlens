@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Blocks, ChevronLeft, ChevronRight, Columns2, Home, Plus, Rows2, X } from "lucide-react";
-import { useCatalogStore } from "../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import { useChromeSessions, useSessionStore, type ClusterSession } from "../stores/session-store";
 import { closeClusterTab } from "../lib/cluster-actions";
 import { kindLabel } from "../lib/icons";
@@ -36,6 +36,7 @@ function activeResourceLabel(session: ClusterSession | undefined): string {
   if (!pane?.active) {
     const selected = session?.selectedKind;
     if (selected) {
+      if (selected.kind === "__overview__") return "Overview";
       const resource = session?.resources.find(
         (entry) => entry.apiVersion === selected.apiVersion && entry.kind === selected.kind,
       );
@@ -64,7 +65,11 @@ export function ClusterTabs() {
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
   const clusters = useCatalogStore((state) => state.clusters);
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    clusterTabOrder: current?.clusterTabOrder,
+    clusterColors: current?.clusterColors,
+    clusterColorRules: current?.clusterColorRules,
+  }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const splitClusterId = useCatalogStore((state) => state.splitClusterId);
   const splitDirection = useCatalogStore((state) => state.splitDirection);
@@ -91,9 +96,14 @@ export function ClusterTabs() {
   /** Drop before the target tab; closed tabs keep their saved tail position. */
   const reorderTabs = (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
     const next = ids.filter((id) => id !== sourceId);
     const targetIndex = next.indexOf(targetId);
-    next.splice(targetIndex < 0 ? next.length : targetIndex, 0, sourceId);
+    // Moving right lands after the target, moving left lands before it — the
+    // same asymmetric insertion browser tabs use.
+    next.splice(targetIndex + (from < to ? 1 : 0), 0, sourceId);
     const tail = savedOrder.filter((id) => !next.includes(id));
     void updateSettings({ clusterTabOrder: [...next, ...tail] });
   };
@@ -115,7 +125,10 @@ export function ClusterTabs() {
   };
 
   return (
-    <div className="flex h-[var(--shell-tabstrip-height)] min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2">
+    <div
+      data-cluster-switcher="true"
+      className="flex h-[var(--shell-tabstrip-height)] min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2"
+    >
       <div
         className="flex shrink-0 items-center gap-0.1 border-r border-theme-border pr-1"
         // The divider closes exactly on the hotbar rail's right edge, so the
@@ -159,7 +172,7 @@ export function ClusterTabs() {
       <div
         role="tablist"
         aria-label="Open clusters"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        className="flex min-w-0 items-center gap-1 overflow-x-auto"
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
             return;
@@ -188,7 +201,7 @@ export function ClusterTabs() {
             key={id}
             side="bottom"
             disabled={active}
-            wrapperClassName="flex min-w-0 max-w-[14rem] flex-1"
+            wrapperClassName="flex min-w-[7rem] max-w-[14rem] flex-[1_1_14rem]"
             content={
               <div className="max-w-[280px] space-y-1">
                 <div className="font-medium text-theme-text-primary">{cluster?.name ?? id}</div>
@@ -261,7 +274,7 @@ export function ClusterTabs() {
               "group/tab relative flex h-6 w-full items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
               active
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
-                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/60 hover:text-theme-text-secondary",
+                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
               draggingId === id && "opacity-40",
               dragOverId === id && draggingId !== id && "ring-1 ring-inset ring-skyhook-500/60",
             )}
@@ -277,7 +290,7 @@ export function ClusterTabs() {
               role="tab"
               aria-selected={active}
               tabIndex={active ? 0 : -1}
-              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-ring"
               onClick={() => {
                 if (suppressClick.current) return;
                 // Clicking the right-pane cluster focuses it and swaps the panes.
@@ -311,7 +324,7 @@ export function ClusterTabs() {
             <button
               type="button"
               className={cn(
-                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error focus-ring",
                 active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70 focus-visible:opacity-100",
               )}
               title="Disconnect and close cluster tab (⌘W)"
@@ -437,7 +450,7 @@ export function ClusterTabs() {
         )}
       </Menu>
       {secondaryId ? (
-        <span className="flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="flex h-6 max-w-[12rem] shrink-0 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
           {splitDirection === "right" ? <Columns2 className="h-3 w-3 shrink-0" /> : <Rows2 className="h-3 w-3 shrink-0" />}
           <span className="truncate">
             {clusters.find((entry) => entry.id === secondaryId)?.name ??
@@ -454,7 +467,7 @@ export function ClusterTabs() {
           </button>
         </span>
       ) : null}
-      <div className="ml-auto flex items-center gap-1 pl-2 text-[calc(10px*var(--font-scale))] text-theme-text-disabled">
+      <div className="ml-auto flex items-center gap-1 pl-2 text-[length:var(--type-meta)] text-theme-text-disabled">
         <Blocks className="h-3 w-3" />
         {ids.length} open
       </div>

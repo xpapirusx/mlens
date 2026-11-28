@@ -31,7 +31,8 @@ import {
   Eraser,
 } from "lucide-react";
 import type { ApiResourceInfo, KubeObject, ResourceKey, TableSort } from "@shared/types";
-import { useCatalogStore } from "../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
+import { toolbarFontScale } from "../../lib/font-size";
 import { activePaneOf, useSessionStore, type DetailTab, type KindState, emptyKindState } from "../../stores/session-store";
 import { findResource, HELM_RELEASES_RESOURCE } from "../../lib/catalog";
 import { cachedResourceStatus } from "../../lib/status";
@@ -62,6 +63,7 @@ import { PresetDialog } from "./PresetDialog";
 import { CopyNamesDialog } from "./CopyNamesDialog";
 import { ResourceDiffDialog } from "./ResourceDiffDialog";
 import { BulkMetadataDialog } from "./BulkMetadataDialog";
+import { GuidedCreateDialog } from "./GuidedCreateDialog";
 import { NodeDrainDialog } from "../resource-details/NodeDrainDialog";
 import { NodeDebugDialog } from "../resource-details/NodeDebugDialog";
 import { ExecDialog } from "../terminal/ExecDialog";
@@ -155,7 +157,26 @@ export function ResourceBrowser({
   const kindStates = useSessionStore((state) => state.sessions[clusterId]?.kindStates) ?? EMPTY_KIND_STATES;
   const namespaces = useSessionStore((state) => state.sessions[clusterId]?.namespaces) ?? EMPTY_NAMESPACES;
   const sessionInfo = useSessionStore((state) => state.sessions[clusterId]?.info) ?? null;
-  const settings = useCatalogStore((state) => state.settings);
+  const settings = useSettingsSlice((current) => ({
+    recentNamespaces: current?.recentNamespaces,
+    refreshIntervalSeconds: current?.refreshIntervalSeconds,
+    reduceApiLoad: current?.reduceApiLoad,
+    fontScale: current?.fontScale,
+    tableToolbarFontSize: current?.tableToolbarFontSize,
+    liveWatch: current?.liveWatch,
+    tableColumnOrder: current?.tableColumnOrder,
+    tableSorts: current?.tableSorts,
+    tableColumnWidths: current?.tableColumnWidths,
+    labelPresets: current?.labelPresets,
+    annotationPresets: current?.annotationPresets,
+    showSystemNamespaces: current?.showSystemNamespaces,
+    tableFilterButtons: current?.tableFilterButtons,
+    guidedCreate: current?.guidedCreate,
+    tableRowHeight: current?.tableRowHeight,
+    tableTextSize: current?.tableTextSize,
+    tableBorders: current?.tableBorders,
+    yamlInDock: current?.yamlInDock,
+  }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const recentNamespaces = settings?.recentNamespaces?.[clusterId] ?? EMPTY_RECENT_NAMESPACES;
   const allClusters = useCatalogStore((state) => state.allClusters);
@@ -176,7 +197,6 @@ export function ResourceBrowser({
   };
   const openDetails = useSessionStore((state) => state.openDetails);
   const openYamlTab = useSessionStore((state) => state.openYamlTab);
-  const closeDetails = useSessionStore((state) => state.closeDetails);
   const setDetailsTab = useSessionStore((state) => state.setDetailsTab);
 
   const resource = useMemo(() => {
@@ -200,7 +220,9 @@ export function ResourceBrowser({
       ? Math.max(baseRefreshSeconds, 300)
       : baseRefreshSeconds
     : 0;
-  const toolbarFontScale = (settings?.fontScale ?? 1) * ((settings?.tableToolbarFontSize ?? 14) / 14);
+  // The toolbar follows the table's effective size (table text size × global
+  // scale), adjusted by its own control.
+  const toolbarScale = toolbarFontScale(settings);
   const watchEnabled = settings?.liveWatch ?? true;
   const list = useResourceList({
     clusterId,
@@ -533,6 +555,7 @@ export function ResourceBrowser({
   const [filterPanel, setFilterPanel] = useState<{ key: string; x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ object: KubeObject; x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
@@ -686,6 +709,19 @@ export function ResourceBrowser({
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
+      return next;
+    });
+  };
+
+  /** Shift-click/Shift-Space applies one operation to the whole visible range. */
+  const selectRowRange = (objects: KubeObject[], selected: boolean) => {
+    setSelectedKeys((current) => {
+      const next = new Set(current);
+      for (const object of objects) {
+        const key = rowKey(object);
+        if (selected) next.add(key);
+        else next.delete(key);
+      }
       return next;
     });
   };
@@ -905,17 +941,31 @@ export function ResourceBrowser({
   };
 
   if (selectedKind?.kind === "__overview__") {
-    return <ClusterOverview clusterId={clusterId} active={active} />;
+    // The editor area must stay mounted next to the overview too: otherwise
+    // switching to a cluster whose table sits on Overview unmounts it, and
+    // switching back replays the editor's opening animation despite its tabs
+    // never having been closed.
+    return (
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ClusterOverview clusterId={clusterId} active={active} />
+        </div>
+        {side}
+      </div>
+    );
   }
 
   if (!resource) {
     return (
-      <div className="flex flex-1 flex-col">
-        <EmptyState
-          icon={<FileCode />}
-          title="Select a resource kind"
-          description="Pick a Kubernetes resource from the catalog on the left, or expand a CRD group."
-        />
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div className="flex flex-1 flex-col">
+          <EmptyState
+            icon={<FileCode />}
+            title="Select a resource kind"
+            description="Pick a Kubernetes resource from the catalog on the left, or expand a CRD group."
+          />
+        </div>
+        {side}
       </div>
     );
   }
@@ -1018,7 +1068,7 @@ export function ResourceBrowser({
         role="toolbar"
         aria-label="Resource browser toolbar"
         className="flex h-[var(--shell-toolbar-height)] min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
-        style={{ "--font-scale": String(toolbarFontScale) } as CSSProperties}
+        style={{ "--font-scale": String(toolbarScale) } as CSSProperties}
       >
         {selectedKeys.size > 0 ? (
           <BulkToolbar
@@ -1104,9 +1154,10 @@ export function ResourceBrowser({
                       type="button"
                       aria-pressed={searchField === "labels"}
                       aria-label="Search by label keys"
+                      title="Search by label keys"
                       onClick={() => setKindPatch({ searchField: searchField === "labels" ? "name" : "labels" })}
                       className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                         searchField === "labels"
                           ? "bg-skyhook-500/20 text-accent-text"
                           : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -1131,9 +1182,10 @@ export function ResourceBrowser({
                       type="button"
                       aria-pressed={searchField === "annotations"}
                       aria-label="Search by annotation keys"
+                      title="Search by annotation keys"
                       onClick={() => setKindPatch({ searchField: searchField === "annotations" ? "name" : "annotations" })}
                       className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                         searchField === "annotations"
                           ? "bg-skyhook-500/20 text-accent-text"
                           : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -1202,10 +1254,11 @@ export function ResourceBrowser({
                 type="button"
                 onClick={toggle}
                 aria-label="Filters"
+                title="Filters and problems"
                 aria-haspopup="menu"
                 aria-expanded={open}
                 className={cn(
-                  "flex h-7 items-center gap-1.5 rounded-md border px-2 text-[calc(11px*var(--font-scale))] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+                  "flex h-7 items-center gap-1.5 rounded-md border px-2 text-[calc(11px*var(--font-scale))] font-medium transition-colors focus-ring",
                   filterCount > 0 || problemsOnly
                     ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
                     : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -1214,12 +1267,12 @@ export function ResourceBrowser({
               >
                 <ListFilter className="h-3.5 w-3.5" />
                 {filterCount > 0 ? (
-                  <span className="rounded bg-skyhook-500/20 px-1 font-mono text-[calc(10px*var(--font-scale))]">
+                  <span className="rounded bg-skyhook-500/20 px-1 font-mono text-[length:var(--type-meta)]">
                     {filterCount}
                   </span>
                 ) : null}
                 {problemsOnly ? (
-                  <span className="rounded bg-status-warning-bg px-1 font-mono text-[calc(10px*var(--font-scale))] text-status-warning">
+                  <span className="rounded bg-status-warning-bg px-1 font-mono text-[length:var(--type-meta)] text-status-warning">
                     !
                   </span>
                 ) : null}
@@ -1384,12 +1437,19 @@ export function ResourceBrowser({
               variant="primary"
               size="sm"
               className="w-[98px] justify-center"
-              title="Create resources from YAML in the bottom dock"
-              onClick={() => openYamlTab(clusterId)}
+              title={
+                settings?.guidedCreate
+                  ? "Create a resource with a guided form"
+                  : "Create resources from YAML in the bottom dock"
+              }
+              onClick={() => {
+                if (settings?.guidedCreate) setCreateOpen(true);
+                else openYamlTab(clusterId);
+              }}
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Create</span>
-              <span className="lg:hidden">YAML</span>
+              <span className="lg:hidden">New</span>
             </Button>
           )}
         </div>
@@ -1455,7 +1515,7 @@ export function ResourceBrowser({
 
       {activeFilterChips.length > 0 ? (
         <div className="flex h-8 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-theme-border bg-theme-base/60 px-3">
-          <span className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Filters</span>
+          <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Filters</span>
           {activeFilterChips.map((chip) => (
             <span
               key={chip.key}
@@ -1465,7 +1525,7 @@ export function ResourceBrowser({
               <span className="max-w-[16rem] truncate">{chip.values.join(", ")}</span>
               <button
                 type="button"
-                className="rounded p-0.5 hover:bg-skyhook-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60"
+                className="rounded p-0.5 hover:bg-skyhook-500/20 focus-ring"
                 title={`Remove ${chip.label} filter`}
                 aria-label={`Remove ${chip.label} filter`}
                 onClick={() => {
@@ -1527,9 +1587,6 @@ export function ResourceBrowser({
             const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
             setMenu({ object, x: rect.left, y: rect.bottom + 4 });
           }}
-          onBackgroundClick={() => {
-            if (selectedRef) closeDetails(clusterId);
-          }}
           pinnedKeys={pinnedKeys}
           onFilterColumn={openFilter}
           columnWidths={columnWidths}
@@ -1569,6 +1626,7 @@ export function ResourceBrowser({
           selectionMode={resource?.kind !== "HelmRelease"}
           selectedKeys={selectedKeys}
           onToggleRow={toggleRowSelection}
+          onSelectRows={selectRowRange}
           onToggleAll={toggleAllSelection}
           loading={list.loading}
           emptyState={
@@ -1605,7 +1663,7 @@ export function ResourceBrowser({
       )}
 
 
-      <div className="flex h-7 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="flex h-7 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
         <span>
           {list.items.length} loaded
           {list.total !== null && list.total > list.items.length ? ` of ${list.total}` : ""}
@@ -2100,6 +2158,18 @@ export function ResourceBrowser({
         }
       />
 
+      <GuidedCreateDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        clusterId={clusterId}
+        defaultNamespace={selectedNamespaces.length === 1 ? selectedNamespaces[0] : "default"}
+        initialKind={resource?.kind}
+        onOpenYaml={(yaml) => {
+          setCreateOpen(false);
+          openYamlTab(clusterId, undefined, undefined, yaml);
+        }}
+      />
+
       <BulkMetadataDialog
         open={dialog?.type === "bulk-metadata"}
         onClose={() => setDialog(null)}
@@ -2315,7 +2385,7 @@ function Freshness({
   const showAge = age !== null && (watchState !== "live" || !watchEnabled);
 
   return (
-    <div className="ml-2 hidden items-center gap-1.5 text-[calc(10px*var(--font-scale))] text-theme-text-tertiary sm:flex">
+    <div className="ml-2 hidden items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary sm:flex">
       {loading ? (
         <LoaderCircle className="h-3 w-3 animate-spin" />
       ) : watchState === "error" ? (
@@ -2351,7 +2421,7 @@ function Freshness({
           aria-label={watchEnabled ? "Disable live watches" : "Enable live watches"}
           onClick={onToggleWatch}
           className={cn(
-            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-ring",
             watchEnabled
               ? "text-status-success hover:bg-status-success-bg"
               : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -2381,7 +2451,7 @@ function Freshness({
           aria-label={lowLoad ? "Disable low API load" : "Enable low API load"}
           onClick={onToggleLowLoad}
           className={cn(
-            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
+            "flex h-4 w-4 items-center justify-center rounded transition-colors focus-ring",
             lowLoad
               ? "text-status-success hover:bg-status-success-bg"
               : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",

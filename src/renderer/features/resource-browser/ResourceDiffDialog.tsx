@@ -207,7 +207,7 @@ function SideTag({
           {target ? qualified(target) : "—"}
         </span>
         {target ? (
-          <span className="block truncate text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{clusterName}</span>
+          <span className="block truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{clusterName}</span>
         ) : null}
       </span>
     </span>

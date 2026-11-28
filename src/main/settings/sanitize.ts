@@ -40,6 +40,9 @@ const UI_FONT_FAMILIES = [
   "JetBrains Mono",
   "Fira Code",
   "Source Code Pro",
+  "Menlo",
+  "Monaco",
+  "SFMono-Regular",
 ];
 
 const COLOR_THEMES = [
@@ -56,6 +59,11 @@ const COLOR_THEMES = [
   "one-dark",
   "catppuccin",
   "jellybeans",
+  "ayu",
+  "ayu-mirage",
+  "graphite",
+  "solarized",
+  "high-contrast",
   "adwaita",
   "copilot",
   "min",
@@ -120,6 +128,14 @@ export function sanitizeSettings(
   if (out.theme && !["light", "dark", "system"].includes(out.theme)) delete out.theme;
   if (out.colorTheme && !COLOR_THEMES.includes(out.colorTheme)) {
     delete out.colorTheme;
+  }
+  if (typeof out.customTheme === "string") {
+    out.customTheme = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(out.customTheme) && out.customTheme.length <= 63
+      ? out.customTheme
+      : "";
+  }
+  if (typeof out.accentColor === "string") {
+    out.accentColor = /^#[0-9a-f]{6}$/i.test(out.accentColor) ? out.accentColor : "";
   }
   if (out.kubeconfigPaths) {
     out.kubeconfigPaths = [...new Set(out.kubeconfigPaths.filter((entry) => typeof entry === "string"))];
@@ -204,6 +220,42 @@ export function sanitizeSettings(
       ),
     ) as Record<ClusterId, string>;
   }
+  if (out.hotbarNames && typeof out.hotbarNames === "object" && !Array.isArray(out.hotbarNames)) {
+    out.hotbarNames = Object.fromEntries(
+      Object.entries(out.hotbarNames)
+        .filter(([id, name]) => typeof id === "string" && id.length > 0 && typeof name === "string")
+        .map(([id, name]) => [id, name.trim().slice(0, 32)])
+        .filter(([, name]) => name.length > 0),
+    ) as Record<ClusterId, string>;
+  } else if (out.hotbarNames !== undefined) {
+    delete out.hotbarNames;
+  }
+  if (Array.isArray(out.hotbarFolders)) {
+    const rawFolders = out.hotbarFolders as unknown[];
+    out.hotbarFolders = rawFolders
+      .filter(
+        (folder): folder is { id: string; name?: unknown; clusters?: unknown } =>
+          Boolean(folder) &&
+          typeof folder === "object" &&
+          typeof (folder as { id?: unknown }).id === "string" &&
+          Boolean((folder as { id?: string }).id),
+      )
+      .map((folder) => ({
+        id: folder.id,
+        name: (typeof folder.name === "string" ? folder.name.trim().slice(0, 32) : "") || "Folder",
+        clusters: [
+          ...new Set(
+            (Array.isArray(folder.clusters) ? folder.clusters : []).filter(
+              (entry): entry is string => typeof entry === "string" && entry.length > 0,
+            ),
+          ),
+        ],
+      }))
+      .filter((folder) => folder.clusters.length > 0)
+      .slice(0, 50);
+  } else if (out.hotbarFolders !== undefined) {
+    delete out.hotbarFolders;
+  }
   if (out.clusterColorRules) {
     out.clusterColorRules = out.clusterColorRules
       .filter(
@@ -220,8 +272,18 @@ export function sanitizeSettings(
   }
   if (typeof out.portForwardOpenBrowser !== "boolean") delete out.portForwardOpenBrowser;
   if (typeof out.tableBorders !== "boolean") delete out.tableBorders;
+  if (typeof out.mapTab !== "boolean") delete out.mapTab;
+  if (typeof out.filesTab !== "boolean") delete out.filesTab;
+  if (typeof out.guidedCreate !== "boolean") delete out.guidedCreate;
   if (typeof out.smoothMouseWheel !== "boolean") delete out.smoothMouseWheel;
   if (typeof out.showPerformanceMetrics !== "boolean") delete out.showPerformanceMetrics;
+  if (out.catalogCountsMode !== "active" && out.catalogCountsMode !== "none" && out.catalogCountsMode !== "all") {
+    delete out.catalogCountsMode;
+  }
+  if (typeof out.customPath !== "string") delete out.customPath;
+  if (out.clusterOverviewStyle !== "cards" && out.clusterOverviewStyle !== "compact") {
+    delete out.clusterOverviewStyle;
+  }
   if (out.cornerStyle !== "square" && out.cornerStyle !== "soft" && out.cornerStyle !== "round") {
     delete out.cornerStyle;
   }
@@ -263,6 +325,9 @@ export function sanitizeSettings(
   if (typeof out.liveWatch !== "boolean") delete out.liveWatch;
   if (typeof out.terminalFontSize === "number") {
     out.terminalFontSize = clamp(Math.round(out.terminalFontSize), 9, 22);
+  }
+  if (typeof out.logFontSize === "number") {
+    out.logFontSize = clamp(Math.round(out.logFontSize), 11, 18);
   }
   if (typeof out.sidebarWidth === "number") {
     out.sidebarWidth = clamp(Math.round(out.sidebarWidth), 170, 420);
@@ -351,6 +416,11 @@ export function sanitizeSettings(
       .map((page) => page.slice(0, pageSlots).map((entry) => (typeof entry === "string" ? entry : null)));
     if (out.hotbarPages.length === 0) out.hotbarPages = [[]];
   }
+  const folderSlots = new Set((out.hotbarFolders ?? []).map((folder) => `folder:${folder.id}`));
+  const cleanSlot = (entry: string | null): string | null =>
+    entry?.startsWith("folder:") && !folderSlots.has(entry) ? null : entry;
+  if (out.hotbarSlots) out.hotbarSlots = out.hotbarSlots.map(cleanSlot);
+  if (out.hotbarPages) out.hotbarPages = out.hotbarPages.map((page) => page.map(cleanSlot));
   if (typeof out.hotbarPageIndex === "number" && Number.isFinite(out.hotbarPageIndex)) {
     out.hotbarPageIndex = Math.max(0, Math.round(out.hotbarPageIndex));
   } else if (out.hotbarPageIndex !== undefined) {

@@ -120,7 +120,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
   return (
     <div className="space-y-1.5 rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="w-24 shrink-0 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Verbs</span>
+        <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Verbs</span>
         {(rule.verbs ?? []).map((verb) => (
           <span key={verb} className={cn("badge-sm", rbacVerbClass(verb))}>
             {verb}
@@ -128,7 +128,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <span className="w-24 shrink-0 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+        <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
           {isNonResource ? "URLs" : "Resources"}
         </span>
         {(isNonResource ? urls : resources).map((entry) => (
@@ -140,7 +140,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
       </div>
       {!isNonResource && groups.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="w-24 shrink-0 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">API groups</span>
+          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">API groups</span>
           {groups.map((group) => (
             <ResourceChip key={group} className="status-unknown">
               {group === "" ? "core" : group}
@@ -150,7 +150,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
       ) : null}
       {names.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="w-24 shrink-0 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Names</span>
+          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Names</span>
           {names.map((entry) => (
             <ResourceChip key={entry} className="status-neutral">
               {entry}
@@ -656,7 +656,7 @@ export function RoleBindingRbacSections({
                     <span className="truncate font-medium text-theme-text-primary">{subject.name}</span>
                   )}
                   {wide ? <span className="badge-sm status-degraded">wide</span> : null}
-                  <span className="ml-auto font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                  <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                     Namespace: {subject.namespace ?? "–"}
                   </span>
                 </div>

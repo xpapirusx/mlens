@@ -165,7 +165,7 @@ function RuleGroup({
 }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center gap-2 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+      <div className="mb-1.5 flex items-center gap-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
         <Lock className="h-3 w-3" />
         {title}
         <span className="font-mono font-normal">{rules.length}</span>
@@ -186,7 +186,7 @@ function RuleGroup({
                   {verb}
                 </Badge>
               ))}
-              <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">on</span>
+              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">on</span>
               {nonResource ? (
                 (rule.nonResourceURLs ?? []).map((url) => (
                   <Badge key={`u-${url}`} tone="neutral">
@@ -206,7 +206,7 @@ function RuleGroup({
               )}
               {(rule.apiGroups ?? []).some((group) => group !== "") ? (
                 <>
-                  <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">in</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">in</span>
                   {(rule.apiGroups ?? []).map((group) => (
                     <Badge key={`g-${group}`} tone={group === "*" ? "warning" : "unknown"}>
                       {group === "" ? "core" : group}
@@ -216,7 +216,7 @@ function RuleGroup({
               ) : null}
               {(rule.resourceNames ?? []).length > 0 ? (
                 <>
-                  <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">named</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">named</span>
                   {(rule.resourceNames ?? []).map((name) => (
                     <Badge key={`n-${name}`} tone="unknown">
                       {name}

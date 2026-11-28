@@ -81,22 +81,52 @@ function parseMemoryBytes(value: unknown): number {
   return amount * (units[match[2]] ?? 1);
 }
 
+/**
+ * Fixed-capacity sample ring. Each series is three typed arrays instead of an
+ * array of objects: with every Pod in a large cluster sampled, the object
+ * overhead dominated this buffer (120 points × CPU, memory, timestamp).
+ */
 class Ring {
-  private readonly points: MetricsDataPoint[] = [];
+  private readonly timestamps: Float64Array;
+  private readonly cpu: Float64Array;
+  private readonly memory: Float64Array;
+  private start = 0;
+  private count = 0;
 
-  constructor(private readonly capacity: number) {}
+  constructor(private readonly capacity: number) {
+    this.timestamps = new Float64Array(capacity);
+    this.cpu = new Float64Array(capacity);
+    this.memory = new Float64Array(capacity);
+  }
 
   add(point: MetricsDataPoint): void {
-    this.points.push(point);
-    if (this.points.length > this.capacity) this.points.splice(0, this.points.length - this.capacity);
+    const index = (this.start + this.count) % this.capacity;
+    this.timestamps[index] = point.timestamp;
+    this.cpu[index] = point.cpu;
+    this.memory[index] = point.memory;
+    if (this.count < this.capacity) {
+      this.count += 1;
+    } else {
+      // Full: the oldest slot is overwritten, so the window slides by one.
+      this.start = (this.start + 1) % this.capacity;
+    }
   }
 
   all(): MetricsDataPoint[] {
-    return this.points.slice();
+    const points = new Array<MetricsDataPoint>(this.count);
+    for (let offset = 0; offset < this.count; offset += 1) {
+      const index = (this.start + offset) % this.capacity;
+      points[offset] = {
+        timestamp: this.timestamps[index],
+        cpu: this.cpu[index],
+        memory: this.memory[index],
+      };
+    }
+    return points;
   }
 
   get size(): number {
-    return this.points.length;
+    return this.count;
   }
 }
 

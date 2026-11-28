@@ -79,8 +79,8 @@ export function NamespacePicker({
           aria-expanded={open}
           aria-label={`Namespace scope: ${label}`}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-[25px] text-xs font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-skyhook-500/60",
-            "max-w-[14rem]",
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-[25px] text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
+            "max-w-[16rem]",
             open && "ring-1 ring-skyhook-500/50",
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
           )}
@@ -131,7 +131,7 @@ export function NamespacePicker({
           <div className="max-h-72 overflow-y-auto">
             {recentVisible.length > 0 ? (
               <>
-                <div className="px-2 pb-0.5 pt-1 text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-disabled">
+                <div className="px-2 pb-0.5 pt-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled">
                   Recent
                 </div>
                 {recentVisible.map(renderNamespace)}
@@ -231,7 +231,7 @@ export function ColumnPicker({
             </MenuLabel>
             <button
               type="button"
-              className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+              className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
               title="Reset column visibility, order and pins"
               onClick={() => (onReset ? onReset() : onChange([]))}
             >

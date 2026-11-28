@@ -1,6 +1,7 @@
 import { Box, Copy, Cpu, Database, Download, ExternalLink, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/components/Button";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
@@ -10,6 +11,7 @@ import { ConditionsList, DetailSection, KeyValueList, NestedObject, Property, Pr
 import { ContainerLaunchParams } from "./ContainerLaunchParams";
 import { PodSecuritySection } from "./PodSecuritySection";
 import { formatAge, formatCpu, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
+import { eventFacts } from "../../lib/events";
 import { resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip } from "../../lib/columns";
 import { formatBytes } from "../../lib/format";
@@ -18,6 +20,7 @@ import { isSuspended } from "../../lib/workload-actions";
 import { daysUntil, parseCertificate } from "../../lib/certificate";
 import { readJsonPath } from "../../lib/jsonpath";
 import { imageWebUrl } from "../../lib/image-url";
+import { copyText } from "../../lib/clipboard";
 import { NodeOverview } from "./NodeOverview";
 import { PermissionsSection } from "./PermissionsSection";
 import { PolicySection } from "./PolicySection";
@@ -94,7 +97,7 @@ function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
           ) : null}
           {conditions.length > 0 ? (
             <>
-              <div className="pt-0.5 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">
+              <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                 Conditions
               </div>
               <ConditionsTooltip conditions={conditions} />
@@ -249,19 +252,19 @@ function EnvReference({
       {open ? (
         <div className="mt-1 w-full rounded-md border border-theme-border-subtle bg-theme-base p-2">
           {loading ? (
-            <span className="text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">Reading {kind}…</span>
+            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">Reading {kind}…</span>
           ) : error ? (
-            <span className="text-[calc(10px*var(--font-scale))] text-status-error">{error}</span>
+            <span className="text-[length:var(--type-meta)] text-status-error">{error}</span>
           ) : (
             <div className="flex items-start gap-2">
-              <pre className="max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[calc(10px*var(--font-scale))] text-theme-text-primary">
+              <pre className="max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                 {value}
               </pre>
               <button
                 type="button"
                 className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
                 title="Copy value"
-                onClick={() => void navigator.clipboard.writeText(value ?? "")}
+                onClick={() => copyText(value ?? "")}
               >
                 <Copy className="h-3 w-3" />
               </button>
@@ -285,13 +288,13 @@ function decodeSecret(value: string): string {
 function ContainerMetric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 rounded-md border border-theme-border-subtle bg-theme-base/50 px-2 py-1.5">
-      <div className="text-[calc(9px*var(--font-scale))] font-semibold uppercase tracking-[0.04em] text-theme-text-disabled">
+      <div className="text-[length:var(--type-meta)] font-semibold uppercase tracking-[0.04em] text-theme-text-disabled">
         {label}
       </div>
       <div className="mt-0.5 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary" title={value}>
         {value}
       </div>
-      {hint ? <div className="text-[calc(9px*var(--font-scale))] text-theme-text-disabled">{hint}</div> : null}
+      {hint ? <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{hint}</div> : null}
     </div>
   );
 }
@@ -344,8 +347,8 @@ function ContainerCard({
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
           <Box className="h-3.5 w-3.5" />
         </span>
-        <span className="font-mono text-[calc(10px*var(--font-scale))] text-theme-text-disabled">{order + 1}</span>
-        <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
+        <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{order + 1}</span>
+        <span className="font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
         {init ? <span className="badge-sm status-warning">init</span> : null}
         {ephemeral ? <span className="badge-sm status-violet">ephemeral</span> : null}
         {status ? (
@@ -363,13 +366,14 @@ function ContainerCard({
           </Tooltip>
         ) : null}
       </div>
-      <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-secondary">
+      <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
         {(() => {
           const url = imageWebUrl(container.image);
           return (
             <Menu
               width={250}
               align="start"
+              wrapperClassName="w-full min-w-0"
               trigger={({ open, toggle }) => (
                 <button
                   type="button"
@@ -383,7 +387,7 @@ function ContainerCard({
                   aria-expanded={open}
                   onClick={toggle}
                 >
-                  {container.image}
+                  <MiddleEllipsis text={container.image} title={container.image} className="text-left" />
                 </button>
               )}
             >
@@ -471,6 +475,7 @@ function volumeType(volume: Record<string, any>): string {
   if (volume.downwardAPI) return "Downward API";
   if (volume.nfs) return "NFS";
   if (volume.csi) return "CSI";
+  if (volume.image) return "Image";
   return "Volume";
 }
 
@@ -522,6 +527,18 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   ];
   const claimObjects = useClaimObjects(clusterId, object.metadata?.namespace, claimNames);
 
+  /** The node-reported image for an image volume, when the runtime exposes it. */
+  const imageVolumeDigest = (volumeName: string): string | undefined => {
+    for (const status of containerStatuses) {
+      for (const mount of (status.volumeMounts ?? []) as Array<Record<string, any>>) {
+        if (mount.name === volumeName && mount.volumeStatus?.image?.imageRef) {
+          return String(mount.volumeStatus.image.imageRef);
+        }
+      }
+    }
+    return undefined;
+  };
+
   const renderContainer = (
     container: Record<string, any>,
     order: number,
@@ -554,17 +571,19 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
           <Property label="Pod IP" value={object.status?.podIP} mono copyable />
           <Property label="Host IP" value={object.status?.hostIP} mono copyable />
           <Property label="QoS class" value={object.status?.qosClass} />
-          <Property
-            label="Service account"
-            value={
-              <ResourceLink
-                kind="ServiceAccount"
-                name={object.spec?.serviceAccountName ?? "default"}
-                namespace={object.metadata?.namespace}
-                onNavigate={onNavigate}
-              />
-            }
-          />
+          {object.spec?.serviceAccountName ? (
+            <Property
+              label="Service account"
+              value={
+                <ResourceLink
+                  kind="ServiceAccount"
+                  name={object.spec.serviceAccountName}
+                  namespace={object.metadata?.namespace}
+                  onNavigate={onNavigate}
+                />
+              }
+            />
+          ) : null}
           <Property label="Restart policy" value={object.spec?.restartPolicy} />
           <Property label="Priority class" value={object.spec?.priorityClassName} />
           <Property label="Started" value={object.status?.startTime ? formatTimestamp(object.status.startTime) : "–"} />
@@ -584,6 +603,35 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
             }
           />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />
+        </PropertyList>
+      </DetailSection>
+
+      <DetailSection title="Pod settings" icon={<Settings2 />} defaultOpen={false}>
+        <PropertyList>
+          <Property label="DNS policy" value={object.spec?.dnsPolicy ?? "ClusterFirst (default)"} mono />
+          <Property label="Host network" value={object.spec?.hostNetwork ? "Yes" : "No"} />
+          <Property
+            label="Service links"
+            value={
+              object.spec?.enableServiceLinks === undefined
+                ? "Enabled (default)"
+                : object.spec.enableServiceLinks
+                  ? "Enabled"
+                  : "Disabled"
+            }
+          />
+          <Property
+            label="Preemption policy"
+            value={object.spec?.preemptionPolicy ?? "PreemptLowerPriority (default)"}
+            mono
+          />
+          <Property
+            label="Grace period"
+            value={`${object.spec?.terminationGracePeriodSeconds ?? 30}s${
+              object.spec?.terminationGracePeriodSeconds === undefined ? " (default)" : ""
+            }`}
+            mono
+          />
         </PropertyList>
       </DetailSection>
 
@@ -630,7 +678,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 if (env.length === 0 && envFrom.length === 0) return null;
                 return (
                   <div key={container.name} className="card-inner">
-                    <div className="mb-1 text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</div>
+                    <div className="mb-1 font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</div>
                     {envFrom.map((entry, index) => (
                       <div key={`from-${index}`} className="flex flex-wrap items-center gap-2 py-0.5 text-[calc(11px*var(--font-scale))]">
                         <span className="w-40 shrink-0 text-theme-text-tertiary">envFrom</span>
@@ -709,7 +757,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         return (
           <DetailSection title="Ports" icon={<Network />} count={ports.length}>
             <div className="overflow-hidden rounded-md border border-theme-border">
-              <div className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] gap-2 border-b border-theme-border bg-theme-base px-2 py-1 text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+              <div className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] gap-2 border-b border-theme-border bg-theme-base px-2 py-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                 <span>Container</span>
                 <span>Name</span>
                 <span>Port</span>
@@ -766,6 +814,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               const claimCapacity = (claim?.status as any)?.capacity?.storage as string | undefined;
               const projectedSources = (volume.projected?.sources ?? []) as Array<Record<string, any>>;
               const mountedBy = mountsByVolume.get(volume.name) ?? [];
+              const imageReference = volume.image?.reference as string | undefined;
               const label = volume.configMap
                 ? `configMap/${volume.configMap.name}`
                 : volume.secret
@@ -778,7 +827,9 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                         ? `hostPath ${volume.hostPath.path}`
                         : volume.projected
                           ? "projected"
-                          : Object.keys(volume).find((key) => key !== "name") ?? "–";
+                          : imageReference
+                            ? "image"
+                            : Object.keys(volume).find((key) => key !== "name") ?? "–";
               const link = (kind: string, name: string, text: string) => (
                 <button
                   type="button"
@@ -798,7 +849,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   id={`volume-${anchor}-${volumeIndex}`}
                   className="rounded-md border border-theme-border-subtle bg-theme-base/40 px-2.5 py-2"
                 >
-                  <div className="flex flex-wrap items-center gap-2 text-[calc(12px*var(--font-scale))]">
+                  <div className="flex flex-wrap items-center gap-2 text-[calc(14px*var(--font-scale))]">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
                       <Database className="h-3 w-3" />
                     </span>
@@ -806,6 +857,14 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                       {volume.name}
                     </span>
                     <span className="badge-sm status-unknown shrink-0">{volumeType(volume)}</span>
+                    {imageReference ? (
+                      <span
+                        className="badge-sm status-info max-w-[18rem] shrink-0 truncate font-mono"
+                        title={imageVolumeDigest(volume.name) ?? imageReference}
+                      >
+                        {imageReference}
+                      </span>
+                    ) : null}
                     <span className="min-w-0 flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                       {configMapName ? (
                         link("ConfigMap", configMapName, `configMap/${configMapName}`)
@@ -849,7 +908,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                       )}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8 text-[calc(10px*var(--font-scale))]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8 text-[length:var(--type-meta)]">
                     {mountedBy.length ? (
                       <>
                         <span className="uppercase tracking-[0.04em] text-theme-text-disabled">Mounted by</span>
@@ -910,7 +969,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   .map(({ container, init }) => (
                     <div key={`${init ? "init" : "app"}-${container.name}`}>
                       <div className="mb-1 flex items-center gap-2 text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
-                        <span className="truncate font-mono">{container.name}</span>
+                        <span className="truncate font-mono text-[calc(14px*var(--font-scale))]">{container.name}</span>
                         {init ? <span className="badge-sm status-unknown">init</span> : null}
                       </div>
                       <div className="space-y-0.5">
@@ -1263,7 +1322,7 @@ function IngressOverview({ object }: OverviewProps) {
         <div className="space-y-2">
           {(spec.rules ?? []).map((rule: any, index: number) => (
             <div key={index} className="card-inner">
-              <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{rule.host ?? "*"}</div>
+              <div className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{rule.host ?? "*"}</div>
               <div className="mt-1 space-y-0.5">
                 {(rule.http?.paths ?? []).map((path: any, pathIndex: number) => (
                   <div key={pathIndex} className="flex items-center gap-2 font-mono text-[calc(11px*var(--font-scale))]">
@@ -1284,7 +1343,7 @@ function IngressOverview({ object }: OverviewProps) {
 
       <DetailSection title="TLS" icon={<ShieldCheck />} count={spec.tls?.length ?? 0} defaultOpen={false}>
         {(spec.tls ?? []).map((tls: any, index: number) => (
-          <div key={index} className="flex items-center gap-2 text-[calc(12px*var(--font-scale))]">
+          <div key={index} className="flex items-center gap-2 text-[calc(14px*var(--font-scale))]">
             <span className="font-mono text-theme-text-secondary">{(tls.hosts ?? []).join(", ") || "*"}</span>
             <span className="text-theme-text-disabled">→</span>
             <span className="font-mono text-theme-text-tertiary">{tls.secretName}</span>
@@ -1304,7 +1363,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
   if (!info?.notAfter) {
     return (
       <DetailSection title="Certificate" icon={<ShieldCheck />}>
-        <div className="text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="text-[calc(14px*var(--font-scale))] text-status-warning">
           The value in <span className="font-mono">tls.crt</span> is not a readable X.509 certificate.
         </div>
       </DetailSection>
@@ -1319,7 +1378,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
       {expired || critical || soon ? (
         <div
           className={cn(
-            "rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))]",
+            "rounded-lg border px-3 py-2 text-[calc(14px*var(--font-scale))]",
             expired || critical
               ? "border-status-error-border bg-status-error-bg text-status-error"
               : "border-status-warning-border bg-status-warning-bg text-status-warning",
@@ -1410,7 +1469,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
     <div className="space-y-4">
       {isSecret ? <CertificateSection object={object} /> : null}
       {object.immutable ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(14px*var(--font-scale))] text-status-warning">
           <div className="font-medium">Immutable {isSecret ? "Secret" : "ConfigMap"}</div>
           <div className="mt-1 text-xs">
             Kubernetes rejects changes to its keys — edit requires deleting and recreating the object.
@@ -1435,7 +1494,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
           </Button>
         }
       >
-        <div className="mb-2 flex items-center gap-2 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="mb-2 flex items-center gap-2 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           <span className="truncate text-theme-text-secondary">{object.metadata?.name}</span>
           <span>·</span>
           <span>{Object.keys(data).length} keys</span>
@@ -1490,24 +1549,28 @@ function NamespaceOverview({ object }: OverviewProps) {
 }
 
 function EventOverview({ object, onNavigate }: OverviewProps) {
+  const facts = eventFacts(object);
   return (
     <div className="space-y-4">
       <DetailSection title="Event" icon={<Info />}>
         <PropertyList>
           <Property label="Type" value={<StatusPill object={object} kind="Event" />} />
-          <Property label="Reason" value={object.reason} />
-          <Property label="Message" value={object.message} />
-          <Property label="Count" value={object.count ?? 1} />
-          <Property label="First seen" value={object.firstTimestamp ? formatTimestamp(object.firstTimestamp) : "–"} />
-          <Property label="Last seen" value={object.lastTimestamp ? formatTimestamp(object.lastTimestamp) : "–"} />
-          <Property label="Source" value={object.source?.component} />
+          <Property label="Reason" value={facts.reason} />
+          <Property label="Message" value={facts.message} />
+          <Property label="Count" value={facts.count} />
+          <Property
+            label="First seen"
+            value={facts.firstTimestamp ? formatTimestamp(facts.firstTimestamp) : "–"}
+          />
+          <Property label="Last seen" value={facts.timestamp ? formatTimestamp(facts.timestamp) : "–"} />
+          <Property label="Source" value={facts.source?.component} />
           <Property
             label="Involved object"
             value={
               <ResourceLink
-                kind={object.involvedObject?.kind}
-                name={object.involvedObject?.name}
-                namespace={object.involvedObject?.namespace}
+                kind={facts.regarding.kind ?? ""}
+                name={facts.regarding.name}
+                namespace={facts.regarding.namespace}
                 onNavigate={onNavigate}
               />
             }
@@ -1536,9 +1599,9 @@ function CrdOverview({ object }: OverviewProps) {
           { label: "Scope", value: spec.scope ?? "–" },
           { label: "Versions", value: String(versions.length) },
         ].map((card) => (
-          <div key={card.label} className="card-inner">
-            <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
-            <div className="mt-0.5 truncate font-mono text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
+          <div key={card.label} className="card-inner min-w-0 px-5">
+            <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
+            <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
               {card.value}
             </div>
           </div>
@@ -1564,14 +1627,14 @@ function CrdOverview({ object }: OverviewProps) {
           {versions.map((version) => (
             <div key={version.name} className="rounded-md border border-theme-border-subtle bg-theme-base p-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">{version.name}</span>
+                <span className="font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{version.name}</span>
                 {version.storage ? <span className="badge-sm status-neutral">storage</span> : null}
                 {version.served ? (
                   <span className="badge-sm status-healthy">served</span>
                 ) : (
                   <span className="badge-sm status-unknown">not served</span>
                 )}
-                <span className="ml-auto text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">
+                <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
                   {version.schema ? "OpenAPI schema" : "no schema"} ·{" "}
                   {version.additionalPrinterColumns?.length ?? 0} printer columns
                 </span>
@@ -1608,9 +1671,9 @@ function CrdOverview({ object }: OverviewProps) {
           {versions.map((version) =>
             version.additionalPrinterColumns?.length ? (
               <div key={version.name}>
-                <div className="mb-1 font-mono text-[calc(10px*var(--font-scale))] text-theme-text-tertiary">{version.name}</div>
+                <div className="mb-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{version.name}</div>
                 <div className="overflow-hidden rounded-md border border-theme-border">
-                  <div className="grid grid-cols-[1.2fr_0.7fr_1.8fr_60px] border-b border-theme-border bg-theme-base px-2 py-1 text-[calc(9px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+                  <div className="grid grid-cols-[1.2fr_0.7fr_1.8fr_60px] border-b border-theme-border bg-theme-base px-2 py-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
                     <span>Name</span>
                     <span>Type</span>
                     <span>JSON path</span>
@@ -1619,7 +1682,7 @@ function CrdOverview({ object }: OverviewProps) {
                   {version.additionalPrinterColumns.map((column: any) => (
                     <div
                       key={column.name}
-                      className="grid grid-cols-[1.2fr_0.7fr_1.8fr_60px] items-center border-b-subtle px-2 py-1 text-[calc(10px*var(--font-scale))] last:border-0"
+                      className="grid grid-cols-[1.2fr_0.7fr_1.8fr_60px] items-center border-b-subtle px-2 py-1 text-[length:var(--type-meta)] last:border-0"
                     >
                       <span className="truncate text-theme-text-primary">{column.name}</span>
                       <span className="text-theme-text-tertiary">{column.type}</span>
@@ -1658,7 +1721,7 @@ function HpaOverview({ object }: OverviewProps) {
       <DetailSection title="Metrics" icon={<Cpu />} count={spec.metrics?.length ?? 0}>
         <div className="space-y-1">
           {(spec.metrics ?? []).map((metric: any, index: number) => (
-            <div key={index} className="flex items-center gap-2 text-[calc(12px*var(--font-scale))]">
+            <div key={index} className="flex items-center gap-2 text-[calc(14px*var(--font-scale))]">
               <span className="badge-sm status-unknown">{metric.type}</span>
               <span className="text-theme-text-secondary">
                 {metric.resource?.name ?? metric.pods?.metric?.name ?? metric.object?.metric?.name ?? "–"}
@@ -1722,7 +1785,7 @@ function AffinityView({ affinity }: { affinity: any }) {
     if (!terms?.length) return null;
     return (
       <div>
-        <div className="mb-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">{label}</div>
+        <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">{label}</div>
         <div className="space-y-1">
           {terms.map((term, index) => {
             const affinityTerm = term.podAffinityTerm ?? term;
@@ -1752,7 +1815,7 @@ function AffinityView({ affinity }: { affinity: any }) {
     <div className="space-y-3 text-[calc(11px*var(--font-scale))]">
       {requiredTerms.length > 0 ? (
         <div>
-          <div className="mb-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+          <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
             Node affinity · required
           </div>
           <div className="space-y-1">
@@ -1767,7 +1830,7 @@ function AffinityView({ affinity }: { affinity: any }) {
 
       {preferredTerms.length > 0 ? (
         <div>
-          <div className="mb-1 text-[calc(10px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+          <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
             Node affinity · preferred
           </div>
           <div className="space-y-1">
@@ -1809,7 +1872,6 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
     jsonPath?: string;
     type?: string;
   }>;
-  const statusBadge = resourceStatus(object, resource.kind);
   // Radar reads a status in a fixed order so the answer lands in the same
   // place on every custom resource; everything else follows alphabetically.
   const priority = [
@@ -1865,27 +1927,12 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
 
   return (
     <div className="space-y-4">
-      {statusBadge.text && statusBadge.text !== "—" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={cn("badge", toneClass(statusBadge.tone))} title={statusBadge.detail}>
-            {statusBadge.text}
-          </span>
-          <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-            {resource.apiVersion} · {resource.kind}
-          </span>
-        </div>
-      ) : (
-        <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
-          {resource.apiVersion} · {resource.kind}
-        </div>
-      )}
-
       {Object.keys(status).length === 0 && Object.keys(spec).length === 0 ? (
         <div className="rounded-lg border border-slate-500/20 bg-slate-500/10 p-4">
           <div className="flex items-start gap-3">
             <FileSliders className="mt-0.5 h-5 w-5 shrink-0 text-theme-text-tertiary" />
             <div>
-              <div className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-secondary">Custom Resource</div>
+              <div className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-secondary">Custom Resource</div>
               <div className="mt-1 text-xs text-theme-text-tertiary">
                 This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab
                 for the full definition.
@@ -1904,26 +1951,26 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
           { label: "Namespace", value: metadata.namespace ?? "cluster-scoped" },
           { label: "Age", value: formatAge(metadata.creationTimestamp) },
         ].map((card) => (
-          <div key={card.label} className="card-inner">
-            <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
+          <div key={card.label} className="card-inner min-w-0 px-5">
+            <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
             {card.label === "Age" ? (
               <Tooltip
                 side="top"
                 content={
                   <div className="space-y-0.5">
-                    <div className="text-[calc(10px*var(--font-scale))] uppercase tracking-wide text-theme-text-disabled">Created</div>
+                    <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
                     <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
                       {formatTimestamp(metadata.creationTimestamp)}
                     </div>
                   </div>
                 }
               >
-                <div className="mt-0.5 truncate font-mono text-[calc(12px*var(--font-scale))] font-semibold text-theme-text-primary">
+                <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
                   {card.value}
                 </div>
               </Tooltip>
             ) : (
-              <div className="mt-0.5 truncate font-mono text-[calc(12px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
+              <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
                 {card.value}
               </div>
             )}
