@@ -8,6 +8,7 @@ import {
 } from "../../stores/session-store";
 import { getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { ContextMenu } from "../../design-system/components/ContextMenu";
 
@@ -172,7 +173,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
                 "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-ring",
                 isActive ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
               )}
-              title="Close tab (⌘W)"
+              title={`Close tab (${shortcutText(SHORTCUTS.closeTab)})`}
               aria-label={`Close ${tab.kind}/${tab.name}`}
               onClick={() => closePaneTab(clusterId, pane.id, tab)}
             >

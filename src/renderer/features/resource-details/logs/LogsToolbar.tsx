@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "../../../lib/cn";
+import { SHORTCUTS, shortcutText } from "../../../lib/shortcuts";
 import { Menu } from "../../../design-system/components/Menu";
 import { useLogPalette, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
@@ -427,7 +428,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
           <WrapText className="h-4 w-4" />
         </ToolbarButton>
 
-        <ToolbarButton active={searchOpen} onClick={onToggleSearch} title="Search (Ctrl+F)" ariaLabel="Search logs">
+        <ToolbarButton active={searchOpen} onClick={onToggleSearch} title={`Search (${shortcutText(SHORTCUTS.search)})`} ariaLabel="Search logs">
           <Search className="h-4 w-4" />
         </ToolbarButton>
 

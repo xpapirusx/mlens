@@ -12,6 +12,7 @@ import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { YamlDraftDiffDialog } from "./YamlDraftDiffDialog";
 import { clearYamlDraft, readYamlDraft, writeYamlDraft } from "../../lib/yaml-drafts";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 
 export function YamlTab({
   clusterId,
@@ -186,7 +187,7 @@ export function YamlTab({
           <Button
             size="xs"
             variant="ghost"
-            title="Find in YAML (Ctrl+F · regex toggle inside)"
+            title={`Find in YAML (${shortcutText(SHORTCUTS.search)} · regex toggle inside)`}
             onClick={() => editorRef.current?.openFind()}
           >
             <Search className="h-3 w-3" />

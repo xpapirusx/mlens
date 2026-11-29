@@ -8,6 +8,7 @@ import { resolveClusterColor } from "../lib/cluster-color";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../design-system/components/Menu";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { cn } from "../lib/cn";
+import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
 
 const DETAIL_TAB_LABELS: Record<string, string> = {
   overview: "Overview",
@@ -148,7 +149,7 @@ export function ClusterTabs() {
         <button
           type="button"
           className="shell-icon-button h-6 w-6 disabled:opacity-30"
-          title="Previous cluster tab (⌘⇧[)"
+          title={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}
           aria-label="Previous cluster tab"
           disabled={ids.length < 2}
           onClick={() => switchCluster(-1)}
@@ -158,7 +159,7 @@ export function ClusterTabs() {
         <button
           type="button"
           className="shell-icon-button h-6 w-6 disabled:opacity-30"
-          title="Next cluster tab (⌘⇧])"
+          title={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}
           aria-label="Next cluster tab"
           disabled={ids.length < 2}
           onClick={() => switchCluster(1)}
@@ -327,7 +328,7 @@ export function ClusterTabs() {
                 "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error focus-ring",
                 active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70 focus-visible:opacity-100",
               )}
-              title="Disconnect and close cluster tab (⌘W)"
+              title={`Disconnect and close cluster tab (${shortcutText(SHORTCUTS.closeTab)})`}
               aria-label={`Close ${cluster?.name ?? session.info?.name ?? id}`}
               onClick={() => void closeTab(id)}
             >
@@ -341,7 +342,7 @@ export function ClusterTabs() {
       <button
         type="button"
         className="shell-icon-button h-6 w-6 shrink-0"
-        title="New cluster tab (⌘N)"
+        title={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}
         aria-label="Open another cluster"
         onClick={() => setActiveCluster(null)}
       >

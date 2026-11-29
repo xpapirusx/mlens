@@ -42,6 +42,7 @@ import { useResourceAccess } from "../../lib/use-resource-access";
 import { getColumnsForKind, sortObjects, WARNING_KINDS, type CellContext, type ColumnDef } from "../../lib/columns";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, matchesShortcut } from "../../lib/shortcuts";
 import { copyText } from "../../lib/clipboard";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
@@ -593,19 +594,20 @@ export function ResourceBrowser({
       if (hasOverlay()) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const typing = target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-      const mod = event.metaKey || event.ctrlKey;
-      // ⌘F focuses the table search too, except while Monaco's own find has
+      // Mod+F focuses the table search too, except while Monaco's own find has
       // focus (the YAML editor handles it).
       const inMonaco = Boolean(target?.closest?.(".monaco-editor"));
       const inTerminal = Boolean(target?.closest?.(".xterm"));
-      // Logs own ⌘F while the focused pane shows the Logs tab ("find in logs").
+      // Logs own the search shortcut while the focused pane shows the Logs tab
+      // ("find in logs").
       const session = useSessionStore.getState().sessions[clusterId];
       const logsInDock = useCatalogStore.getState().settings?.logsInDock ?? true;
       const logsActive = Boolean(
         !logsInDock && session && !session.editor.minimized && activePaneOf(session)?.tab === "logs",
       );
-      // Logs in the bottom dock own ⌘F too; otherwise this handler would focus
-      // the table search while the visible log viewer opened its own find bar.
+      // Logs in the bottom dock own the search shortcut too; otherwise this
+      // handler would focus the table search while the visible log viewer
+      // opened its own find bar.
       const dockLogsActive = Boolean(
         session?.dock.open &&
           session.dock.tabs.some(
@@ -613,14 +615,12 @@ export function ResourceBrowser({
           ),
       );
       const find =
-        mod &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "f" &&
+        matchesShortcut(event, SHORTCUTS.search) &&
         !inMonaco &&
         !inTerminal &&
         !logsActive &&
         !dockLogsActive;
-      if ((event.key === "/" && !typing && !mod) || find) {
+      if ((matchesShortcut(event, SHORTCUTS.tableSearch) && !typing) || find) {
         event.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();

@@ -3,6 +3,7 @@ import type { ResourceKey } from "@shared/types";
 import { useSessionStore, type EditorPaneState } from "../../stores/session-store";
 import { getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 
 const EMPTY_PANES: EditorPaneState[] = [];
 
@@ -44,7 +45,7 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
       <button
         type="button"
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-        title="Restore the editor area (⌘⇧B)"
+        title={`Restore the editor area (${shortcutText(SHORTCUTS.editorArea)})`}
         aria-label="Restore the editor area"
         onClick={() => restoreDetails(clusterId)}
       >

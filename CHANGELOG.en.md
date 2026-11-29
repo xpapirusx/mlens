@@ -4,6 +4,20 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v2.7.19 — 30.11.2026, 00:50
+
+- Shortcut hints and the `?` overlay now use your OS: ⌘ on macOS, Ctrl on
+  Windows and Linux (the Windows build used to show ⌘ everywhere).
+- Ctrl+K no longer opens the palette on macOS — only ⌘K does, so Ctrl+K keeps
+  its shell meaning. A combo with an extra modifier no longer fires either.
+- In a terminal on Windows and Linux the selection is copied with
+  Ctrl+Shift+C; Ctrl+C still sends ^C to the shell.
+- The G chords (Pods, Deployments, …) work on a Cyrillic layout.
+- Every column of the cluster catalog is resizable now (only four were
+  draggable before). The edge follows the cursor one-to-one instead of letting
+  the flexible Cluster/Kubeconfig columns absorb the drag, and a double-click on
+  an edge restores that column's default width.
+
 ## v2.7.18 — 30.11.2026, 00:26
 
 - The application icon no longer carries a white background: the Windows taskbar

@@ -425,6 +425,17 @@ settings, new terminal, close tab). The `⌘K` palette fuzzy-matches cluster
 entries by name, context, kubeconfig path and server (`mskprod`, `msk prod`,
 `m-a-p-c`); non-cluster commands keep substring matching.
 
+Shortcuts are OS-aware. `src/renderer/lib/shortcuts.ts` is the single source:
+`SHORTCUTS` / `GO_TO` hold the combos in `Mod+Shift+B` notation,
+`shortcutText` / `shortcutTokens` spell them for the current platform (⌘⇧B on
+macOS, Ctrl+Shift+B on Windows/Linux) and `matchesShortcut` matches the event
+strictly — `Mod` is ⌘ on macOS and Ctrl elsewhere, and a combo with extra
+modifiers does not fire. No component hard-codes ⌘: tooltips, `kbd` hints, the
+command palette, the `?` overlay and the log/YAML search buttons all read the
+same table. Letters match on the physical key, so the `G` chords work on a
+Cyrillic layout. The table below is the macOS spelling followed by the
+Windows/Linux one.
+
 | Shortcut | Action |
 |---|---|
 | `⌘K` / `Ctrl+K` | Command palette |
@@ -433,8 +444,8 @@ entries by name, context, kubeconfig path and server (`mskprod`, `msk prod`,
 | `⌘N` / `Ctrl+N` | New cluster tab (opens the catalog to pick a cluster) |
 | `⌘⇧]` / `Ctrl+Shift+]` | Next cluster tab |
 | `⌘⇧[` / `Ctrl+Shift+[` | Previous cluster tab |
-| `Ctrl+Tab` | Next editor tab in the focused pane |
-| `Ctrl+Shift+Tab` | Previous editor tab in the focused pane |
+| `⌃Tab` / `Ctrl+Tab` | Next editor tab in the focused pane |
+| `⌃⇧Tab` / `Ctrl+Shift+Tab` | Previous editor tab in the focused pane |
 | `⌘,` / `Ctrl+,` | Settings |
 | `⌘T` / `Ctrl+T` | New local terminal in the current context |
 | `⌘⇧T` / `Ctrl+Shift+T` | New terminal in a chosen cluster/namespace context |
@@ -443,7 +454,9 @@ entries by name, context, kubeconfig path and server (`mskprod`, `msk prod`,
 | `Escape` | Close the active editor tab |
 | `/` | Focus table search (when not typing) |
 | `↑` / `↓` / `Enter` | Move row highlight / open resource |
-| `⌘C` / `Ctrl+C` | Copy terminal selection (otherwise sends ^C) |
+| `⌘A` / `Ctrl+A` | Select every row |
+| `G` then `P` `D` `S` `J` `C` `N` `X` `I` `O` | Go to a kind / cluster overview |
+| `⌘C` / `Ctrl+Shift+C` | Copy terminal selection (Ctrl+C stays ^C on Windows/Linux) |
 | `⌘V` / `Ctrl+V` | Paste into terminal |
 | `⌘F` / `Ctrl+F` | Terminal search (when the terminal is focused) |
 

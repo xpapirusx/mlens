@@ -163,7 +163,10 @@ Important:
   `<apiVersion>|<kind>|<column>` and `<apiVersion>|<kind>`, so each kind tab keeps
   its own widths across clusters. The old `<kind>|<column>` key is still read as
   a fallback for widths saved before the split. The catalog's cluster table keeps
-  its own resizable widths in `settings.catalogColumnWidths` (keyed by column id).
+  its own resizable widths in `settings.catalogColumnWidths` (keyed by column id;
+  every column is draggable, the first drag pins all tracks to pixels so the flex
+  Cluster/Kubeconfig columns do not absorb the change, and a double-click resets
+  one column).
 - Group expansion and favorite kinds are settings/session state, never local
   component state that resets on navigation. Toggles also write
   `settings.sidebarExpandedGroups`; a newly opened cluster seeds its session map
@@ -410,6 +413,12 @@ Non-negotiables:
 - Long identifiers (names, UIDs, paths, digests) use `MiddleEllipsis`; keyboard
   focus uses `.focus-ring` / `.focus-ring-inset`; every Copy goes through
   `lib/clipboard.ts`.
+- Keyboard hints are OS-aware: every combo lives in `src/renderer/lib/shortcuts.ts`
+  (`SHORTCUTS`, `GO_TO`), rendered by `shortcutText`/`shortcutTokens` (⌘⇧B on
+  macOS, Ctrl+Shift+B on Windows/Linux) and matched by `matchesShortcut`
+  (`Mod` = ⌘ on macOS, Ctrl elsewhere; extra modifiers do not fire). Never
+  hard-code `⌘` in a component, and keep terminal copy as ⌘C on macOS and
+  Ctrl+Shift+C elsewhere so Ctrl+C stays the interrupt key.
 - Status is semantic tone only (`success/warning/error/info/neutral`) from
   `resourceStatus` + `--status-*` tokens. Never invent status strings or colours.
 - The resource table is virtualized with a memoized `TableRow`; layout values and

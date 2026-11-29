@@ -4,6 +4,7 @@ import { useCatalogStore } from "../stores/catalog-store";
 import { cn } from "../lib/cn";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { api } from "../lib/api";
+import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
 import { themeToggle, useEffectiveDark } from "../lib/theme";
 
 const isMac = window.mlens.platform === "darwin";
@@ -54,12 +55,12 @@ export function TopBar({
           onClick={onOpenPalette}
           aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
-          title="Command palette (⌘K)"
+          title={`Command palette (${shortcutText(SHORTCUTS.palette)})`}
           className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-ring"
         >
           <Command className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="flex-1 truncate">Search clusters, resources and actions…</span>
-          <span className="kbd" aria-hidden="true">{isMac ? "⌘K" : "Ctrl K"}</span>
+          <span className="kbd" aria-hidden="true">{shortcutText(SHORTCUTS.palette)}</span>
         </button>
       </div>
 
@@ -97,7 +98,7 @@ export function TopBar({
             {effectiveDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </Tooltip>
-        <Tooltip content={`Settings (${isMac ? "⌘," : "Ctrl+,"})`}>
+        <Tooltip content={`Settings (${shortcutText(SHORTCUTS.settings)})`}>
           <button type="button" className="shell-icon-button" onClick={() => openSettings(true)} title="Settings" aria-label="Settings">
             <Settings className="h-4 w-4" />
           </button>

@@ -8,6 +8,7 @@ import { cn } from "../../../lib/cn";
 import { useCatalogStore, useSettingsSlice } from "../../../stores/catalog-store";
 import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
 import { hasOverlay } from "../../../lib/overlay";
+import { SHORTCUTS, matchesShortcut } from "../../../lib/shortcuts";
 import { LogGroupItem } from "./LogLine";
 import { LogsSearchBar, LogsToolbar, type StructuredMode } from "./LogsToolbar";
 import { LogPaletteContext, resolveLogPalette } from "./log-palette";
@@ -410,12 +411,12 @@ export function LogsViewer({
     return () => document.removeEventListener("selectionchange", onSelectionChange);
   }, [pauseFollowing]);
 
-  // Ctrl/Cmd+F opens log search — except when typing elsewhere or inside xterm.
+  // Mod+F (⌘F / Ctrl+F) opens log search — except when typing elsewhere or
+  // inside xterm.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!active) return;
-      if (event.key.toLowerCase() !== "f") return;
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (!matchesShortcut(event, SHORTCUTS.search)) return;
       if (event.defaultPrevented || hasOverlay()) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target?.closest(".xterm")) return;

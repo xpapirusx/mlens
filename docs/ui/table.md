@@ -87,7 +87,15 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   **Connected**, not the Kubernetes version (version has its own column). A sort
   control offers open/status, name, recent and kubeconfig source; the choice is
   persisted as `settings.catalogSort`, and the Recent view always orders by
-  `recentClusters`.
+  `recentClusters`. **Every** cluster-table column is resizable from its header
+  edge (72–600px). The first drag snapshots the measured width of all seven
+  tracks, so the flexible Cluster/Kubeconfig columns cannot absorb the change
+  and the edge follows the cursor 1:1; the snapshot is written to
+  `settings.catalogColumnWidths` once on `pointerup` (keyed by column id), which
+  turns every track into a pixel value — the same model as the resource table's
+  `settings.tableColumnWidths`. Double-clicking an edge forgets that column's
+  width and returns it to its default (`minmax(...)` for the two flexible
+  columns).
 
 - Bulk **Labels** and **Annotate** (next to Delete selected) open the same
   `BulkMetadataDialog` checkbox window: every entry of `settings.labelPresets` or

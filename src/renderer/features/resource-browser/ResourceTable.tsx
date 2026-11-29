@@ -6,6 +6,7 @@ import type { NodeUsage, PodUsage } from "./useResourceMetrics";
 import type { ColumnDef } from "../../lib/columns";
 import { formatColumnWidth } from "../../lib/columns";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, matchesShortcut } from "../../lib/shortcuts";
 import { Spinner } from "../../design-system/components/Spinner";
 
 const EMPTY_PINNED = new Set<string>();
@@ -524,7 +525,7 @@ export function ResourceTable({
         }
       };
       const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 400) / effectiveRowHeight));
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+      if (matchesShortcut(event, SHORTCUTS.selectAll)) {
         event.preventDefault();
         onToggleAll?.();
       } else if (event.key === "Home") {

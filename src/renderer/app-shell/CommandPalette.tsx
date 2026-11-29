@@ -23,6 +23,7 @@ import { openCluster, disconnectCluster } from "../lib/cluster-actions";
 import { api, call } from "../lib/api";
 import { cn } from "../lib/cn";
 import { useModalLayer } from "../lib/overlay";
+import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
 import { themeToggle, useEffectiveDark } from "../lib/theme";
 import { bestFuzzyMatch, type FuzzyMatch } from "../lib/fuzzy";
 import type { ApiResourceInfo } from "@shared/types";
@@ -169,7 +170,7 @@ export function CommandPalette({
         id: "toggle-editor-area",
         label: editorMinimized ? "Restore editor area" : "Minimize editor area",
         group: "Actions",
-        hint: "⌘⇧B",
+        hint: shortcutText(SHORTCUTS.editorArea),
         icon: <Minimize2 className="h-3.5 w-3.5" />,
         run: () => useSessionStore.getState().toggleDetails(activeClusterId),
       });
@@ -180,7 +181,7 @@ export function CommandPalette({
         id: "catalog",
         label: "Open cluster catalog",
         group: "Navigation",
-        hint: "⌘N",
+        hint: shortcutText(SHORTCUTS.newCluster),
         icon: <Blocks className="h-3.5 w-3.5" />,
         run: () => setActiveCluster(null),
       },
@@ -196,6 +197,7 @@ export function CommandPalette({
         id: "settings",
         label: "Open settings",
         group: "Navigation",
+        hint: shortcutText(SHORTCUTS.settings),
         icon: <Settings className="h-3.5 w-3.5" />,
         run: () => openSettings(true),
       },

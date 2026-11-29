@@ -2,7 +2,7 @@
  * Rasterises build/icon.svg into the icon files electron-builder packages:
  *
  *   build/icon.png                  1024×1024 — Windows .ico / macOS .icns source
- *   build/icons/<size>x<size>.png   Linux hicolor set (16 … 1024)
+ *   build/icons/<size>x<size>.png   Linux hicolor set (16 … 512)
  *
  * A single PNG is not enough for Linux: the "set" converter returns it as-is,
  * so the .deb would ship one 1024×1024 file while the desktop entry asks the

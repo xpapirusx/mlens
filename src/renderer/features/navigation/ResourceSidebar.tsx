@@ -24,6 +24,7 @@ import { useSessionStore } from "../../stores/session-store";
 import { applyCatalogMoves, buildResourceGroups, CATALOG_MOVE_MIME, catalogGroupKey, catalogKindKey, filterCatalogItems, filterGroups, isListable, mergeGroupOrder, type ResourceGroup } from "../../lib/catalog";
 import { kindColor, kindLabel, getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 import { CountBadge } from "../../design-system/components/Badge";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { Tooltip } from "../../design-system/components/Tooltip";
@@ -438,7 +439,7 @@ export function ResourceSidebar({
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-          title="Expand catalog (⌘B)"
+          title={`Expand catalog (${shortcutText(SHORTCUTS.sidebar)})`}
           aria-label="Expand catalog"
           onClick={() => void updateSettings({ sidebarCollapsed: false })}
         >
@@ -972,7 +973,7 @@ export function ResourceSidebar({
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-          title="Collapse catalog (⌘B)"
+          title={`Collapse catalog (${shortcutText(SHORTCUTS.sidebar)})`}
           aria-label="Collapse catalog"
           onClick={() => void updateSettings({ sidebarCollapsed: true })}
         >

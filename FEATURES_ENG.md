@@ -13,7 +13,8 @@ a kubeconfig, open a cluster from the catalog, and work from one window.
 - Connect several clusters at once. Each keeps its own namespaces, table state,
   editor tabs, terminals and watches.
 - Press ⌘K / Ctrl+K for the command palette, ⌘B to collapse the sidebar, and ?
-  for the full shortcut list.
+  for the full shortcut list. Hints and the overlay spell the keys of your OS:
+  ⌘ on macOS, Ctrl on Windows and Linux.
 
 ## Clusters and windows
 

@@ -24,6 +24,7 @@ import { hasOverlay } from "../lib/overlay";
 import { COLOR_THEMES, resolveDarkMode } from "../lib/theme";
 import { applyCustomTheme, clearCustomTheme, resolveCustomThemeVariant } from "../lib/custom-theme";
 import { applyAccentOverride, clearAccentOverride } from "../lib/accent";
+import { GO_TO, SHORTCUTS, eventLetter, matchesShortcut } from "../lib/shortcuts";
 
 const EMPTY_RESOURCES: never[] = [];
 
@@ -154,14 +155,13 @@ export function AppShell() {
     });
   }, [openSettings, setActiveCluster, updateSettings]);
 
-  // ⌘⇧B toggles the editor area. Capture phase so it also fires while Monaco,
-  // a log viewer, or the terminal owns the keyboard, and independent of the
-  // larger navigation handler below.
+  // Mod+Shift+B toggles the editor area. Capture phase so it also fires while
+  // Monaco, a log viewer, or the terminal owns the keyboard, and independent of
+  // the larger navigation handler below.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || event.altKey) return;
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
-      if (event.code !== "KeyB" && event.key.toLowerCase() !== "b") return;
+      if (event.repeat) return;
+      if (!matchesShortcut(event, SHORTCUTS.editorArea)) return;
       if (hasOverlay()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -278,10 +278,14 @@ export function AppShell() {
         target?.tagName === "TEXTAREA" ||
         target?.tagName === "SELECT" ||
         target?.isContentEditable;
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === "k") {
+      // Cross-platform combos come from lib/shortcuts.ts: `Mod` is ⌘ on macOS
+      // and Ctrl on Windows/Linux, and the match is strict about the other
+      // modifiers, so Ctrl+K on macOS keeps its shell meaning and Win+K never
+      // opens the palette.
+      if (matchesShortcut(event, SHORTCUTS.palette)) {
         if (typing) return;
-        // The palette may close itself with ⌘K; no other layer steals the key.
+        // The palette may close itself with the palette shortcut; no other
+        // layer steals the key.
         event.preventDefault();
         if (hasOverlay() && !paletteOpen) return;
         setPaletteOpen((open) => !open);
@@ -292,27 +296,33 @@ export function AppShell() {
       // window/menu actions for these combos must not fire either.
       if (hasOverlay()) {
         if (
-          (mod && [",", "w", "n", "t", "b"].includes(event.key.toLowerCase())) ||
-          (mod && event.shiftKey && (event.code === "BracketLeft" || event.code === "BracketRight")) ||
-          (event.ctrlKey && !event.metaKey && event.key === "Tab")
+          matchesShortcut(event, SHORTCUTS.settings) ||
+          matchesShortcut(event, SHORTCUTS.closeTab) ||
+          matchesShortcut(event, SHORTCUTS.newCluster) ||
+          matchesShortcut(event, SHORTCUTS.newTerminal) ||
+          matchesShortcut(event, SHORTCUTS.sidebar) ||
+          matchesShortcut(event, SHORTCUTS.nextCluster) ||
+          matchesShortcut(event, SHORTCUTS.previousCluster) ||
+          matchesShortcut(event, SHORTCUTS.nextEditorTab) ||
+          matchesShortcut(event, SHORTCUTS.previousEditorTab)
         ) {
           event.preventDefault();
         }
         return;
       }
-      if (mod && event.key === ",") {
+      if (matchesShortcut(event, SHORTCUTS.settings)) {
         event.preventDefault();
         openSettings(true);
         return;
       }
-      if (mod && !event.shiftKey && event.key.toLowerCase() === "n") {
+      if (matchesShortcut(event, SHORTCUTS.newCluster)) {
         // VS Code-style "new tab": open the catalog to pick another cluster
         // (the current cluster stays open in its tab).
         event.preventDefault();
         setActiveCluster(null);
         return;
       }
-      if (mod && !event.shiftKey && event.key.toLowerCase() === "b") {
+      if (matchesShortcut(event, SHORTCUTS.sidebar)) {
         // VS Code-style sidebar toggle; shared by the catalog page and every
         // cluster's resource catalog.
         event.preventDefault();
@@ -320,78 +330,79 @@ export function AppShell() {
         void updateSettings({ sidebarCollapsed: !collapsed });
         return;
       }
-      // Cluster tabs: ⌘⇧] / ⌘⇧[ (and Ctrl+Shift+]) like a browser. `event.key`
-      // is `}` when Shift is held, so match the physical bracket keys.
-      if (mod && event.shiftKey && (event.code === "BracketRight" || event.code === "BracketLeft")) {
+      // Cluster tabs: Mod+Shift+] / Mod+Shift+[ like a browser. `event.key` is
+      // `}` when Shift is held, so the matcher compares the physical bracket.
+      if (matchesShortcut(event, SHORTCUTS.nextCluster) || matchesShortcut(event, SHORTCUTS.previousCluster)) {
         const ids = Object.keys(useSessionStore.getState().sessions);
         if (ids.length > 1) {
           event.preventDefault();
           const at = activeClusterId ? ids.indexOf(activeClusterId) : -1;
-          const delta = event.code === "BracketRight" ? 1 : -1;
+          const delta = matchesShortcut(event, SHORTCUTS.nextCluster) ? 1 : -1;
           const next = ids[(at + delta + ids.length) % ids.length];
           if (next) setActiveCluster(next);
         }
         return;
       }
-      // Ctrl+Tab / Ctrl+Shift+Tab cycles the focused editor pane's tabs.
-      if (event.ctrlKey && !event.metaKey && event.key === "Tab" && activeClusterId) {
+      // Ctrl+Tab / Ctrl+Shift+Tab cycles the focused editor pane's tabs. The
+      // combo is Ctrl on every OS (it mirrors browser tab switching).
+      if (matchesShortcut(event, SHORTCUTS.nextEditorTab) || matchesShortcut(event, SHORTCUTS.previousEditorTab)) {
+        // Swallow the combo only when a cluster can consume it; on the catalog
+        // page Ctrl+Tab keeps its default meaning.
+        if (!activeClusterId) return;
         event.preventDefault();
         const session = useSessionStore.getState().sessions[activeClusterId];
         const pane = activePaneOf(session);
         if (pane && pane.tabs.length > 1 && pane.active) {
           const at = pane.tabs.findIndex((tab) => sameRef(tab, pane.active!));
-          const delta = event.shiftKey ? -1 : 1;
+          const delta = matchesShortcut(event, SHORTCUTS.previousEditorTab) ? -1 : 1;
           const next = pane.tabs[(at + delta + pane.tabs.length) % pane.tabs.length];
           if (next) useSessionStore.getState().activateResource(activeClusterId, next);
         }
         return;
       }
-      if (mod && !event.shiftKey && event.key.toLowerCase() === "t" && activeClusterId) {
+      if (matchesShortcut(event, SHORTCUTS.newTerminal) && activeClusterId) {
         event.preventDefault();
         openTerminal(activeClusterId, { type: "local" });
         return;
       }
-      if (!mod && !typing && event.key === "?") {
+      if (!typing && matchesShortcut(event, SHORTCUTS.help)) {
         event.preventDefault();
         setShortcutsOpen(true);
         return;
       }
-      if (!mod && !typing && event.key.toLowerCase() === "g") {
+      if (!typing && matchesShortcut(event, "G")) {
         lastG.current = Date.now();
         return;
       }
-      if (!mod && !typing && Date.now() - lastG.current < 1200 && activeClusterId) {
-        const letter = event.key.toLowerCase();
-        const kindByLetter: Record<string, string> = {
-          p: "Pod",
-          d: "Deployment",
-          s: "Service",
-          j: "Job",
-          c: "ConfigMap",
-          n: "Node",
-          x: "Secret",
-          i: "Ingress",
-        };
-        if (letter === "o") {
+      if (
+        !typing &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        Date.now() - lastG.current < 1200 &&
+        activeClusterId
+      ) {
+        const action = GO_TO.find((entry) => entry.letter === eventLetter(event));
+        if (action?.kind) {
+          const resource = activeResources.find((entry) => entry.kind === action.kind);
+          if (resource) {
+            event.preventDefault();
+            lastG.current = 0;
+            selectKind(activeClusterId, { apiVersion: resource.apiVersion, kind: resource.kind });
+            return;
+          }
+        } else if (action) {
           event.preventDefault();
           lastG.current = 0;
           selectKind(activeClusterId, { apiVersion: "", kind: "__overview__" });
           return;
         }
-        const kind = kindByLetter[letter];
-        const resource = kind ? activeResources.find((entry) => entry.kind === kind) : undefined;
-        if (resource) {
-          event.preventDefault();
-          lastG.current = 0;
-          selectKind(activeClusterId, { apiVersion: resource.apiVersion, kind: resource.kind });
-          return;
-        }
       }
-      if (event.key === "Escape" && activeClusterId && hasTab) {
+      if (matchesShortcut(event, SHORTCUTS.dismiss) && activeClusterId && hasTab) {
         closeDetails(activeClusterId);
       }
-      if (mod && event.key.toLowerCase() === "w") {
-        // ⌘W closes the active editor tab, then the active cluster tab — it
+      if (matchesShortcut(event, SHORTCUTS.closeTab)) {
+        // Mod+W closes the active editor tab, then the active cluster tab — it
         // must never close the whole window. A focused terminal keeps its own
         // Ctrl+W (readline "delete word") on Windows/Linux.
         if (target?.closest?.(".xterm")) return;

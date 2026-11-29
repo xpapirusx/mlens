@@ -185,7 +185,9 @@ describe("addContent", () => {
 
   it("stores pasted YAML with mode 0600 and a safe file name", () => {
     const source = manager.addContent(VALID_KUBECONFIG, directory, "my kube/config?.yaml");
-    expect(fs.statSync(source.path).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX permission bits: the writer still requests 0600, but
+    // stat reports 0666 there, so only POSIX checks the mode.
+    if (process.platform !== "win32") expect(fs.statSync(source.path).mode & 0o777).toBe(0o600);
     expect(path.basename(source.path)).toMatch(/^my-kube-config-\.yaml-\d+\.yaml$/);
     expect(paths).toEqual([source.path]);
     expect(source.contextCount).toBe(3);
@@ -237,7 +239,8 @@ describe("writeTerminalKubeconfig", () => {
       directory,
       "custom",
     );
-    expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX permission bits; see the note above.
+    if (process.platform !== "win32") expect(fs.statSync(target).mode & 0o777).toBe(0o600);
     const exported = fs.readFileSync(target, "utf8");
     expect(exported).toContain("current-context: alpha");
     expect(exported).toContain("namespace: custom");

@@ -26,6 +26,7 @@ import { useAppInfo } from "../../lib/use-app-info";
 import { MlensLogo } from "../../design-system/components/MlensLogo";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { cn } from "../../lib/cn";
+import { SHORTCUTS, matchesShortcut, shortcutText } from "../../lib/shortcuts";
 import { formatRelativeTime, basename } from "../../lib/format";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
 import { clusterShortName } from "../../lib/short-name";
@@ -46,22 +47,24 @@ import { hasOverlay } from "../../lib/overlay";
 
 type CatalogView = "all" | "favorites" | "recent" | "removed" | { source: string };
 
-const isMac = window.mlens.platform === "darwin";
-
 /**
- * Cluster table columns. Flexible columns absorb the remaining width; the
- * fixed secondary columns can be dragged from their header edge and the choice
- * is persisted in settings.catalogColumnWidths.
+ * Cluster table columns. Every track can be dragged from its header edge; the
+ * widths are persisted in settings.catalogColumnWidths (keyed by column id) and
+ * the first drag pins all tracks to pixels so the flexible Cluster/Kubeconfig
+ * columns stop absorbing the change — the same model as the resource table.
  */
 const CATALOG_COLUMNS = [
-  { key: "cluster", label: "Cluster", width: "minmax(220px,1.4fr)", resizable: false },
-  { key: "status", label: "Status", width: 110, resizable: true },
-  { key: "version", label: "Version", width: 90, resizable: true },
-  { key: "kubeconfig", label: "Kubeconfig", width: "minmax(160px,1fr)", resizable: false },
-  { key: "namespace", label: "Namespace", width: 150, resizable: true },
-  { key: "lastOpened", label: "Last opened", width: 130, resizable: true },
-  { key: "actions", label: "Actions", width: 88, resizable: false },
+  { key: "cluster", label: "Cluster", width: "minmax(220px,1.4fr)" },
+  { key: "status", label: "Status", width: 110 },
+  { key: "version", label: "Version", width: 90 },
+  { key: "kubeconfig", label: "Kubeconfig", width: "minmax(160px,1fr)" },
+  { key: "namespace", label: "Namespace", width: 150 },
+  { key: "lastOpened", label: "Last opened", width: 130 },
+  { key: "actions", label: "Actions", width: 88 },
 ] as const;
+
+const CATALOG_MIN_COLUMN = 72;
+const CATALOG_MAX_COLUMN = 600;
 
 const EMPTY_CATALOG_WIDTHS: Record<string, number> = {};
 
@@ -97,24 +100,23 @@ export function CatalogPage() {
   const selectAllRef = useRef<HTMLInputElement>(null);
   const [columnPreview, setColumnPreview] = useState<Record<string, number>>({});
   const savedColumnWidths = settings?.catalogColumnWidths ?? EMPTY_CATALOG_WIDTHS;
-  const columnWidth = (key: string, fallback: number) =>
-    columnPreview[key] ?? savedColumnWidths[key] ?? fallback;
   const catalogGrid = useMemo(
     () =>
-      CATALOG_COLUMNS.map((column) =>
-        typeof column.width === "number"
-          ? `${columnWidth(column.key, column.width)}px`
-          : column.width,
-      ).join(" "),
+      CATALOG_COLUMNS.map((column) => {
+        // A width the user chose always wins, even over a flexible default:
+        // after one drag every track is a pixel value, like the resource table.
+        const chosen = columnPreview[column.key] ?? savedColumnWidths[column.key];
+        if (chosen !== undefined) return `${chosen}px`;
+        return typeof column.width === "number" ? `${column.width}px` : column.width;
+      }).join(" "),
     [columnPreview, savedColumnWidths],
   );
 
-  // ⌘F / Ctrl+F focuses the catalog search (the cluster search is the page's
-  // primary filter; there is no browser find inside the app).
+  // Mod+F focuses the catalog search (the cluster search is the page's primary
+  // filter; there is no browser find inside the app).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (!mod || event.key.toLowerCase() !== "f") return;
+      if (!matchesShortcut(event, SHORTCUTS.search)) return;
       if (hasOverlay()) return;
       const target = event.target as HTMLElement | null;
       if (target?.tagName === "TEXTAREA" || target?.isContentEditable) return;
@@ -195,26 +197,49 @@ export function CatalogPage() {
 
   const connectedCount = clusters.filter((cluster) => sessions[cluster.id]?.status === "connected").length;
 
-  /** Drag a fixed catalog column edge; commit once on pointerup. */
-  const startColumnResize = (
-    key: string,
-    fallback: number,
-    event: React.PointerEvent<HTMLElement>,
-  ) => {
+  /**
+   * Drag a catalog column edge. The first move snapshots every track in pixels
+   * (measured from the header), so widening Status does not squeeze the
+   * flexible Cluster/Kubeconfig tracks and the edge follows the cursor 1:1.
+   * One settings write on pointerup, like the resource table.
+   */
+  const startColumnResize = (key: string, event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    const header = event.currentTarget.closest<HTMLElement>("[data-catalog-header]");
+    const measured: Record<string, number> = {};
+    if (header) {
+      Array.from(header.children).forEach((cell, index) => {
+        const column = CATALOG_COLUMNS[index];
+        if (!column) return;
+        const width = Math.round((cell as HTMLElement).getBoundingClientRect().width);
+        if (width > 0) measured[column.key] = width;
+      });
+    }
+    const snapshot: Record<string, number> = {};
+    for (const column of CATALOG_COLUMNS) {
+      const saved = columnPreview[column.key] ?? savedColumnWidths[column.key];
+      const fallback = typeof column.width === "number" ? column.width : 200;
+      snapshot[column.key] = measured[column.key] ?? saved ?? fallback;
+    }
     const startX = event.clientX;
-    const startWidth = columnWidth(key, fallback);
-    let finalWidth = startWidth;
+    const startWidth = snapshot[key];
+    let finalWidths = snapshot;
+    let moved = false;
     let frame: number | null = null;
+    const preview = () => {
+      frame = null;
+      setColumnPreview(finalWidths);
+    };
     const onMove = (moveEvent: PointerEvent) => {
-      finalWidth = Math.max(60, Math.min(600, Math.round(startWidth + moveEvent.clientX - startX)));
-      if (frame === null) {
-        frame = window.requestAnimationFrame(() => {
-          frame = null;
-          setColumnPreview((current) => ({ ...current, [key]: finalWidth }));
-        });
-      }
+      const width = Math.max(
+        CATALOG_MIN_COLUMN,
+        Math.min(CATALOG_MAX_COLUMN, Math.round(startWidth + moveEvent.clientX - startX)),
+      );
+      if (width === finalWidths[key]) return;
+      moved = true;
+      finalWidths = { ...finalWidths, [key]: width };
+      if (frame === null) frame = window.requestAnimationFrame(preview);
     };
     const finish = () => {
       window.removeEventListener("pointermove", onMove);
@@ -224,18 +249,26 @@ export function CatalogPage() {
         window.cancelAnimationFrame(frame);
         frame = null;
       }
-      setColumnPreview((current) => {
-        const next = { ...current };
-        delete next[key];
-        return next;
-      });
+      setColumnPreview({});
+      if (!moved) return;
+      // Persist the whole snapshot: the flex tracks are now explicit pixels,
+      // so the layout the user just saw is exactly what is stored.
       void updateSettings({
-        catalogColumnWidths: { ...(settings?.catalogColumnWidths ?? {}), [key]: finalWidth },
+        catalogColumnWidths: { ...(settings?.catalogColumnWidths ?? {}), ...finalWidths },
       });
     };
+    setColumnPreview(snapshot);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
+  };
+
+  /** Double-clicking an edge forgets the chosen width for that column. */
+  const resetColumnWidth = (key: string) => {
+    if (settings?.catalogColumnWidths?.[key] === undefined) return;
+    const next = { ...settings.catalogColumnWidths };
+    delete next[key];
+    void updateSettings({ catalogColumnWidths: next });
   };
 
   const toggleFavorite = (id: string) => {
@@ -376,7 +409,7 @@ export function CatalogPage() {
             <button
               type="button"
               className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-              title="Expand catalog (⌘B)"
+              title={`Expand catalog (${shortcutText(SHORTCUTS.sidebar)})`}
               aria-label="Expand catalog"
               onClick={() => void updateSettings({ sidebarCollapsed: false })}
             >
@@ -482,7 +515,7 @@ export function CatalogPage() {
           <button
             type="button"
             className="mt-1 flex h-7 w-full items-center justify-end rounded-md pr-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-            title="Collapse catalog (⌘B)"
+            title={`Collapse catalog (${shortcutText(SHORTCUTS.sidebar)})`}
             aria-label="Collapse catalog"
             onClick={() => void updateSettings({ sidebarCollapsed: true })}
           >
@@ -672,7 +705,7 @@ export function CatalogPage() {
                 value={search}
                 onChange={setSearch}
                 placeholder="Search clusters…"
-                shortcut={isMac ? "⌘F" : "Ctrl F"}
+                shortcut={shortcutText(SHORTCUTS.search)}
               />
             </div>
             <button
@@ -789,6 +822,7 @@ export function CatalogPage() {
           <div className="px-4 py-3">
             <div className="overflow-x-auto overflow-y-hidden rounded-lg border border-theme-border bg-theme-surface">
               <div
+                data-catalog-header
                 className="grid items-center gap-2 border-b border-theme-border bg-theme-base px-3 py-2 text-[length:var(--type-meta)] font-medium uppercase tracking-wide text-theme-text-tertiary"
                 style={{ gridTemplateColumns: catalogGrid }}
               >
@@ -801,18 +835,19 @@ export function CatalogPage() {
                     )}
                   >
                     <span className="truncate">{column.label}</span>
-                    {column.resizable ? (
-                      <div
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label={`Resize ${column.label} column`}
-                        title="Drag to resize"
-                        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
-                        onPointerDown={(event) =>
-                          startColumnResize(column.key, column.width as number, event)
-                        }
-                      />
-                    ) : null}
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Resize ${column.label} column`}
+                      title="Drag to resize · double-click to reset"
+                      className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
+                      onClick={(event) => event.stopPropagation()}
+                      onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        resetColumnWidth(column.key);
+                      }}
+                      onPointerDown={(event) => startColumnResize(column.key, event)}
+                    />
                   </div>
                 ))}
               </div>

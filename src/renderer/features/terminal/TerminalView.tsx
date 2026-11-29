@@ -13,6 +13,7 @@ import { cn } from "../../lib/cn";
 import { podCommandArgv } from "../../lib/command-line";
 import { toast } from "../../design-system/components/Toast";
 import { copyText } from "../../lib/clipboard";
+import { SHORTCUTS, matchesShortcut, terminalCopySpec } from "../../lib/shortcuts";
 
 const RADAR_TERMINAL_THEME = {
   background: "#0b1322",
@@ -1005,8 +1006,9 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
 
     terminal.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === "c" && terminal.hasSelection()) {
+      // Copy: ⌘C on macOS, Ctrl+Shift+C on Windows/Linux — there Ctrl+C is the
+      // interrupt key (^C), so it must reach the shell even with a selection.
+      if (matchesShortcut(event, terminalCopySpec()) && terminal.hasSelection()) {
         copyText(terminal.getSelection());
         terminal.clearSelection();
         return false;
@@ -1014,7 +1016,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
       // Cmd/Ctrl+V is intentionally NOT handled here: xterm's own textarea
       // receives the native `paste` event and writes once. Reading the
       // clipboard manually on top of that pasted everything twice.
-      if (mod && event.key.toLowerCase() === "f") {
+      if (matchesShortcut(event, SHORTCUTS.search)) {
         setSearchOpen(true);
         return false;
       }

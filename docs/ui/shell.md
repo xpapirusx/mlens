@@ -186,6 +186,15 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   menu and the AppShell listener in sync; renderer shortcuts such as ⌘W and
   ⌘B stay in the renderer (no menu accelerator).
 
+- **Shortcut labels follow the OS.** `src/renderer/lib/shortcuts.ts` owns every
+  combo and its per-platform spelling: `shortcutText` / `shortcutTokens` render
+  ⌘⇧B on macOS and Ctrl+Shift+B on Windows/Linux, `matchesShortcut` matches the
+  event strictly (`Mod` = ⌘ on macOS, Ctrl elsewhere), `terminalCopySpec` gives
+  ⌘C on macOS and Ctrl+Shift+C on Windows/Linux where Ctrl+C stays the interrupt
+  key. The `?` overlay is generated from that table, and tooltips / `kbd` hints
+  / the command palette read the same source — never write a literal ⌘ into a
+  component, or the Windows and Linux builds show a Mac key.
+
 - Global **Corner style** (`settings.cornerStyle`: `square` | `soft` | `round`,
   default soft) lives in Settings → Appearance. It is applied as
   `html[data-corners]`. **Square** is global (`border-radius: 0` on every

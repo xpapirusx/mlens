@@ -18,6 +18,7 @@ export default defineConfig({
         "src/renderer/lib/preset-parse.ts",
         "src/renderer/lib/object-yaml.ts",
         "src/renderer/lib/status.ts",
+        "src/renderer/lib/shortcuts.ts",
       ],
     },
   },

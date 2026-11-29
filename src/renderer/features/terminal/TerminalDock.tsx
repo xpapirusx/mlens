@@ -16,6 +16,7 @@ import { useSessionStore, type DockTab } from "../../stores/session-store";
 import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
 import { cn } from "../../lib/cn";
 import { hasOverlay } from "../../lib/overlay";
+import { SHORTCUTS, matchesShortcut, shortcutText } from "../../lib/shortcuts";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { Tooltip } from "../../design-system/components/Tooltip";
@@ -121,12 +122,10 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   useEffect(() => {
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.shiftKey && event.key.toLowerCase() === "t") {
-        if (hasOverlay()) return;
-        event.preventDefault();
-        openLauncher("local");
-      }
+      if (!matchesShortcut(event, SHORTCUTS.newTerminalContext)) return;
+      if (hasOverlay()) return;
+      event.preventDefault();
+      openLauncher("local");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -314,7 +313,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
             side="bottom"
             content={
               <div className="space-y-0.5">
-                <div className="font-medium text-theme-text-primary">New local terminal (⌘T)</div>
+                <div className="font-medium text-theme-text-primary">New local terminal ({shortcutText(SHORTCUTS.newTerminal)})</div>
                 <div>Open a local shell in the bottom dock, using the current cluster's kubeconfig context.</div>
               </div>
             }
