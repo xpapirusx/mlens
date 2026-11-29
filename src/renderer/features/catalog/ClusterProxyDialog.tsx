@@ -136,7 +136,7 @@ export function ClusterProxyDialog({
             <Switch checked={allowUntrusted} onChange={setAllowUntrusted} />
           </Field>
         ) : null}
-        <div className="flex items-start gap-2 px-4 py-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="flex items-start gap-2 px-4 py-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
           <Globe2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Proxy credentials are stored in settings.json (mode 0600). Reconnect the cluster after
           saving so the new agent is used for REST, logs, exec and port-forwarding.

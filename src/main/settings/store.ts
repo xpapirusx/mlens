@@ -113,6 +113,7 @@ export function defaultSettings(): AppSettings {
     pinnedCatalogGroups: [],
     catalogMoves: {},
     catalogKindOrder: {},
+    catalogColumnWidths: {},
     tableColumnWidths: {},
     tableColumnOrder: {},
     tableSorts: {},

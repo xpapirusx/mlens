@@ -1,29 +1,41 @@
 # AGENTS.md — working rules for mLens
 
 This file is for AI coding agents and human contributors. Read it before changing
-code. The product decisions live in `DESIGN_SPEC.md`; the technical contract in
-`ARCHITECTURE.md`; the project map, data flows and repeat-agent context in
-`PROJECT_CONTEXT.md`; the delivery history in `CHANGELOG.md`; profiling notes in
-`PERFORMANCE_OPTIMIZATION_PROPOSALS.md` and
-`RESOURCE_TABLE_PERFORMANCE_PROPOSALS.md`.
+code. It holds the working rules; the other documents own the detail.
 
 ---
 
-## 0. Reading order for a returning agent
+## 0. Start here
 
-1. `PROJECT_CONTEXT.md` — processes, data flows, stores, list/watch pipeline,
-   verification and profiling recipe.
-2. `AGENTS.md` (this file) — product identity, rules, pitfalls and commands.
-3. `ARCHITECTURE.md` for the technical contract and `DESIGN_SPEC.md` for UI
-   decisions.
-4. `PERFORMANCE_OPTIMIZATION_PROPOSALS.md` and
-   `RESOURCE_TABLE_PERFORMANCE_PROPOSALS.md` before touching lists, watches,
-   tables or metrics.
-5. `CHANGELOG.md` for the current version and recent user-facing batches.
+The repository is deliberately documented for repeat agent runs: do not
+re-derive the architecture from scratch. Each question has exactly one canonical
+source — update that file instead of adding a second copy.
 
+| Question | Canonical source |
+|---|---|
+| Product identity, non-negotiable rules, pitfalls, commands | this file |
+| Internals: processes, IPC, Kubernetes integration, data flows | `docs/ARCHITECTURE.md` |
+| Project map, stores, list/watch pipeline, debugging recipe | `docs/PROJECT_CONTEXT.md` |
+| Visual language and shell anatomy (the "why" behind the UI) | `docs/DESIGN_SPEC.md` |
+| Detailed UI rules per surface | `docs/ui/foundation.md`, `docs/ui/table.md`, `docs/ui/details.md`, `docs/ui/shell.md` |
+| Irreversible decisions and their reasons | `docs/decisions.md` |
+| Domain terms (ClusterId, kindState, scope, …) | `docs/glossary.md` |
+| Review gates before reporting done (P0/P1) | `docs/quality-gates.md` |
+| Current version, user-facing history, versioning rules | `CHANGELOG.md` / `CHANGELOG.en.md` (§10 here) |
+| Feature tour shown inside the app | `FEATURES.md` / `FEATURES_ENG.md` |
+| Test harness, coverage gaps, how to run the cluster suite | `tests/README.md` |
+| User theme format | `docs/themes.md` |
+| Licences and attribution | `docs/THIRD_PARTY_NOTICES.md` |
 
-Do not re-derive the architecture from scratch; the repository is deliberately
-documented for repeat agent runs.
+Reading order for a returning agent: `docs/PROJECT_CONTEXT.md` → this file →
+`docs/ARCHITECTURE.md` / `docs/DESIGN_SPEC.md` → `CHANGELOG.md`.
+
+Map of this file: §1 identity · §2 stack · §3 repository · §4 state · §5
+Kubernetes · §6 UI · §7 themes · §8 commands/tests · §9 pitfalls · §10 done.
+
+There is no separate performance-proposal document. Measure before and after
+with the CDP recipe in §8 (`docs/PROJECT_CONTEXT.md` §10) and put the numbers in the
+task or PR description; never claim a percentage without a measurement.
 
 **Git commits are the user's job.** Never run `git commit` / `git commit-tree`
 or otherwise create commits. `git add` (staging) is fine when a change set is
@@ -111,6 +123,8 @@ src/renderer/
     components/                small primitives (Button, Badge, ResourceBar, …)
   lib/                         api, format, status, icons, catalog, columns, monaco
   stores/                      catalog-store, session-store
+docs/                          agent docs: ui/, decisions, glossary, themes
+tests/                         Vitest units + Playwright Electron E2E
 ```
 
 ---
@@ -148,7 +162,8 @@ Important:
 - Column widths and column order are **global settings**, keyed by
   `<apiVersion>|<kind>|<column>` and `<apiVersion>|<kind>`, so each kind tab keeps
   its own widths across clusters. The old `<kind>|<column>` key is still read as
-  a fallback for widths saved before the split.
+  a fallback for widths saved before the split. The catalog's cluster table keeps
+  its own resizable widths in `settings.catalogColumnWidths` (keyed by column id).
 - Group expansion and favorite kinds are settings/session state, never local
   component state that resets on navigation. Toggles also write
   `settings.sidebarExpandedGroups`; a newly opened cluster seeds its session map
@@ -368,612 +383,41 @@ Important:
 
 ## 6. UI rules
 
+`docs/DESIGN_SPEC.md` explains the visual language; this section is the contract an
+agent must not break. The detailed, per-surface rules live in `docs/ui/`:
+
+| Surface | Document |
+|---|---|
+| Tokens, typography/scale, status language, copy actions | `docs/ui/foundation.md` |
+| Resource table, toolbar, columns, selection, bulk actions, diff | `docs/ui/table.md` |
+| Details pane, per-kind Overview, logs, YAML, Files, Events, Related, Map | `docs/ui/details.md` |
+| Shell: cluster tabs, editor panes, hotbar, dock, settings, motion | `docs/ui/shell.md` |
+
+Non-negotiables:
+
 - Follow Radar tokens: `bg-theme-base/surface/sidebar/elevated`, text tokens,
   `border-theme-border`, status classes, `.badge`, `.card-inner`, `.dialog`.
-  Never use raw Tailwind gray/blue for themed surfaces.
-- Typography: DM Sans / DM Mono. Table header 12px uppercase; rows 14px; details
-  section text 13px; console/log text 11–13px monospace. The rem anchor is the
-  standard **16px**, with body/table text 14px: Tailwind `text-xs` is 12px and
-  `text-sm` is 14px. Metadata uses `--type-meta` (11px), labels
-  `--type-label` (12px). Never add `calc(9px…)`/`calc(10px…)` one-offs — the
-  type ramp is px-based and scales through `--font-scale`.
-- Long identifiers (resource names, UIDs, paths, image digests) use
-  `MiddleEllipsis` from `design-system/components/MiddleEllipsis.tsx`, which
-  keeps both ends and leaves the full value in the tooltip/Copy affordance.
-  Do not put a plain `truncate` on a UID, digest or absolute path.
-- Keyboard focus uses the shared `.focus-ring` / `.focus-ring-inset` classes
-  (two-layer surface + brand halo). Do not add `focus-visible:ring-2
-  ring-skyhook-500/60` to a new control; inputs may keep `focus:ring` because
-  they need the ring on click, not only keyboard focus.
-- Resource bars (`ResourceBar`) use Radar's **stacked** layout by default:
-  `used / total` and the percentage above the track, never inline. Table CPU
-  values are millicores (`2200m`, `formatCpuMilli`), memory is short (`851Mi`,
-  `formatMemoryShort`). The `count` scheme (blue, amber above 90%) is for node
-  pod counts — `allocatable.pods` is a Quantity, parse it with
-  `parseQuantityCount` (`110`, `1k`), never with `parseCpu`. A pod's CPU/Memory
-  tooltip is Radar's `buildContainerResourceTooltip` equivalent: containers
-  sorted by percentage (top three), then `Node <name>` with
-  `X% used · this pod Y%` (node usage/allocatable come from `useResourceMetrics`).
-  CPU/Memory columns sort by **actual usage** (`value` reads
-  `context.podMetrics` / `context.nodeMetrics`), never by requests/allocatable;
-  missing samples are 0. Every Age surface uses `AgeProperty`/an Age tooltip with
-  `creationTimestamp`.
-- Connecting screen: a **circular** spinner (never a rounded square) over the
-  cluster tile, a real three-step checklist driven by `ClusterSession.connectStage`
-  (`api` → `namespaces` → `discovery` → `done`) with checkmarks/spinner/pending
-  dots, a progress bar fed by `connectPercent`, and the percentage in the bottom
-  row next to Cancel. Steps are set by `session-store.initialize()`, not faked in
-  the component.
-- Table: 36px rows by default (configurable 24–52), 36px header, fixed layout,
-  always-visible selection checkbox, column resize (72px min), horizontal scroll,
-  column visibility and order, filters/search/sort. Rows grow automatically when
-  the selected text size/font scale needs more line box, so a large font cannot
-  overlap the next row. The row above the table
-  (namespace scope, search, kind, Live/poll, filter buttons) has its own
-  **Table toolbar font size** (`settings.tableToolbarFontSize`); rows and column
-  headers use **Table text size** (`settings.tableTextSize`). Both live in
-  Settings → Data & tables and multiply the global `--font-scale` locally.
-  Table text size also sets the base of the cluster catalog, the **resource
-  catalog sidebar**, the browser toolbar and the **open resource page content**
-  (`lib/font-size.ts`, `contentFontScale`), so those surfaces read at the row
-  size; the toolbar control adjusts its scale relative to the table (14 =
-  identical). The resource details header and tab strip stay on the global
-  scale so they keep their room. The
-  table root also sets its own `font-size`, so cells that simply inherit (the
-  Namespace link) scale too, not only `text-sm`/`text-xs`. The
-  toolbar **Filter by …** chips are opt-in (`settings.tableFilterButtons`,
-  default off) because the same filter icon is always available in the column
-  header. The header checkbox is the only select-all control (`Select all
-  visible` used to be duplicated in the toolbar). Manual **Reload data** resets
-  the freshness clock, re-arms the fallback poll timer and re-follows every page
-  that was already loaded, so filtered rows are force-refreshed too. The default
-  column order ends with **Status, Age** for every kind; custom resources drop
-  CRD printer columns
-  that duplicate Age (`name: Age` or `.metadata.creationTimestamp`) because the
-  generic Age column is always appended. A saved `settings.tableColumnOrder`
-  still wins, so a user's own arrangement is remembered. Age is a compact 60px
-  column (`compact: true` → `px-2`) and is appended for every discovered kind,
-  Helm releases included. The flexible **Name** column is capped at half of the
-  table on the first open of a kind (`minmax(220px, 50%)`); resizing it stores
-  an explicit per-kind pixel width (the usual saved-width override). **Settings → Data & tables → Table borders**
-  (`settings.tableBorders`) hides row separators and column dividers for a
-  borderless table. Settings → Tables leads with **Compact / Standard /
-  Comfortable** presets that set row height, table text and toolbar text
-  together; the individual controls remain for a Custom combination. The grid
-  keyboard model is Home/End, PageUp/PageDown, ⌘A/Ctrl+A, Shift+click and
-  Shift+Space range selection (the anchor lives in `ResourceTable`).
-- The Pod table's **Security** column summarises the container `securityContext`
-  in one word — `Privileged`, `Root`, `Escalation`, `Custom`, `Non-root`,
-  `Read-only` — and leaves unconfigured pods a quiet `–`. It is `defaultHidden`
-  (enable it in the column picker), so it never widens a first-open table. Sort
-  order is a risk ramp (first click brings privileged pods up); the column
-  filter uses the same labels; the tooltip lists pod-level and per-container
-  settings. The logic and the shared posture cache live in
-  `lib/pod-security.tsx`; the Pod overview ends its container block with a
-  collapsed **Security context** section built from the same facts.
-- Node overview's **Pods on this node** card has a compact hybrid filter:
-  one term matches pod name, namespace or `namespace/name`; the count follows
-  the matches and "Show all" expands the filtered list.
-- Node **Capacity** is collapsed by default and sits after **Resource usage**.
-  It lists Pods, Ephemeral storage and every other
-  `status.capacity`/`status.allocatable` key (GPU and other extended resources,
-  `hugepages-*`) in `card-inner-lg` cards shaped like Resource usage: **In use**
-  is the primary value, allocatable follows, capacity sits in the header, and a
-  green/amber/red fill bar tracks used/allocatable when a usage sample exists.
-  CPU and memory live only in Resource usage, so the two blocks do not duplicate;
-  resources without a sample say so instead of drawing a fake bar.
-  Friendly labels for the two common GPU keys and hugepages; unknown keys stay
-  verbatim. **Pods on this node** is also collapsed by default; its filter input
-  renders only while the section is open. Node **Conditions** follow
-  **Addresses** (before Resource usage).
-- Long `Property` labels (notably CSI `volumeAttributes`) truncate at the fixed
-  label column with the full key in a tooltip; values wrap instead of running
-  under the label.
-- Pod overview has a collapsed **Pod settings** section for `dnsPolicy`,
-  `hostNetwork`, `enableServiceLinks` (Enabled/Disabled/default), 
-  `preemptionPolicy` and `terminationGracePeriodSeconds`; defaults are labelled
-  instead of shown as blank.
-- Pod overview lists **ephemeral containers** separately (violet `ephemeral`
-  badge) from `spec.ephemeralContainers` and reads
-  `status.ephemeralContainerStatuses`. A failing ephemeral container surfaces in
-  the pod status (CrashLoopBackOff/OOMKilled/Error), but starting or succeeded
-  ones never change readiness and never downgrade a healthy pod.
-- Container images are not a table column. The Pod overview's image name opens
-  a small menu: **Open registry page** (Docker Hub, GHCR, Quay, GCR, ECR via
-  `lib/image-url.ts`), **Copy reference** and **Copy "docker pull" command**.
-  A local registry-layer download + filesystem browser is not implemented yet;
-  do not add a dead "download & view" action until that main-process feature
-  exists.
-- Pod and workload **image volumes** (`spec.volumes[].image.reference`) show an
-  OCI-reference badge; the node-reported `volumeStatus.image.imageRef` from a
-  container status is its tooltip digest.
-- The Pod overview hides **Service account** when `spec.serviceAccountName` is
-  absent (no invented `default` row).
-- The Pod action strip's **Logs** button is a menu when the Pod has more than
-  one container: each row shows the container name, `(init)`/`(ephemeral)` and
-  its current state, and opens that container in the dock or pane. With one
-  container the click opens it directly and the tooltip names it. The choice
-  travels through `LogsDockTab.container` / `EditorPaneState.logsContainer` to
-  `LogsViewer` without remounting the other tabs.
-- Table rows are a memoized `TableRow` (`ResourceTable.tsx`): layout values
-  (`gridTemplate`, `stickyOffsets`, `effectiveWidths`) are memoized and
-  row-level callbacks go through stable `latest`-ref wrappers — fresh inline
-  closures handed to rows defeat the memo. The sidebar drag writes the width
-  straight to the DOM (`rootRef` on the `<aside>`) and commits to the store
-  once on `pointerup`; never call `setSidebarWidth` per pointermove.
-- Logs render from a record array (parsed timestamp/message/level, plus a
-  partial tail, cap 20 000 records) through `@tanstack/react-virtual`; the
-  stream flush moves buffered chunks into complete records every 160ms. Do not
-  go back to a monolithic `text` string (concat + `.slice(-1_500_000)` per
-  flush) or an unvirtualized `records.map` — chatty containers used to freeze
-  the tab on ~30k DOM rows. While the focused pane shows the Logs tab,
-  `⌘F`/`Ctrl+F` opens **Find in logs** (the table search yields that shortcut);
-  Enter/Shift+Enter walk the matches. The viewer is Radar's: level chips with
-  counts, structured JSON/logfmt/zap-console summaries (level, logger, message,
-  expandable JSON fields), ANSI, timestamp formats, stack grouping (including
-  blank-line-separated Go frames), and a frozen reading window when the user
-  scrolls away from live output. Rows are measured by the virtualizer's
-  `measureElement` ref; do not call `measure()` on a font-size change — it
-  resets starts and makes expanded structured/stack rows overlap neighbouring
-  rows. The font-size `lineHeight` on the scroll container is enough for
-  `ResizeObserver` to remeasure. Compact/Expanded is a global mode: a per-line
-  expand override resets when `defaultExpanded` changes, so the dock and the
-  right pane behave the same after a mode switch. With `logTheme: "match"` the
-  log palette is `LOG_PALETTE_THEME`, built from `--bg-*`, `--text-*`,
-  `--status-*` and ANSI tokens, so White, Black, GitHub Light, named and user
-  themes recolour the console. The **level ramp** (ERROR/WARN/INFO/DEBUG text,
-  badges and filter chips) is overlaid from `LOG_PALETTE_DARK/LIGHT` so it stays
-  vivid red/amber/blue; do not use the muted status text tokens for level
-  colours. `dark`/`light` remain forced slate palettes.
-- The namespace scope picker lists **All namespaces** first, then a **Recent**
-  section (the last 5 namespaces chosen in this cluster, persisted in
-  `settings.recentNamespaces[clusterId]`, newest first; already-selected ones
-  stay in the chosen group), then the currently selected namespaces, then the
-  rest alphabetically. Search and the system-namespace toggle filter every
-  group; **Enter** selects the exact
-  match (or the first unselected result). Clicking a namespace cell
-  scopes the list; the **Namespace column stays visible even for a single
-  namespace** so the table does not rebuild its columns under the cursor. The
-  picker stays content-sized up to 14rem with 30px extra button padding; the
-  table **Search** field is 300px (280px when a namespace is selected) and
-  **Create** is 98px wide. With `settings.guidedCreate` on (default **off**),
-  **Create** opens `GuidedCreateDialog`
-  (Deployment/Service/ConfigMap/Secret/Job/CronJob/PVC/Namespace) and preselects
-  the kind of the open resource; off, it goes straight to the dock's
-  Create-from-YAML tab. The dialog's YAML editor action seeds that tab with the
-  generated manifest. Guided manifests
-  are sent through `resources.apply({createOnly:true})`, so the server remains
-  the validator and an existing name is rejected. Hide the column
-  through the column picker if it is noise. A namespace-scope change fetches
-  **silently** — current rows stay until the new scope's page arrives, no spinner;
-  only a kind/cluster change or the first load shows the loading state.
-- Status: semantic tone only (`success/warning/error/info/neutral`). Use
-  `resourceStatus` and `StatusBadge`; do not invent status strings ad hoc.
-  Status colour comes from the `--status-*` tokens in `tokens.css` (text, badge
-  background/border, and chart `*-fill`); never use raw `emerald`/`red`/`amber`
-  Tailwind values for a Kubernetes state. The full contract is in
-  `FRONTEND_AUDIT.md`.
-  Workloads say **Updating** (warning) while `observedGeneration` lags or
-  replicas are still being replaced, **Not ready/Failed** (error) when nothing
-  is serving or a condition failed; Pods expose the real blocker — Pending /
-  ContainerCreating / PodInitializing / Terminating (warning) and
-  CrashLoopBackOff / ImagePullBackOff / Evicted (error). A container waiting
-  reason and a running init container win over the pod phase, so a pod already
-  in `Running` phase but still initialising is shown as **PodInitializing**, not
-  **Running**; readiness counts only app containers. Colours come from the
-  tone, never from per-kind classes. The resource table shows status as plain
-  coloured text (no pill outline or background); the details header keeps a
-  status badge. Generic CRD status uses four tones only: `classifyStatusText`
-  (in `lib/status.ts`) gives grey when nothing matches, green for
-  ready/running/available words, amber for creating/preparing/terminating-style
-  words and red for error/failed/warning. `Available: False` with reason
-  `Preparing` must stay amber, never red; `conditionToneFor` applies the same
-  rule to tooltip/detail condition dots. Badges and
-  condition cards explain themselves through the design-system `Tooltip`:
-  `status.conditions` sorted newest-transition first, each with state,
-  reason/message, relative age and the exact `lastTransitionTime`.
-- Catalog: clusters with a live session (open) sort to the top; Status says
-  **Connected**, not the Kubernetes version (version has its own column). A sort
-  control offers open/status, name, recent and kubeconfig source; the choice is
-  persisted as `settings.catalogSort`, and the Recent view always orders by
-  `recentClusters`.
-- Sidebar order (Freelens): Favorites, Nodes, Workloads, Config, Network, Storage,
-  Access, Cluster, Helm, Custom Resources. Nodes is the only direct top-level row;
-  Namespaces and Events live inside **Cluster**. Config = workload configuration
-  (ConfigMap/Secret/HPA/VPA/PDB/PodTemplate); Access = ServiceAccounts, RBAC and
-  CSR; Cluster = Namespace, Event, Lease, APIService, ControllerRevision,
-  FlowSchema, ResourceQuota, LimitRange, webhooks, admission policies and
-  Priority/RuntimeClass. Custom Resources contains Definitions + one child per
-  API group. Group headers and kind rows are 28 px; counters are 10 px mono with
-  tabular-nums.
-- **Helm releases are synthetic**: the sidebar group carries
-  `HELM_RELEASES_RESOURCE`, and the browser/drawer read them through
-  `kube:helm-list` / `kube:helm-get` (release Secrets parsed in main). Never
-  send them to the Kubernetes API as a kind, never count them, and never offer
-  Create/Delete for them — the `owner=helm` secrets are the source of truth.
-  The drawer is read-only except Rollback: revision timeline with View, Compare
-  (older→newer Manifest/Values diff), stored Release notes and Hooks, copy
-  actions, and the manifest's Resources. `helmDetailRow` must carry
-  `revisions`, `resources`, `viewedRevision`, `notes` and `hooks`; dropping them
-  silently empties the history/resources sections. `YamlDiffEditor` opens at the
-  first changed line (`revealFirstDiff`) and its diff colours come from
-  `DIFF_COLORS` in `lib/monaco.ts` — Monaco's stock alpha is nearly invisible.
-  Helm stores `hooks[].last_run` as an **object** (`started_at`, `completed_at`,
-  `phase`), not a string; map it to `lastRun` and render the phase/timestamp, or
-  React throws "Objects are not valid as a React child" and blanks the window.
-  Chart upgrade/reinstall is available through the optional Helm CLI described
-  in §5; release reading and rollback never need it. There is still no chart
-  repository browser or install-from-repo flow.
-- Bulk **Labels** and **Annotate** (next to Delete selected) open the same
-  `BulkMetadataDialog` checkbox window: every entry of `settings.labelPresets` or
-  `settings.annotationPresets`, with filter, selected count and select-visible.
-  Tick any number, then one merge patch per resource writes the whole set. The
-  lists are edited behind "Manage labels/annotations…" and in **Settings →
-  Labels & annotations** (`PresetDialog`), which accepts both `key=value` lines
-  and pasted YAML `labels:` / `annotations:` blocks through
-  `lib/preset-parse.ts` (quotes stripped, multiple blocks merged, full
-  `metadata:` wrappers tolerated). Applying presets **keeps the row selection**,
-  so several can be stamped in a row.
-- **Diff** (next to Copy names) is enabled only with exactly two selected rows of
-  the same kind: a read-only Monaco side-by-side YAML diff, A = first selected
-  row in table order, B = second. Both objects are re-read from the API; a toggle
-  hides server-managed metadata (`uid`, `resourceVersion`, `generation`,
-  `creationTimestamp`, `managedFields`). Never diff Helm releases — they only
-  exist as parsed release secrets. The dialog is resizable from its bottom-right
-  corner (width and editor height).
-- **Compare across clusters** lives in the row ⋮ / context menu: "Select for
-  comparison" pins a full `ResourceKey` in `catalogStore.compareSelection` (so it
-  survives cluster switches), then another resource's "Compare with selected"
-  opens the same diff dialog. A strip above the table names the pinned side and
-  offers Clear. The dialog takes two `ResourceKey`s, so the sides may come from
-  different clusters and be of different kinds.
-- Every explicit Copy button goes through `lib/clipboard.ts` (`copyText`) so it
-  confirms with a success toast and reports a blocked clipboard consistently.
-  Secret data rows are base64 until **Reveal**, but the **Copy value** button
-  always copies the decoded plaintext (falling back to the raw string when
-  base64 decoding fails). Reveal only changes what is displayed, never what is
-  copied.
-- Details → **Labels / Annotations** entries each have a remove (X) button with a
-  confirmation dialog; it sends a merge patch with `null` for just that key. Both
-  blocks use one hairline-separated list (sorted by key): labels read inline as
-  `key=value`, annotations put the value on the next line so long URLs/JSON stay
-  readable. The
-  `LabelsAnnotationsDialog` infers deletion when a line is removed from the
-  textarea (a key present on the object but absent from the edited text becomes
-  `key: null`); do not require the old explicit `-key` syntax only.
-- Details → **Specification / Status** flat fields stay a property list; expanding
-  a nested object/array renders `YamlValue` (the `yaml` serializer, `lineWidth:
-  0`), not a JSON pre or a recursive ad-hoc tree. Property values share one
-  value type scale: 13px, with `font-mono` only for identifiers/quantities
-  (never `text-xs`, which made mono values smaller than sans values). Generic
-  CR Overview omits the old "Status details"/"Specification details" sections
-  and points nested values to Details/YAML instead.
-- The details **YAML tab** hides server-managed metadata by default behind an
-  "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
-  `resourceVersion`, `generation`, `creationTimestamp`, `managedFields`,
-  `selfLink`). The toggle is disabled while editing. Apply inherits only those
-  server-owned fields (plus `resourceVersion`) from the live object; the
-  document is authoritative for user metadata, so deleting `finalizers`,
-  labels or annotations in YAML actually removes them. YAML is serialized in a
-  display order
-  of `apiVersion`, `kind`, `metadata`, **`status`**, `spec`, then the remaining
-  keys — status sits above spec, not buried under it.
-- In YAML **edit mode** the toolbar has **Diff**, **Revert** and **Reload
-  baseline**. The diff dialog compares the draft against the baseline (the
-  object as loaded when editing started), shows Monaco's added/removed line
-  counts, and offers **Compare with server** (refetch the live object, replace
-  the baseline, diff again) and **Revert** (draft → baseline); the toolbar's
-  Reload baseline does the fetch without opening the diff. `YamlDiffEditor`
-  reports stats without ever calling `revealFirstDiff` from `onDidUpdateDiff`
-  (that combination loops).
-- Resource YAML opens in the **bottom dock** by default (`settings.yamlInDock`,
-  enabled): the header pencil **Edit YAML** creates/activates a resource-scoped
-  `YamlDockTab` already in edit mode, so the table stays visible. The right-pane
-  YAML tab stays visible and its **Edit** button edits in place (the tab is not
-  delegated to the dock). Turning the setting off restores the pencil's in-tab
-  `requestYamlEdit` path. The Monaco YAML editor uses a fixed line height
-  (`fontSize × 1.5`) and re-measures fonts/layout when the dock becomes visible —
-  never `lineHeight: 0`, which offsets the cursor/selection from the text.
-  Indentation is fixed to `settings.editorTabSize` with spaces and
-  `detectIndentation: false`; format-on-paste/type is off. Dock YAML tabs stay
-  mounted while hidden, so switching between two of them must never clear the
-  cached object or remount the editor: the unsaved buffer and edit mode survive.
-  The **details** YAML tab is unmounted on every inner-tab or resource switch,
-  so its unsaved buffer lives in `lib/yaml-drafts.ts` (keyed by cluster +
-  resource for the pane, by tab id for the dock) and is restored on mount — a
-  switch must not re-read the live object over the draft or show one resource's
-  draft in another, including another cluster. Apply, Cancel and closing a dock
-  tab clear the entry; disconnect clears the cluster's entries. Never persist
-  drafts in settings or main.
-  Monaco also registers the VS Code line/comment contributions
-  (`linesOperations`, `comment`): Shift+Alt+↑/↓ duplicates a line, Alt+↑/↓ moves
-  it, Ctrl/Cmd+/ toggles a line comment. Pod **Logs** follow
-  `settings.logsInDock` the same way
-  (`LogsDockTab` with a `ResourceKey`), and the right-pane Logs tab is hidden
-  while it is on. Both resource dock tabs wrap their content and apply `hidden`
-  when inactive, so Logs and YAML never render on top of each other. Opening any
-  dock tab must not auto-minimize the open resource:
-  `TerminalDock` is marked `data-terminal-dock` and AppShell excludes it from the
-  outside-click minimize handler.
-- Custom resources and CRD definitions open on **Details** by default (Freelens
-  field order); their Overview is still one click away and uses Radar-style cards.
-- **Integration stacks** are first-class CRDs: Istio, Traefik, Contour and
-  Knative land in the **Network** group, Kyverno/Trivy in **Access**, Velero in
-  **Storage** (see `integrationCategory` in `lib/catalog.ts`), with dedicated
-  icons, status mappings and an `IntegrationSummary` card in the generic
-  Overview. The summary reads routes/hosts/backends (Istio, Traefik, Contour),
-  revisions/traffic (Knative), policy rules and report counts (Kyverno, Trivy)
-  and backup/restore phases (Velero); keep the generic Details/Specification/
-  Status sections below it. Unknown CRDs stay in Custom Resources.
-- Details live in the **editor area** — a resizable column to the right of the
-  table, not a modal and not a new window. It stays mounted beside the **Cluster
-  overview** as well (the overview takes the table pane's place; the editor is
-  still `side`), so switching clusters never replays its opening animation for
-  tabs that were already open. Each pane has **Overview / Details /
-  Events / Related / Map / Logs (Pods only) / Metrics / YAML / Files (Pods)** tabs (with the
-  bottom-dock mode the YAML tab stays as a read-only view); the tabs sit in a
-  segmented control with a
-  clearly highlighted active pill. Kind actions are
-  labelled buttons in a
-  right-aligned toolbar strip under the tabs (Logs/Exec/Forward for Pods — Exec
-  opens a dialog with container and command; Set image, Scale and Restart for
-  workloads; Pause/Resume for Deployments; Suspend/Resume and Trigger for
-  Jobs/CronJobs; Cordon/Uncordon, Drain and Debug shell for Nodes; Cordon and
-  Uncordon ask for confirmation first). Set image is a normal action button, not
-  a More menu, and sits after the primary actions. A chevron button where the
-  divider used to be collapses/expands the strip (default expanded); the
-  per-kind state is stored in `settings.detailActionsCollapsed`. Kinds without
-  any kind action (generic custom resources, Helm releases) render no strip and
-  no chevron at all, and the tab strip takes the full row. The tab strip
-  keeps priority
-  (up to 65% of the row); the action strip takes the rest and scrolls
-  horizontally when the pane is narrow, so Overview/Details never scroll away
-  before Scale/Restart/Suspend do. The row has a fixed height that already
-  reserves space for the horizontal scrollbar, so the bar stays visible and the
-  row never grows/jumps when it appears. The header
-  starts with previous/next open-resource arrows, then Reload, Edit YAML and
-  Delete; Expand, Minimize and Close form one grouped control at the right end. Reload (clockwise
-  arrow) only refetches data — Restart uses the counter-clockwise arrow. YAML
-  and Related are tabs. Workload Scale also appears in the Overview Status
-  section, as in Radar.
-- **Files** (Pods only) is the container file browser. It is only available when
-  `settings.filesTab` is on (default **on**) and the Pod is actually usable:
-  phase **Running** and at least one app or ephemeral container in `running`
-  state. A CrashLoopBackOff pod with a Running phase but no running container is
-  hidden. For pods with more than
-  one app container the header offers a container picker (init containers are
-  excluded — pods/exec cannot open them), plus a parent
-  button, breadcrumb, editable absolute path and a name filter. Rows show
-  name/size/modified/mode and symlink targets, plus two actions: **Open** (a
-  file opens in a read-only Monaco preview capped at 2 MiB; a binary file gets
-  a placeholder; a folder descends) and **Download** (native save dialog, then
-  the saved item is revealed in the OS file manager; a folder becomes
-  `.tar.gz`). Clicking the file name is the same as Open. Downloads have a
-  Cancel strip; the last directory is
-  remembered per container. This version is intentionally read-only (no
-  upload/edit/delete). Missing shell/tar or a denied `pods/exec` gets an
-  explicit explanation instead of a bare OCI error.
-- **Events** filters by `involvedObject.uid` (fallback kind/name), follows every
-  continue page (500 per page, 20 pages), and folds core `v1` and
-  `events.k8s.io/v1` through `lib/events.ts` (`series.lastObservedTime` /
-  `eventTime` / `lastTimestamp`, `series.count` / `count` / `deprecatedCount`,
-  `regarding` vs `involvedObject`, `note` as the message). The Event table,
-  overview and warning poll use the same helper, so Last seen/Count match
-  `kubectl get events`. The **Events tab is hidden while the object has none**:
-  a one-page (`limit=100`) probe runs on open and every 60s (the full page only
-  loads when the tab is open), and the active tab stays visible even if events expire
-  underneath it.
-- **Related** replaces the direct "Owners" group with an **Owner chain** group
-  built by `useOwnerChain` when ancestors exist: every level (Pod → ReplicaSet
-  → Deployment → …) appears as clickable rows, not just the immediate owner.
-  The tab is **hidden when the scan finds no relations**; its badge shows the
-  total while the tab is closed. The scan runs for the active details pane, not
-  only while Related is open, so it is one bounded scan per object version —
-  do not turn it into a poll.
-- **Map** (behind `settings.mapTab`, default **off**) is a root-centric,
-  pan/zoomable graph of the selected object. It uses the same owner chain as
-  columns (Ancestors → Owners → Selected) and `useRelatedResources` groups to the
-  right. Group chips toggle groups, each group is capped at 30 nodes (the
-  Related tab has the full list), and clicking a node opens it while keeping the
-  Map tab. It is deliberately resource-scoped, not a cluster-wide graph.
-- Cluster tabs (open clusters) and editor tabs (open resources) are separate
-  rows. Do not turn the app into a browser-style single tab bar. Cluster tabs
-  reuse the editor-tab shape (rounded-t chip, top accent when active, close on
-  hover) and show a **small cluster-coloured tile** (the same
-  `resolveClusterColor` as the hotbar) instead of a green health dot; the
-  tooltip carries Connected / Connecting… / Connection error. Cluster tabs are
-  draggable: dropping one onto another reorders the strip and persists the order
-  in `settings.clusterTabOrder` (closed tabs keep their saved tail position).
-  The name takes the free space (`flex-1`), so the close X is always pinned at
-  the right edge. Inactive tabs show a tooltip with the cluster name, the
-  resource open in the active pane (otherwise the selected kind list, otherwise
-  `Overview`; the resource line omits the default `Overview` inner tab but keeps
-  YAML/Details/Logs when those are open) and a
-  coloured status dot + Connected / Connecting… / Connection error; the active
-  tab has no tooltip. The context is not repeated — the tab already carries the
-  cluster name.
-  Tabs shrink like browser tabs (`flex-1`, 7rem min, 14rem max) and only then
-  does the strip scroll. The **new-cluster plus and the split menu sit right
-  after the last cluster tab** (not pinned at the far right); the open-count
-  stays right-aligned.
-  The table
-  toolbar (Create, Search, live status, filters) spans the full content width;
-  the editor area starts **under it**, aligned with the table header. It holds
-  1–4 panes (2×2 max), each with its own VS Code-like tab strip:
-  drag to reorder, drop onto another pane to move a tab, middle-click or the
-  context menu to close (Close/Close others/Close to the right), Split right /
-  Split down, and an overflow menu with every tab plus split actions. Tabs
-  shrink like browser tabs before the strip scrolls; **Close all tabs** lives in
-  the pane's **⋯** menu, and the minimized tray has a red circled **×** for
-  every open resource (shown when more than one tab is open). The area
-  resizes on its left edge (down to a 240px table strip, so it can stretch much
-  further left than the old drawer), expands over the table, and minimizes into
-  the shadow tray above the dock; tabs stay open and clickable.
-- The top-bar command palette (`⌘K`) fuzzy-matches cluster entries by name,
-  context, kubeconfig path and server — `mskprod`, `msk prod` and even `m-a-p-c`
-  find `msk-aaa-preprod-*`; other commands keep substring matching.
-- Cross-cluster split: the split button in the cluster tab strip pins a second
-  open cluster, either **side by side** (split right) or **stacked** (split
-  down) — the same two choices as the editor area. The picker switches direction
-  live; the primary cluster is left/top, the secondary right/bottom.
-  Workspaces stay in one keyed list; visibility and pane size use CSS (`hidden`,
-  flex-grow, `order`, main flex direction) — never unmount one to split. The
-  divider is vertical for split-right and horizontal for split-down and drags
-  20–80%; clicking the secondary pane's cluster tab swaps roles, and closing
-  either pane promotes the survivor. Both visible workspaces poll; hidden ones
-  keep watches but stay paused.
-- Sidebar collapse: `⌘B` or the **Collapse catalog** button at the bottom of the
-  resource sidebar collapses it to a **slim icon rail** (top-level groups +
-  Overview/Favorites) with the active entry highlighted; tooltips carry the
-  names. The button sits at the right edge while the sidebar is expanded. Groups
-  with more than one kind open a **dropdown listing the kinds with
-  their icons** (Favorites opens the pinned list); the Catalog page rail has a
-  kubeconfig-sources dropdown. The state is global
-  (`settings.sidebarCollapsed`) and shared by the Catalog page.
-- Hotbar: 10 slots **per page** on a rail that is 75px wide by default with
-  40px tiles and 12px spacing (Freelens), favourite clusters only, three-letter
-  short names, seeded solid colours, status LED, drag/context-menu
-  repositioning; never gradient avatars. The rail **width** is draggable on its
-  right edge (pointermove writes `--shell-hotbar-width` straight to the DOM;
-  one `hotbarWidth` commit on pointerup, double-click resets to 75) and the tile
-  size is `settings.hotbarIconSize` (24–64px) — both are exposed in
-  **Settings → Layout**, and both live in CSS vars (`--shell-hotbar-width`,
-  `--shell-hotbar-icon`, derived `--shell-hotbar-tile` = min(icon, rail−12)) so
-  the cluster-tab strip's home/arrow block above the rail moves with it. The
-  rail goes down to 30px; below 60px the `‹ index ›` page picker collapses into
-  one button with a tooltip and the page menu, and the tile initials shrink
-  progressively (3 → 2 → 1 letter, thresholds 34/24/14px; 0 below that) so a
-  narrow rail still identifies the cluster. `settings.hotbarSlotsPerPage`
-  (4–20, default 10) sets the page capacity — `slotCount` is derived in the
-  component, and pages are trimmed/padded to it when favourites are re-slotted,
-  so shrinking the page must not silently drop a favourite. **Show empty slots**
-  (`settings.hotbarShowEmptySlots`, default on) draws dashed placeholders for
-  free positions; off keeps them invisible until hover. The resize writes only
-  `--shell-hotbar-width` on `<html>`: never set `nav.style.width` imperatively,
-  because React owns that inline style and the next render would leave the rail
-  at its class width. The main settings
-  sanitizer must slice `hotbarPages`/`hotbarSlots` to this configured capacity
-  (never a hard-coded 10), or contexts beyond ten can never be persisted.
-  **Folders**: a tile's context menu creates a folder or moves the cluster into
-  an existing one; the folder tile opens its members (click to connect), rename
-  and ungroup. A folder slot is stored as `folder:<id>` in `hotbarPages`, the
-  folder itself in `settings.hotbarFolders`; members stay favourites and are
-  never auto-placed as separate tiles. **Custom tile names** live in
-  `settings.hotbarNames` (context menu → Rename hotbar name…); they change the
-  tile initials and tooltip only, never the cluster name, and an empty value
-  resets to the derived short name. The
-  tile tooltip repeats the status as a dot plus Connected / Connecting… /
-  Connection error / Not connected.
-  Tiles are painted by `resolveClusterColor`: a manual colour from the hotbar
-  context menu (`settings.clusterColors`) wins, then the first matching regex
-  rule (`settings.clusterColorRules`, tested against name + context), then the
-  seeded FNV colour. The resource catalog's header avatar uses the same
-  resolver, so it never disagrees with the tile. A bare `*prod*` pattern is
-  treated as a wildcard when it is not a valid regex. The default list starts with `*dev*` → `#15803d` (green) and
-  is reseeded when the stored list is empty.
-  Pages are Freelens-style: `‹ N ›` arrows plus a badge menu (switch / new /
-  remove page, max 12), overflow favourites flow into later pages, and the tile
-  list scrolls with a hover-only scrollbar. A favourite added from the catalog
-  lands on the **active page**: Hotbar persists it into that page's first free
-  slot instead of deriving it into page one.
-- Settings is GNOME 44-style: `SettingsDialog` renders a left category list
-  (`SETTINGS_PAGES` / `SettingsPage`) and **one page at a time** on the right,
-  inside `Modal` with `bodyClassName` turning the body into a flex row. The
-  current pages are Appearance, **Hotbar** (was Layout), **Catalog**, **Sidebar**,
-  **Data**, **Tables**, **Details**, Labels & annotations, Editor, Terminal, **PATH**,
-  Clusters, **My permissions**, **Proxy**, **Helm**, Kubeconfig sources,
-  Cluster colors and About. Rows live in a `Card` (rounded
-  surface, `divide-y`); `Field` is one row — label and hint on the left, control
-  on the right. A new group means a new entry in `SETTINGS_PAGES` plus a
-  `{page === "…" ? <Card>…</Card> : null}` block; do not bring back the old
-  single-scroll list of `Section`s.
-- Terminal surface follows `settings.terminalTheme`: **Match app theme** uses
-  the light ANSI palette on light shells (Radar light, White, GitHub Light) and
-  the theme's dark palette otherwise; **Dark** / **Light** force a palette.
-  Each named theme ships its own ANSI palette. GitHub Light and White are the
-  forced-light shell themes; the terminal chrome follows the app surface. Pod
-  logs follow `settings.logTheme` (`match` / `dark` / `light`) through
-  `LogPaletteContext`; the log toolbar's sun/moon menu and **Settings → Terminal
-  → Log viewer theme** both write it. The container sets `color-scheme` from the
-  chosen palette so ANSI `light-dark()` colours stay readable. Logs are Pod-only.
-- Dock: the **Terminal +** control always sits on the **right** of the header,
-  after the tabs — including when every tab is closed (the empty `flex-1` tab
-  strip keeps it there). Clicking it opens a local shell in the active context;
-  the adjacent chevron menu plus `⌘⇧T` open Pod exec and Create-from-YAML (any
-  connected cluster, namespace, pod exec, container, shell). Keep the one-click
-  plus behaviour. Dock tabs (terminals, YAML and Pod logs) are **draggable**:
-  dropping one onto another reorders `dock.tabs` and keeps the active tab; the
-  same id-keyed panes keep their Monaco/xterm state. Terminal tabs are
-  larger, the active tab is highlighted across the whole chip in brand blue, and
-  its close X is always visible. `settings.dockFontSize` (Settings → Terminal →
-  Dock menu font size) scales the tab strip and header controls only; the xterm
-  font size stays independent.
-- Window dragging: the shell root is `-webkit-app-region: drag`, but the
-  content pane (`main`), pane dividers, table rows, scroll areas, terminals and
-  editors are `no-drag` so text can be selected/copied and panes resized.
-  Dragging the window works from the shell chrome (top bar, hotbar rail,
-  cluster tabs, status bar). Chrome labels are `user-select: none`; `main` and
-  dialogs allow text selection.
-- The status-bar `mLens vX.Y.Z` label is a button: it opens `ChangelogDialog`
-  with four tabs — **Changelog** (full `CHANGELOG.md`), **Changelog (EN)**
-  (recent `CHANGELOG.en.md` highlights), **Features** (`FEATURES.md`, Russian
-  first-launch tour) and **Features (EN)** (`FEATURES_ENG.md`). The minimal
-  Markdown renderer keeps the `current` badge, Close/X/Escape and only the
-  active list scrolls; the tab strip is outside that scroll region and must not
-  be positioned with negative margins (it overlapped the text). Every
-  user-facing batch must update `CHANGELOG.md`, `CHANGELOG.en.md`,
-  `FEATURES.md` and `FEATURES_ENG.md` when a capability changes, and the README
-  highlights; keep the version in the shipped changelogs in sync with
-  `package.json`. Never replace it with a dead "About" line.
-- The native **File / Edit / View / Help** menu also drives the renderer through
-  `app:menu-command`: Add Clusters, Settings (⌘,), Command Palette (⌘K), Toggle
-  Sidebar, Changelog, Third-party notices, Kubernetes docs and About. Keep the
-  menu and the AppShell listener in sync; renderer shortcuts such as ⌘W and
-  ⌘B stay in the renderer (no menu accelerator).
-- Global **Corner style** (`settings.cornerStyle`: `square` | `soft` | `round`,
-  default soft) lives in Settings → Appearance. It is applied as
-  `html[data-corners]`. **Square** is global (`border-radius: 0` on every
-  non-SVG element): badges, status pills, kind outlines, dock tabs, dots and
-  avatars all become square. **Round** grows the Tailwind radius classes plus
-  the design-system primitives that carry their radius in `components.css`
-  (`.badge*`, `.kind-outline`, `.btn-*`, `.dialog`, `.menu-surface`,
-  `.dock-tab`, …); `rounded-full` circles stay circular. Do not try to rescale
-  the `--radius-*` variables instead: `@theme inline` inlines them into the
-  generated utilities.
-- Smooth mouse wheel is opt-in (`settings.smoothMouseWheel`, default off) via
-  `useSmoothWheelScroll` mounted in `AppShell`. It smooths clear wheel clicks
-  only; trackpad deltas keep native inertia, and Monaco/xterm/nested scroll
-  boundaries are excluded. At a hard edge the wheel event is consumed to avoid
-  the native macOS bounce/one-notch rebound. Never implement it as global CSS
-  `scroll-behavior: smooth` or an unconditional `preventDefault`.
-- **Overview style** (`settings.clusterOverviewStyle`: `cards` | `compact`,
-  default cards) changes the cluster overview's top count grid. Compact rows
-  keep the same values/hints without the card surface. Value changes use the
-  short `motion-count` rise.
-- The editor area can be minimized without closing it: keep every pane's tabs,
-  set `editor.minimized`, and restore from the tray above the dock. `⌘⇧B` /
-  `Ctrl+Shift+B` toggles minimize/restore; `⌘B` / `Ctrl+B` remains the
-  catalog-sidebar toggle. Clicking anywhere outside the editor area (sidebar,
-  table chrome, dock, top bar…) also minimizes it; clicking a resource row is
-  excluded and opens/restores the editor as usual. Switching clusters from the
-  cluster tab strip or the hotbar is also excluded, so the previous cluster's
-  open resource stays restored when you come back. Dialogs, menus and the
-  restore tray never trigger the auto-minimize.
-- **Motion** follows Freelens' short Animate layer, never a bouncy or long
-  animation. Opening the first editor tab is Radar's drawer entrance:
-  `translateX(100%) + opacity 0 → 0/1` over `EDITOR_ENTER_MS` (150ms, ease-out).
-  Minimizing **folds the panel top-to-bottom into the tray** with a `clip-path:
-  inset(0 0 0 0) → inset(100% 0 0 0)` wipe (`EDITOR_LEAVE_DOWN_MS`, 150ms);
-  restoring from the tray unfolds it back **bottom-to-top** (150ms). Closing the last
-  tab has no tray to fold into, so it slides down and fades over the same
-  duration. During the leave the whole pane (including the active resource) is
-  frozen from `lastContent`; the `EditorPane` tree stays mounted, so
-  `ResourceDetails` does not refetch while it folds/slides out. Dialogs use
-  opacity-scale, menus a small pop, toasts and the minimized tray slide up.
-  Menus, dialogs and toasts use `useAnimatedPresence` so the exit class runs
-  before unmount; one `--ease-shell` curve drives all of them, and the
-  disclosure panel/caret share `--duration-disclosure` (300ms). All new motion
-  classes respect `prefers-reduced-motion`.
+  Never raw Tailwind gray/blue for themed surfaces.
+- Typography: 16px rem anchor, body/table 14px, `--type-meta` 11px,
+  `--type-label` 12px. Never add `calc(9px…)`/`calc(10px…)` one-offs; every size
+  scales through `--font-scale`. Use `text-[length:var(--type-*)]` (not a raw
+  `calc(px*var(--font-scale))`) so the type ramp has one source of truth.
+- Two font axes only: `--font-sans` (`uiFontFamily`) and `--font-mono`
+  (`editorFontFamily`, which also drives Monaco). IP addresses are **not**
+  identifiers and use the UI font; UIDs, images, ports and paths stay mono.
+  `lib/font-size.ts` makes the catalog, resource sidebar, browser toolbar and
+  details content read at the table's size.
+- Long identifiers (names, UIDs, paths, digests) use `MiddleEllipsis`; keyboard
+  focus uses `.focus-ring` / `.focus-ring-inset`; every Copy goes through
+  `lib/clipboard.ts`.
+- Status is semantic tone only (`success/warning/error/info/neutral`) from
+  `resourceStatus` + `--status-*` tokens. Never invent status strings or colours.
+- The resource table is virtualized with a memoized `TableRow`; layout values and
+  row callbacks must stay stable, and sidebar/column drags commit once on
+  `pointerup` (no store write per pointermove).
+- Details live in the editor area (resizable column, never a modal or a window),
+  one pane per resource with its own tab strip. Tabs hide themselves when they
+  have nothing to show; never fake content.
 - No huge components. Split table/controls/filters/dialogs/renderers.
 - No dead buttons. If not implemented, label it explicitly.
 
@@ -1010,8 +454,11 @@ Important:
   (`TERMINAL_FONTS`): DM Mono, Ubuntu Mono, Noto Sans Mono, DejaVu Sans Mono,
   Liberation Mono, FreeMono, **JetBrains Mono**, **Fira Code**,
   **Source Code Pro**, then installed Menlo/Monaco/SF Mono. `editorFontFamily`
-  is the single mono choice for Monaco **and** CSS `font-mono` values (Pod IP,
-  ports, UIDs): `AppShell` writes `--font-mono` from it, and a
+  is the single mono choice for Monaco **and** CSS `font-mono` values (ports,
+  UIDs, image references, paths). **IP addresses are not identifiers**: Pod IP,
+  Host IP, Cluster/External IP, load-balancer ingress and Node `Addresses`
+  render in the UI font in the details pane (table cells keep their mono
+  column). `AppShell` writes `--font-mono` from it, and a
   `html .font-mono { font-family: var(--font-mono) }` override defeats Tailwind
   `@theme inline` baking the default DM Mono literal into the utility. Terminal
   text keeps `terminalFontFamily`. `monoFontStack()` is shared by the editor,
@@ -1070,19 +517,23 @@ pnpm dist:linux      # AppImage + deb
 There is **no complete unit/e2e suite** in this repository. A Playwright/Vitest
 suite under `tests/` covers the critical API path against a real minikube
 cluster and pure utility units; it does not cover every UI gesture. Full recipe,
-reports/coverage, manual gaps and future work: `tests/README.md` and
-`tests/TEST_BACKLOG.md`. Do not invent a different `test` command.
+reports and coverage: `tests/README.md`. Do not invent a different `test`
+command.
 
-Required verification is:
+Which checks to run:
 
-1. `pnpm typecheck` after every change.
-2. `pnpm build` before declaring work done (it reruns typecheck).
-3. `pnpm test:unit` and `pnpm test:e2e` when the change touches Kubernetes, IPC,
-   sessions, terminal, logs, settings or the shell. The E2E cluster suite needs
-   `MLENS_TEST_KUBECONFIG` (see `tests/README.md`); without it local Playwright
-   tests and unit tests still run.
-4. The manual smoke checklist in `PROJECT_CONTEXT.md` §9 for UI-only paths that
-   the harness deliberately leaves manual.
+| Change | Required |
+|---|---|
+| Any source change | `pnpm typecheck` |
+| Before declaring work done | `pnpm build` (reruns typecheck) |
+| Kubernetes, IPC, sessions, terminal, logs, settings or shell | `pnpm test:unit` + `pnpm test:e2e`. The cluster suite needs `MLENS_TEST_KUBECONFIG`; `tests/e2e/local.spec.ts` runs without it |
+| UI-only gesture the harness does not cover | manual smoke from `docs/PROJECT_CONTEXT.md` §9 |
+| Before reporting done | walk `docs/quality-gates.md` (P0 blocks, P1 fixed or listed) |
+| Markdown or changelog only | nothing |
+
+The CDP probes below are real commands: when markup changes, update the
+selector in the probe (for example the catalog cluster name uses
+`text-[calc(14px…)]`).
 
 ### Packaging notes
 
@@ -1132,12 +583,13 @@ Zustand stores are module-scoped, so UI flows are reproduced through DOM clicks
 or React DevTools in `pnpm dev`. The app is **single-instance**: if mLens is
 already open, `pnpm debug:app` only focuses it and exits without opening the
 port — quit it first or pass `--user-data-dir=/tmp/mlens-debug`. Full recipe:
-`PROJECT_CONTEXT.md` §10.
+`docs/PROJECT_CONTEXT.md` §10.
 
 Use `window.mlens.app.metrics()` (aggregate CPU/RAM), `performance.memory` (JS
-heap) and DOM counts over CDP. The 10k-Pods baseline lives in
-`PERFORMANCE_OPTIMIZATION_PROPOSALS.md` §11–12. Never claim a performance win
-without a before/after measurement; close the profiled window when done.
+heap) and DOM counts over CDP. Record a baseline (idle, table, details, logs)
+before changing a hot path and repeat the same scenario afterwards. Never claim a
+performance win without a before/after measurement; close the profiled window
+when done.
 
 ### UI smoke test without a real cluster (used for connect/table/Exec checks)
 
@@ -1194,13 +646,13 @@ Useful probes (all are real commands that were run):
 pnpm debug:cdp "location.reload()"
 
 # click a catalog row by its visible name
-pnpm debug:cdp "(()=>{const el=[...document.querySelectorAll('div')].find(e=>e.textContent.toLowerCase().includes('fake') && e.className.includes('truncate text-[calc(13px')); el?.closest('.cursor-pointer')?.click(); return Boolean(el);})()"
+pnpm debug:cdp "(()=>{const el=[...document.querySelectorAll('div')].find(e=>e.textContent.toLowerCase().includes('fake') && e.className.includes('truncate text-[calc(14px')); el?.closest('.cursor-pointer')?.click(); return Boolean(el);})()"
 
 # expand the Workloads sidebar group and open Pods
 pnpm debug:cdp "(()=>{const b=[...document.querySelectorAll('aside button')].find(b=>/workloads/i.test(b.textContent)); b?.click(); return Boolean(b);})()"
 pnpm debug:cdp "(()=>{const b=[...document.querySelectorAll('aside button')].find(b=>b.textContent.trim()==='Pods'); b?.click(); return Boolean(b);})()"
 
-# table controls: 1 table, Aa gone, filter chips off, select-all only in the header
+# table controls: 1 table, filter chips off, select-all only in the header
 pnpm debug:cdp "JSON.stringify({tables:document.querySelectorAll('[data-resource-table]').length,aa:[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Aa').length,chips:[...document.querySelectorAll('button')].filter(b=>b.title.startsWith('Filter by')&&b.className.includes('h-8')).length,headerAll:[...document.querySelectorAll('[data-resource-table] input[type=checkbox]')].filter(i=>i.title.includes('Select all')).length})"
 
 # freshness age before/after a manual Reload data click
@@ -1285,12 +737,35 @@ throw-away `--user-data-dir`; never point smoke tests at the user's real profile
 
 ## 10. Definition of done
 
+**Review gates — the definitions and required evidence are in
+`docs/quality-gates.md`.** Walk them before reporting done:
+
+- **P0 (blocks "done"):** feature preservation · real Kubernetes behaviour (no
+  mocks, no fake success, no invented values) · Electron/IPC security and
+  credential boundary · destructive actions confirm and never touch the user's
+  kubeconfig.
+- **P1 (fix in the same batch or list explicitly):** side effects on other
+  clusters/tabs/sessions · async and listener hygiene · performance by default ·
+  UX and accessibility · evidence and honest gaps.
 - Typecheck + production build pass.
 - Feature works against a real cluster, or clearly reports why it cannot.
 - No mock data, no dead controls, no placeholder pages.
 - Design follows Radar tokens/density; shell follows Freelens structure.
 - State survives cluster switching and, where applicable, app restart.
-- Docs updated when behaviour/settings/architecture change. **Versioning:**
+- Docs updated when behaviour/settings/architecture change. **Change impact —
+  update all of these together:**
+
+  | Touched | Also update |
+  |---|---|
+  | `shared/ipc.ts` / `shared/types.ts` | preload `index.ts`, validation in `main/ipc/register.ts`, the renderer caller in `lib/api.ts`, `docs/ARCHITECTURE.md` §3 |
+  | A new `AppSettings` field | `shared/types.ts`, defaults in `settings/store.ts`, `settings/sanitize.ts`, the Settings form, and AGENTS §4/§7 when the behaviour is user-visible |
+  | A theme | `styles/themes.css`, the Monaco theme in `lib/monaco.ts`, the terminal palette, and the all-theme contrast test |
+  | Status, columns or kind actions | `lib/status.ts` / `lib/columns.tsx` and their unit tests |
+  | A user-visible capability | `CHANGELOG.md`, `CHANGELOG.en.md`, `FEATURES.md`, `FEATURES_ENG.md`, README highlights |
+  | A UI rule or a new surface | the canonical `docs/ui/*.md` file; AGENTS §6 only summarises |
+  | A domain term or a reversal of a core decision | `docs/glossary.md` / `docs/decisions.md` |
+
+  **Versioning:**
   check `git log --oneline -3` and `git status --short` **before** writing a
   heading, then apply exactly one of two cases:
   - the current `## vX.Y.Z` heading is **already committed** and the tree only

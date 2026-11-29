@@ -73,7 +73,7 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
           return (
             <div
               key={`${pane.id}|${tab.apiVersion}|${tab.kind}|${tab.namespace ?? ""}|${tab.name}`}
-              className="group/traytab flex h-6 min-w-[6rem] max-w-[15rem] flex-1 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary"
+              className="group/traytab flex h-6 min-w-[6rem] max-w-[15rem] flex-1 items-center gap-1 rounded border border-theme-border bg-theme-surface px-1.5 text-[length:var(--type-meta)] text-theme-text-secondary"
               title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
             >
               <button

@@ -4,6 +4,88 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v2.7.17 — 29.11.2026, 22:17
+
+- Expanded **Favorites** in the sidebar now uses the same indent as pinned rows
+  inside the other groups, so the list no longer starts flush with its header.
+- CR rows inside a **Custom Resources** API-group folder sit one step closer to
+  their folder, matching the indent of the other groups.
+
+## v2.7.16 — 29.11.2026, 19:41
+
+- Switching between cluster tabs no longer recomputes long-name truncation:
+  inactive workspaces keep their layout, so “…” is already in place when the tab
+  becomes visible.
+
+## v2.7.15 — 29.11.2026, 19:31
+
+- Cluster-table columns are resizable and the widths are remembered; rows are
+  4px taller.
+- Switching between cluster tabs is smooth: a short fade-in replaces the hard
+  re-layout of a large table.
+- The search regex button and the bottom-dock **collapse/expand** buttons now
+  have descriptive tooltips.
+- Favorites and pins use a dedicated token, and shell layers, switches and
+  hover transitions use the shared theme tokens.
+
+## v2.7.14 — 29.11.2026, 17:26
+
+- Controls now share one geometry: the same radius and focus ring for inputs,
+  search and buttons; table toolbar elements have one height.
+- The table reads more evenly: status matches the other data, metrics are
+  larger, and column headers are calmer; catalog secondary columns are larger
+  too.
+- Details show a visible keyboard focus on copy and section toggles, and
+  unavailable actions explain why.
+- Settings now has a separate **Logs** group — theme, font size and dock
+  behaviour are no longer hidden inside **Terminal**.
+
+## v2.7.13 — 29.11.2026, 17:02
+
+- Typography now uses one `--type-*` ramp: text sizes are no longer expressed
+  two different ways and follow the font-size setting consistently.
+- Values in details and YAML blocks are larger (12px instead of 11px), and
+  dialog titles are 16px.
+- The **Table text size** setting now scales every table cell, including
+  statuses and metrics.
+
+## v2.7.12 — 29.11.2026, 16:32
+
+- **Problems only** no longer resets when switching views or clusters.
+- The catalog **Select all** checkbox shows a partial selection, matching the
+  resource table.
+- The cluster list scrolls horizontally on narrow windows instead of clipping
+  columns.
+- Tooltips are announced for composite elements too; neutral indicators and
+  info banners follow the theme.
+- YAML drafts save without stuttering on every keystroke, and a trailing
+  newline no longer counts as a change.
+- The **Comfortable** density uses 16px, staying on the shared type ramp.
+- Bulk actions (**Labels**, **Annotate**, **Diff**, **Delete**) now show
+  descriptive tooltips explaining what they do and why an action is unavailable.
+- Descriptive tooltips added to **Quick filters**, **Create**, **Terminal** and
+  **Customize catalog**.
+
+## v2.7.11 — 29.11.2026, 16:23
+
+- Resource actions respect the current identity's permissions: **Delete**,
+  **Scale**, **Restart**, **Labels** and other unavailable operations are
+  disabled with an explanation instead of failing after the click.
+- **⌘K / Ctrl+K** no longer opens the command palette while you type in an
+  input, the log search or the editor.
+- Copying from logs, the terminal, the catalog and resource cards shows a
+  consistent confirmation and reports an unavailable clipboard.
+- Window controls, the table row menu and icon buttons now have a visible
+  keyboard focus ring and accessible names.
+- The bulk-selection toolbar stays put while the table scrolls.
+- Column-width and bottom-dock resizing are smoother.
+
+## v2.7.10 — 29.11.2026, 00:44
+
+- IP addresses in resource details (**Pod IP**, **Host IP**, Cluster/External IP,
+  Node and load-balancer addresses) use the same font as the rest of the text and
+  follow the **UI font** setting. UIDs, images and paths stay monospaced.
+
 ## v2.7.9 — 29.11.2026, 00:24
 
 - The container image reference in the Pod **Overview** no longer stays clipped:

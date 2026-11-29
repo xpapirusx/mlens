@@ -60,11 +60,11 @@ export function ScaleDialog({
         }}
         className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
       />
-      <p className="mt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+      <p className="mt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
         Uses a merge patch on <span className="inline-code">spec.replicas</span>. Zero scales the workload down.
       </p>
       {!valid ? (
-        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-status-warning">
+        <p className="mt-1 text-[length:var(--type-meta)] text-status-warning">
           Enter a whole number between 0 and 10000.
         </p>
       ) : null}
@@ -130,17 +130,17 @@ export function ConfirmActionDialog({
     >
       <div className="text-sm leading-relaxed text-theme-text-secondary">{description}</div>
       {error ? (
-        <div className="mt-3 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-error">
+        <div className="mt-3 rounded-md border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-error">
           {error}
         </div>
       ) : null}
       {acknowledgeLabel ? (
-        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-2.5 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg p-2.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-secondary">
           <input
             type="checkbox"
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
-            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-amber-500"
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-status-warning"
           />
           <span>{acknowledgeLabel}</span>
         </label>

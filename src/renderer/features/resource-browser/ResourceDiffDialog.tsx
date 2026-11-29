@@ -127,7 +127,7 @@ export function ResourceDiffDialog({
       }
     >
       <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 text-[calc(11px*var(--font-scale))]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 text-[length:var(--type-meta)]">
           <SideTag label="A" target={first} clusterName={first ? clusterName(first.clusterId) : ""} />
           <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
           <SideTag label="B" target={second} clusterName={second ? clusterName(second.clusterId) : ""} />
@@ -203,7 +203,7 @@ function SideTag({
     <span className="flex min-w-0 items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-1.5 py-1">
       <span className="font-semibold text-theme-text-tertiary">{label}</span>
       <span className="min-w-0">
-        <span className="block truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+        <span className="block truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
           {target ? qualified(target) : "—"}
         </span>
         {target ? (

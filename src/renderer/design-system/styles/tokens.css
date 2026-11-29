@@ -4,7 +4,7 @@
  * The visual language is Radar's (Skyhook Radar, Apache-2.0): cool blue-gray
  * surfaces, one refined brand blue, DM Sans / DM Mono, 6/8/10/14px radii,
  * compact data-dense chrome. Values are adapted from
- * radar/packages/k8s-ui/src/theme/variables.css; see THIRD_PARTY_NOTICES.md.
+ * radar/packages/k8s-ui/src/theme/variables.css; see docs/THIRD_PARTY_NOTICES.md.
  *
  * Theme contract: `.dark` on <html> plus `color-scheme` declared here (not only
  * via JS) so `light-dark()` resolves reliably under Electron/Chromium.
@@ -82,7 +82,9 @@
   --z-dropdown: 90;
   --z-popover: 93;
   --z-modal: 95;
+  --z-palette: 96;
   --z-toast: 110;
+  --z-error: 118;
   --z-tooltip: 120;
 
   /* Semantic status (theme independent) */
@@ -141,6 +143,9 @@
   --danger-bg: light-dark(rgba(239, 68, 68, 0.08), rgba(239, 68, 68, 0.14));
   --danger-bg-hover: light-dark(rgba(239, 68, 68, 0.14), rgba(239, 68, 68, 0.22));
   --danger-border: light-dark(rgba(239, 68, 68, 0.32), rgba(239, 68, 68, 0.4));
+
+  /* Favorites / pins — amber, independent of status semantics. */
+  --favorite: light-dark(#d97706, #fbbf24);
 
   /* Focus ring — derived from the active theme brand so every theme gets a
      matching halo instead of a leftover cobalt ring. */
@@ -246,6 +251,7 @@
 
   /* Motion */
   --ease-shell: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-hover: 120ms;
   --duration-disclosure: 300ms;
   --duration-menu: 140ms;
   --duration-dialog: 220ms;

@@ -112,7 +112,7 @@ export function PodDebugDialog({
             ))}
           </Select>
         </Field>
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
           Kubernetes cannot remove an ephemeral container once it is added. It stays in the Pod until the Pod is
           recreated; only its shell is closed when the dock tab closes.
         </div>

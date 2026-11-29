@@ -29,6 +29,10 @@ export function useResourceObject(
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const gen = useRef(0);
   const objectRef = useRef<KubeObject | null>(null);
+  // Recently opened resources per pane. Switching tabs back to a resource the
+  // user already visited paints its last object immediately and refreshes in
+  // the background, instead of dropping to the full-pane loading spinner.
+  const objectCache = useRef<Map<string, KubeObject>>(new Map());
   useEffect(() => {
     objectRef.current = object;
   }, [object]);
@@ -60,12 +64,19 @@ export function useResourceObject(
       // A18: keep the previous identity while the resourceVersion is
       // unchanged — a ≤15s poll otherwise re-renders the whole Overview tab
       // for an object that did not change.
-      setObject((previous) => {
-        const previousRv = previous?.metadata?.resourceVersion;
-        const nextRv = next.metadata?.resourceVersion;
-        if (previous && nextRv && previousRv === nextRv) return previous;
-        return next;
-      });
+      const previous = objectRef.current;
+      const previousRv = previous?.metadata?.resourceVersion;
+      const nextRv = next.metadata?.resourceVersion;
+      const resolved =
+        previous && nextRv && previousRv === nextRv ? previous : next;
+      const key = `${clusterId}|${ref.apiVersion}|${ref.kind}|${ref.namespace ?? ""}|${ref.name}`;
+      objectCache.current.delete(key);
+      objectCache.current.set(key, resolved);
+      if (objectCache.current.size > 30) {
+        const oldest = objectCache.current.keys().next().value;
+        if (oldest) objectCache.current.delete(oldest);
+      }
+      setObject(resolved);
       setError(null);
       setLastUpdated(Date.now());
     } catch (fetchError) {
@@ -85,13 +96,14 @@ export function useResourceObject(
 
   useEffect(() => {
     if (loadedKey.current !== resourceKey) {
-      // Switching resources: drop the cached object synchronously so the next
-      // refresh shows the first-load spinner instead of a stale "Live data".
       loadedKey.current = resourceKey;
-      objectRef.current = null;
-      setObject(null);
+      const cached = objectCache.current.get(resourceKey) ?? null;
+      // Paint the last known object immediately when the user switches back to
+      // a tab; only a genuinely new resource shows the first-load spinner.
+      objectRef.current = cached;
+      setObject(cached);
       setError(null);
-      setLastUpdated(null);
+      setLastUpdated(cached ? Date.now() : null);
     }
     void refresh();
     if (!refreshSeconds) return;

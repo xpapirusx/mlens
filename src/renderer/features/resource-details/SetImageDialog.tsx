@@ -137,7 +137,7 @@ export function SetImageDialog({
     >
       <div className="space-y-3">
         {[...containers, ...initContainers].length === 0 ? (
-          <div className="text-[calc(12px*var(--font-scale))] text-theme-text-tertiary">This resource has no container template.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no container template.</div>
         ) : null}
         {[
           { title: "Containers", list: containers },
@@ -162,7 +162,7 @@ export function SetImageDialog({
                         setValues((current) => ({ ...current, [container.name]: event.target.value }))
                       }
                       spellCheck={false}
-                      className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary outline-none focus:border-skyhook-500"
+                      className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary outline-none focus:border-skyhook-500"
                     />
                   </label>
                 ))}
@@ -171,7 +171,7 @@ export function SetImageDialog({
           ),
         )}
         {busy ? (
-          <div className="flex items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
             <Loader2 className="h-3 w-3 animate-spin" /> Patching pod template…
           </div>
         ) : null}

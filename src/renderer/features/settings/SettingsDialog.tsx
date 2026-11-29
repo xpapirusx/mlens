@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ScrollText,
   Settings,
   SquareTerminal,
   Star,
@@ -72,6 +73,7 @@ type SettingsPage =
   | "metadata"
   | "editor"
   | "terminal"
+  | "logs"
   | "path"
   | "clusters"
   | "permissions"
@@ -104,7 +106,7 @@ const RADAR_LIGHT_PREVIEW = { bg: "#f3f5f8", surface: "#ffffff", accent: "#3b5bd
 const TABLE_DENSITY_PRESETS = [
   { id: "compact", label: "Compact", row: 30, text: 12, toolbar: 12 },
   { id: "standard", label: "Standard", row: 36, text: 14, toolbar: 14 },
-  { id: "comfortable", label: "Comfortable", row: 44, text: 15, toolbar: 15 },
+  { id: "comfortable", label: "Comfortable", row: 44, text: 16, toolbar: 16 },
 ] as const;
 
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [  { id: "appearance", label: "Appearance", icon: <Sun /> },
@@ -117,6 +119,7 @@ const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.React
   { id: "metadata", label: "Labels & annotations", icon: <Tags /> },
   { id: "editor", label: "Editor", icon: <FileCode /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
+  { id: "logs", label: "Logs", icon: <ScrollText /> },
   { id: "path", label: "PATH", icon: <Waypoints /> },
   { id: "clusters", label: "Clusters", icon: <Blocks /> },
   { id: "permissions", label: "My permissions", icon: <ShieldCheck /> },
@@ -386,7 +389,7 @@ export function SettingsDialog() {
             onClick={() => setPage(entry.id)}
             aria-current={page === entry.id ? "page" : undefined}
             className={cn(
-              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[calc(12px*var(--font-scale))] transition-colors focus-ring",
+              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[length:var(--type-chrome)] transition-colors focus-ring",
               page === entry.id
                 ? "bg-skyhook-500/15 font-medium text-accent-text"
                 : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
@@ -404,7 +407,7 @@ export function SettingsDialog() {
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="sticky top-0 z-10 border-b border-theme-border bg-theme-surface/95 px-5 py-3 backdrop-blur">
-          <h2 className="text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">{pageLabel}</h2>
+          <h2 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">{pageLabel}</h2>
         </div>
         <div className="mx-auto max-w-[700px] space-y-4 p-5">
         {page === "appearance" ? (
@@ -412,7 +415,7 @@ export function SettingsDialog() {
           <div className="space-y-3 px-4 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Color theme</div>
+                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">Color theme</div>
                 <div className="mt-0.5 max-w-md text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                   Preview cards use the theme's own surfaces and accent. User themes are read
                   from the themes folder and reload when their file changes.
@@ -578,7 +581,7 @@ export function SettingsDialog() {
           <div className="border-t border-theme-border px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
-                <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">Accent color</div>
+                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">Accent color</div>
                 <div className="mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                   Overrides the theme's brand colour; label text and links adjust automatically.
                 </div>
@@ -812,7 +815,7 @@ export function SettingsDialog() {
               />
               <button
                 type="button"
-                className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[calc(11px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover"
+                className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
                 onClick={() => void updateSettings({ hotbarWidth: 75 })}
               >
                 Reset
@@ -857,7 +860,7 @@ export function SettingsDialog() {
                 Pinned kinds stay at the top of every cluster sidebar.
               </div>
               {settings.favoriteKinds.length === 0 ? (
-                <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                   Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
                 </p>
               ) : (
@@ -869,7 +872,7 @@ export function SettingsDialog() {
                         key={key}
                         className="flex items-center gap-2 rounded-md border border-theme-border-subtle px-2 py-1.5 text-xs"
                       >
-                        <Star className="h-3.5 w-3.5 text-amber-500" />
+                        <Star className="h-3.5 w-3.5 text-favorite" />
                         <span className="min-w-0 flex-1 truncate font-mono">
                           {kind} <span className="text-[length:var(--type-meta)] text-theme-text-disabled">{apiVersion}</span>
                         </span>
@@ -1195,6 +1198,48 @@ export function SettingsDialog() {
         </Card>
         ) : null}
 
+        {page === "logs" ? (
+          <Card>
+            <Field
+              label="Log viewer theme"
+              hint="Match app theme makes Pod logs light on light themes; Dark or Light forces the console palette. Also available from the theme menu in the log toolbar."
+            >
+              <Select
+                value={settings.logTheme ?? "match"}
+                onChange={(event) => void updateSettings({ logTheme: event.target.value as LogThemeMode })}
+              >
+                <option value="match">Match app theme</option>
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+              </Select>
+            </Field>
+            <Field
+              label="Log font size"
+              hint="Text size for Pod logs, before the global Font size multiplier. Line height grows with it so long logs stay readable."
+            >
+              <Select
+                value={settings.logFontSize ?? 12}
+                onChange={(event) => void updateSettings({ logFontSize: Number(event.target.value) })}
+              >
+                {[11, 12, 13, 14, 15, 16, 18].map((size) => (
+                  <option key={size} value={size}>
+                    {size}px
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label="Open logs in the bottom dock"
+              hint="The Pod Logs action opens next to the terminals, so the table and resource details stay visible. On by default."
+            >
+              <Switch
+                checked={settings.logsInDock ?? true}
+                onChange={(checked) => void updateSettings({ logsInDock: checked })}
+              />
+            </Field>
+          </Card>
+        ) : null}
+
         {page === "terminal" ? (
           <Card>
           <Field label="Font size">
@@ -1234,34 +1279,6 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
-            label="Log viewer theme"
-            hint="Match app theme makes Pod logs light on light themes; Dark or Light forces the console palette. Also available from the theme menu in the log toolbar."
-          >
-            <Select
-              value={settings.logTheme ?? "match"}
-              onChange={(event) => void updateSettings({ logTheme: event.target.value as LogThemeMode })}
-            >
-              <option value="match">Match app theme</option>
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
-            </Select>
-          </Field>
-          <Field
-            label="Log font size"
-            hint="Text size for Pod logs, before the global Font size multiplier. Line height grows with it so long logs stay readable."
-          >
-            <Select
-              value={settings.logFontSize ?? 12}
-              onChange={(event) => void updateSettings({ logFontSize: Number(event.target.value) })}
-            >
-              {[11, 12, 13, 14, 15, 16, 18].map((size) => (
-                <option key={size} value={size}>
-                  {size}px
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
             label="Dock menu font size"
             hint="Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size."
           >
@@ -1283,15 +1300,6 @@ export function SettingsDialog() {
             <Switch
               checked={settings.yamlInDock ?? true}
               onChange={(checked) => void updateSettings({ yamlInDock: checked })}
-            />
-          </Field>
-          <Field
-            label="Open logs in the bottom dock"
-            hint="The Pod Logs action opens next to the terminals, so the table and resource details stay visible. On by default."
-          >
-            <Switch
-              checked={settings.logsInDock ?? true}
-              onChange={(checked) => void updateSettings({ logsInDock: checked })}
             />
           </Field>
           <div className="flex gap-2 px-4 py-3">
@@ -1441,7 +1449,7 @@ export function SettingsDialog() {
 
         {page === "proxy" ? (
           <Card>
-            <p className="px-4 py-3 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+            <p className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               Used for the Kubernetes API, log streams, exec/attach and port-forwarding. Values
               apply to new connections — reconnect an open cluster to switch proxies. The kubeconfig's
               own <span className="font-mono">proxy-url</span> stays in effect when the mode is Direct.
@@ -1507,7 +1515,7 @@ export function SettingsDialog() {
 
         {page === "helm" ? (
           <Card>
-            <p className="px-4 py-3 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+            <p className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               Chart upgrade/reinstall needs the Helm CLI: mLens renders releases from Secrets without
               it, but rendering a new chart is Helm's template engine. Leave the path empty to use
               <span className="font-mono"> helm </span> from PATH.
@@ -1538,7 +1546,7 @@ export function SettingsDialog() {
                 {helmInfo ? (
                   <span
                     className={cn(
-                      "text-[calc(11px*var(--font-scale))]",
+                      "text-[length:var(--type-meta)]",
                       helmInfo.available ? "text-status-success" : "text-status-warning",
                     )}
                   >
@@ -1603,7 +1611,7 @@ export function SettingsDialog() {
               </Button>
             </div>
             {(settings.kubeconfigSyncPaths ?? []).length === 0 ? (
-              <div className="px-4 py-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <div className="px-4 py-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
                 No sync folders. Add a directory (or a single kubeconfig file) and every usable
                 kubeconfig inside it is picked up automatically.
               </div>
@@ -1634,7 +1642,7 @@ export function SettingsDialog() {
 
         {page === "colors" ? (
           <Card>
-          <p className="p-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+          <p className="p-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
             Rules are checked top to bottom against the cluster name and context.
             Patterns are regular expressions; a bare <span className="font-mono">*prod*</span>{" "}
             also works as a wildcard. A colour picked in the hotbar context menu
@@ -1733,7 +1741,7 @@ export function SettingsDialog() {
               );
             })}
             {colorRules.length === 0 ? (
-              <div className="text-[calc(11px*var(--font-scale))] text-theme-text-disabled">
+              <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
                 No rules yet.
               </div>
             ) : null}

@@ -198,7 +198,7 @@ export function LabelsAnnotationsDialog({
       {step === "edit" ? (
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="labels-editor">
+            <label className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="labels-editor">
               Labels
             </label>
             <textarea
@@ -208,11 +208,11 @@ export function LabelsAnnotationsDialog({
               spellCheck={false}
               aria-invalid={labelsParsed.invalid.length > 0}
               placeholder={"app=web\n-tier=frontend\n# -legacy-key removes it"}
-              className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
+              className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
           </div>
           <div>
-            <label className="mb-1 block text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="annotations-editor">
+            <label className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="annotations-editor">
               Annotations
             </label>
             <textarea
@@ -222,11 +222,11 @@ export function LabelsAnnotationsDialog({
               spellCheck={false}
               aria-invalid={annotationsParsed.invalid.length > 0}
               placeholder={"cluster.x-k8s.io/delete-machine=true\niReallyWantDeleteThis=true"}
-              className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
+              className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
           </div>
           {invalidLines.length > 0 ? (
-            <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-warning">
+            <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] text-status-warning">
               <div className="font-medium">These lines are not valid — fix or remove them before applying:</div>
               <ul className="mt-1 space-y-0.5 font-mono">
                 {invalidLines.map((line, index) => (
@@ -237,7 +237,7 @@ export function LabelsAnnotationsDialog({
               </ul>
             </div>
           ) : null}
-          {!patch ? <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">Nothing to change yet.</div> : null}
+          {!patch ? <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">Nothing to change yet.</div> : null}
         </div>
       ) : (
         <div className="space-y-2 text-sm text-theme-text-secondary">
@@ -245,12 +245,12 @@ export function LabelsAnnotationsDialog({
             Update <span className="font-medium text-theme-text-primary">{target}</span>
             {object.namespace ? ` in ${object.namespace}` : ""}?
           </p>
-          <ul className="space-y-1 rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+          <ul className="space-y-1 rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary">
             {rows.map((row) => (
               <li key={row}>{row}</li>
             ))}
           </ul>
-          <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
             Existing keys not listed above stay untouched. Removed keys disappear from the object.
           </p>
         </div>

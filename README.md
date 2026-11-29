@@ -1,10 +1,12 @@
 # mLens
 
 **mLens is a OpenSource desktop Kubernetes IDE.** One Electron app written
-entirely in TypeScript and React — no Go backend, no separate server, no Docker,
-and no Node.js, kubectl or Helm installation required by end users.
+entirely in TypeScript and React —  kubectl or Helm installation required by end users.
 
-![mLens cluster catalog](licenses/ide.png)
+![mLens cluster catalog](licenses/ide3.png)
+
+**pods view**
+![mLens pods view](licenses/ide2.png)
 
 
 Some conventions of desktop Kubernetes tooling (a cluster hotbar, tabbed
@@ -12,9 +14,9 @@ resources, a bottom terminal dock) are common to the category; mLens implements
 its own shell, data layer and UI. See
 [Licensing and credits](#licensing-and-credits).
 
-- Full rules: [`DESIGN_SPEC.md`](DESIGN_SPEC.md) · internals:
-  [`ARCHITECTURE.md`](ARCHITECTURE.md) · project map and data flows:
-  [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) · release history:
+- Full rules: [`docs/DESIGN_SPEC.md`](docs/DESIGN_SPEC.md) · internals:
+  [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · project map and data flows:
+  [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) · release history:
   [`CHANGELOG.md`](CHANGELOG.md) · English highlights:
   [`CHANGELOG.en.md`](CHANGELOG.en.md) · feature tour:
   [`FEATURES.md`](FEATURES.md) / [`FEATURES_ENG.md`](FEATURES_ENG.md) ·
@@ -373,8 +375,9 @@ src/renderer
   ships or runs kubectl itself, but it augments PATH with `/etc/paths`, Homebrew
   and the login shell so such plugins resolve.
 - Metrics are live metrics-server values only; no historical Prometheus charts.
-- Write actions are not pre-filtered by RBAC; the Kubernetes error is shown when
-  an action is denied.
+- Write actions are pre-filtered by RBAC through `SelfSubjectAccessReview`; an
+  action the current identity cannot perform is disabled with an explanation
+  instead of failing after the click.
 - No automated test suite yet; the app is validated by typechecking, production
   builds and manual smoke tests against real clusters.
 
@@ -395,4 +398,4 @@ it contains no source files from those projects.
   [`licenses/Freelens-MIT.txt`](licenses/Freelens-MIT.txt).
 - Fonts: DM Sans and DM Mono (OFL 1.1) via `@fontsource`; Ubuntu and Ubuntu Mono
   (Ubuntu Font Licence 1.0) are bundled under `licenses/`.
-- Full third-party notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+- Full third-party notices: [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md).

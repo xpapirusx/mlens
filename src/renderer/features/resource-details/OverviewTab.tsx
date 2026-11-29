@@ -3,8 +3,8 @@ import { Button } from "../../design-system/components/Button";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
-import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
+import { copyText } from "../../lib/clipboard";
 import { useEffect, useId, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
 import { ConditionsList, DetailSection, KeyValueList, NestedObject, Property, PropertyList, AgeProperty } from "./DetailSections";
@@ -20,7 +20,6 @@ import { isSuspended } from "../../lib/workload-actions";
 import { daysUntil, parseCertificate } from "../../lib/certificate";
 import { readJsonPath } from "../../lib/jsonpath";
 import { imageWebUrl } from "../../lib/image-url";
-import { copyText } from "../../lib/clipboard";
 import { NodeOverview } from "./NodeOverview";
 import { PermissionsSection } from "./PermissionsSection";
 import { PolicySection } from "./PolicySection";
@@ -193,7 +192,7 @@ function EnvReference({
     setLoading(false);
   }, [clusterId, namespace, kind, name, keyName, prefix]);
 
-  if (!name) return <span className="text-xs text-theme-text-tertiary">–</span>;
+  if (!name) return <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">–</span>;
 
   const load = async () => {
     if (open) {
@@ -257,7 +256,7 @@ function EnvReference({
             <span className="text-[length:var(--type-meta)] text-status-error">{error}</span>
           ) : (
             <div className="flex items-start gap-2">
-              <pre className="max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--type-meta)] text-theme-text-primary">
+              <pre className="max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[length:var(--type-chrome)] text-theme-text-primary">
                 {value}
               </pre>
               <button
@@ -291,7 +290,7 @@ function ContainerMetric({ label, value, hint }: { label: string; value: string;
       <div className="text-[length:var(--type-meta)] font-semibold uppercase tracking-[0.04em] text-theme-text-disabled">
         {label}
       </div>
-      <div className="mt-0.5 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary" title={value}>
+      <div className="mt-0.5 truncate font-mono text-[length:var(--type-chrome)] text-theme-text-primary" title={value}>
         {value}
       </div>
       {hint ? <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{hint}</div> : null}
@@ -348,7 +347,7 @@ function ContainerCard({
           <Box className="h-3.5 w-3.5" />
         </span>
         <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{order + 1}</span>
-        <span className="font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</span>
+        <span className="font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{container.name}</span>
         {init ? <span className="badge-sm status-warning">init</span> : null}
         {ephemeral ? <span className="badge-sm status-violet">ephemeral</span> : null}
         {status ? (
@@ -366,7 +365,7 @@ function ContainerCard({
           </Tooltip>
         ) : null}
       </div>
-      <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+      <div className="mt-2 break-all rounded-md border border-theme-border-subtle bg-theme-surface px-2 py-1 font-mono text-[length:var(--type-chrome)] text-theme-text-secondary">
         {(() => {
           const url = imageWebUrl(container.image);
           return (
@@ -408,8 +407,7 @@ function ContainerCard({
                   <MenuItem
                     icon={<Copy />}
                     onClick={() => {
-                      void navigator.clipboard.writeText(container.image);
-                      toast.success("Image reference copied");
+                      copyText(container.image, "Image reference copied");
                       close();
                     }}
                   >
@@ -418,8 +416,7 @@ function ContainerCard({
                   <MenuItem
                     icon={<Download />}
                     onClick={() => {
-                      void navigator.clipboard.writeText(`docker pull ${container.image}`);
-                      toast.success("Pull command copied");
+                      copyText(`docker pull ${container.image}`, "Pull command copied");
                       close();
                     }}
                   >
@@ -457,7 +454,7 @@ function ContainerCard({
         <ContainerMetric label="Environment" value={`${container.env?.length ?? 0} vars`} hint="direct env entries" />
       </div>
       {status && (state.waiting?.message || state.terminated?.message) ? (
-        <div className="mt-2 rounded border border-status-warning-border bg-status-warning-bg px-2 py-1 text-[calc(11px*var(--font-scale))] text-status-warning">
+        <div className="mt-2 rounded border border-status-warning-border bg-status-warning-bg px-2 py-1 text-[length:var(--type-meta)] text-status-warning">
           {state.waiting?.message ?? state.terminated?.message}
         </div>
       ) : null}
@@ -568,8 +565,9 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
             value={<ResourceLink kind="Node" name={object.spec?.nodeName} onNavigate={onNavigate} />}
             copyable
           />
-          <Property label="Pod IP" value={object.status?.podIP} mono copyable />
-          <Property label="Host IP" value={object.status?.hostIP} mono copyable />
+          {/* IPs are addresses, not identifiers: they read in the UI font. */}
+          <Property label="Pod IP" value={object.status?.podIP} copyable />
+          <Property label="Host IP" value={object.status?.hostIP} copyable />
           <Property label="QoS class" value={object.status?.qosClass} />
           {object.spec?.serviceAccountName ? (
             <Property
@@ -678,9 +676,9 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 if (env.length === 0 && envFrom.length === 0) return null;
                 return (
                   <div key={container.name} className="card-inner">
-                    <div className="mb-1 font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{container.name}</div>
+                    <div className="mb-1 font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{container.name}</div>
                     {envFrom.map((entry, index) => (
-                      <div key={`from-${index}`} className="flex flex-wrap items-center gap-2 py-0.5 text-[calc(11px*var(--font-scale))]">
+                      <div key={`from-${index}`} className="flex flex-wrap items-center gap-2 py-0.5 text-[length:var(--type-chrome)]">
                         <span className="w-40 shrink-0 text-theme-text-tertiary">envFrom</span>
                         <EnvReference
                           clusterId={clusterId}
@@ -703,7 +701,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                                 ? `resource ${entry.valueFrom.resourceFieldRef.resource}`
                                 : undefined;
                       return (
-                        <div key={entry.name} className="flex items-start gap-2 py-0.5 text-[calc(11px*var(--font-scale))]">
+                        <div key={entry.name} className="flex items-start gap-2 py-0.5 text-[length:var(--type-chrome)]">
                           <span className="w-40 shrink-0 truncate font-mono text-theme-text-tertiary" title={entry.name}>
                             {entry.name}
                           </span>
@@ -767,7 +765,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               {ports.map((port, index) => (
                 <div
                   key={`${port.container}-${port.port}-${index}`}
-                  className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] items-center gap-2 border-b-subtle px-2 py-1.5 text-[calc(11px*var(--font-scale))] last:border-0"
+                  className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] items-center gap-2 border-b-subtle px-2 py-1.5 text-[length:var(--type-chrome)] last:border-0"
                 >
                   <span className="truncate font-mono text-theme-text-secondary">{port.container}</span>
                   <span className="truncate text-theme-text-secondary">{port.name ?? "—"}</span>
@@ -802,7 +800,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       <DetailSection title="Volumes" icon={<Database />} defaultOpen={false}>
         <div className="space-y-1.5">
           {(object.spec?.volumes ?? []).length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">No volumes.</div>
+            <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No volumes.</div>
           ) : (
             volumes.map((volume, volumeIndex) => {
               const namespace = object.metadata?.namespace as string | undefined;
@@ -849,11 +847,11 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   id={`volume-${anchor}-${volumeIndex}`}
                   className="rounded-md border border-theme-border-subtle bg-theme-base/40 px-2.5 py-2"
                 >
-                  <div className="flex flex-wrap items-center gap-2 text-[calc(14px*var(--font-scale))]">
+                  <div className="flex flex-wrap items-center gap-2 text-[length:var(--type-body)]">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
                       <Database className="h-3 w-3" />
                     </span>
-                    <span className="min-w-0 max-w-[14rem] truncate font-mono text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
+                    <span className="min-w-0 max-w-[14rem] truncate font-mono text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                       {volume.name}
                     </span>
                     <span className="badge-sm status-unknown shrink-0">{volumeType(volume)}</span>
@@ -882,12 +880,12 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                               status unavailable
                             </span>
                           ) : claimObjects.loading ? (
-                            <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">loading…</span>
+                            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">loading…</span>
                           ) : (
                             <span className="badge-sm status-unknown">not found</span>
                           )}
                           {claimCapacity ? (
-                            <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                            <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                               {claimCapacity}
                             </span>
                           ) : null}
@@ -961,15 +959,15 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
             count={mountCount}
           >
             {mountCount === 0 ? (
-              <div className="text-xs text-theme-text-tertiary">No volume mounts.</div>
+              <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No volume mounts.</div>
             ) : (
               <div className="space-y-2">
                 {containers
                   .filter((entry) => (entry.container.volumeMounts ?? []).length > 0)
                   .map(({ container, init }) => (
                     <div key={`${init ? "init" : "app"}-${container.name}`}>
-                      <div className="mb-1 flex items-center gap-2 text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
-                        <span className="truncate font-mono text-[calc(14px*var(--font-scale))]">{container.name}</span>
+                      <div className="mb-1 flex items-center gap-2 text-[length:var(--type-meta)] font-medium text-theme-text-primary">
+                        <span className="truncate font-mono text-[length:var(--type-body)]">{container.name}</span>
                         {init ? <span className="badge-sm status-unknown">init</span> : null}
                       </div>
                       <div className="space-y-0.5">
@@ -987,7 +985,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                             <div
                               key={`${container.name}-${mount.mountPath}`}
                               id={mountId}
-                              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-theme-border-subtle bg-theme-base/40 px-2 py-1.5 font-mono text-[calc(11px*var(--font-scale))]"
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-theme-border-subtle bg-theme-base/40 px-2 py-1.5 font-mono text-[length:var(--type-meta)]"
                             >
                               <span
                                 className="min-w-0 flex-1 truncate text-theme-text-primary"
@@ -1055,13 +1053,13 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
 
       <DetailSection title="Tolerations" icon={<ShieldCheck />} defaultOpen={false} count={object.spec?.tolerations?.length ?? 0}>
         {(object.spec?.tolerations ?? []).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No tolerations.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No tolerations.</div>
         ) : (
           <div className="space-y-1">
             {(object.spec.tolerations as Array<Record<string, any>>).map((toleration, index) => (
               <div
                 key={`${toleration.key ?? "*"}-${index}`}
-                className="grid grid-cols-[minmax(0,1.4fr)_84px_minmax(0,1fr)_96px] items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1 text-[calc(11px*var(--font-scale))]"
+                className="grid grid-cols-[minmax(0,1.4fr)_84px_minmax(0,1fr)_96px] items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1 text-[length:var(--type-chrome)]"
               >
                 <span className="truncate font-mono text-theme-text-primary" title={toleration.key}>
                   {toleration.key ?? "*"}
@@ -1134,7 +1132,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
             </span>
           ))}
           {Object.keys(spec.selector?.matchLabels ?? {}).length === 0 ? (
-            <span className="text-xs text-theme-text-tertiary">No matchLabels selector.</span>
+            <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No matchLabels selector.</span>
           ) : null}
         </div>
       </DetailSection>
@@ -1231,7 +1229,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-theme-border-subtle pt-2.5">
             <button
               type="button"
-              className="flex h-7 items-center gap-1.5 rounded-lg border border-theme-border-light bg-theme-elevated px-2.5 text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+              className="flex h-7 items-center gap-1.5 rounded-lg border border-theme-border-light bg-theme-elevated px-2.5 text-[length:var(--type-meta)] font-medium text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
               onClick={onToggleSuspend}
             >
               {suspended ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
@@ -1312,7 +1310,7 @@ function IngressOverview({ object }: OverviewProps) {
       <DetailSection title="Ingress" icon={<Network />}>
         <PropertyList>
           <Property label="Class" value={spec.ingressClassName} />
-          <Property label="Address" value={object.status?.loadBalancer?.ingress?.map((entry: any) => entry.ip ?? entry.hostname).join(", ")} mono />
+          <Property label="Address" value={object.status?.loadBalancer?.ingress?.map((entry: any) => entry.ip ?? entry.hostname).join(", ")} />
           <Property label="Default backend" value={spec.defaultBackend?.service?.name} />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />
         </PropertyList>
@@ -1322,10 +1320,10 @@ function IngressOverview({ object }: OverviewProps) {
         <div className="space-y-2">
           {(spec.rules ?? []).map((rule: any, index: number) => (
             <div key={index} className="card-inner">
-              <div className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{rule.host ?? "*"}</div>
+              <div className="text-[length:var(--type-body)] font-medium text-theme-text-primary">{rule.host ?? "*"}</div>
               <div className="mt-1 space-y-0.5">
                 {(rule.http?.paths ?? []).map((path: any, pathIndex: number) => (
-                  <div key={pathIndex} className="flex items-center gap-2 font-mono text-[calc(11px*var(--font-scale))]">
+                  <div key={pathIndex} className="flex items-center gap-2 font-mono text-[length:var(--type-chrome)]">
                     <span className="text-theme-text-secondary">{path.path ?? "/"}</span>
                     <span className="text-theme-text-disabled">→</span>
                     <span className="text-theme-text-secondary">
@@ -1337,19 +1335,19 @@ function IngressOverview({ object }: OverviewProps) {
               </div>
             </div>
           ))}
-          {(spec.rules ?? []).length === 0 ? <div className="text-xs text-theme-text-tertiary">No rules.</div> : null}
+          {(spec.rules ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No rules.</div> : null}
         </div>
       </DetailSection>
 
       <DetailSection title="TLS" icon={<ShieldCheck />} count={spec.tls?.length ?? 0} defaultOpen={false}>
         {(spec.tls ?? []).map((tls: any, index: number) => (
-          <div key={index} className="flex items-center gap-2 text-[calc(14px*var(--font-scale))]">
+          <div key={index} className="flex items-center gap-2 text-[length:var(--type-body)]">
             <span className="font-mono text-theme-text-secondary">{(tls.hosts ?? []).join(", ") || "*"}</span>
             <span className="text-theme-text-disabled">→</span>
             <span className="font-mono text-theme-text-tertiary">{tls.secretName}</span>
           </div>
         ))}
-        {(spec.tls ?? []).length === 0 ? <div className="text-xs text-theme-text-tertiary">No TLS configuration.</div> : null}
+        {(spec.tls ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No TLS configuration.</div> : null}
       </DetailSection>
     </div>
   );
@@ -1363,7 +1361,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
   if (!info?.notAfter) {
     return (
       <DetailSection title="Certificate" icon={<ShieldCheck />}>
-        <div className="text-[calc(14px*var(--font-scale))] text-status-warning">
+        <div className="text-[length:var(--type-body)] text-status-warning">
           The value in <span className="font-mono">tls.crt</span> is not a readable X.509 certificate.
         </div>
       </DetailSection>
@@ -1378,7 +1376,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
       {expired || critical || soon ? (
         <div
           className={cn(
-            "rounded-lg border px-3 py-2 text-[calc(14px*var(--font-scale))]",
+            "rounded-lg border px-3 py-2 text-[length:var(--type-body)]",
             expired || critical
               ? "border-status-error-border bg-status-error-bg text-status-error"
               : "border-status-warning-border bg-status-warning-bg text-status-warning",
@@ -1391,7 +1389,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
                 ? `Certificate expires in ${days}d`
                 : `Certificate expires in ${days}d`}
           </div>
-          <div className="mt-1 text-xs">
+          <div className="mt-1 text-[length:var(--type-chrome)]">
             {expired
               ? "Replace the certificate or check the renewal controller."
               : "Check that cert-manager or your CA is renewing this certificate."}
@@ -1469,9 +1467,9 @@ function DataOverview({ object, onEditData }: OverviewProps) {
     <div className="space-y-4">
       {isSecret ? <CertificateSection object={object} /> : null}
       {object.immutable ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(14px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-body)] text-status-warning">
           <div className="font-medium">Immutable {isSecret ? "Secret" : "ConfigMap"}</div>
-          <div className="mt-1 text-xs">
+          <div className="mt-1 text-[length:var(--type-chrome)]">
             Kubernetes rejects changes to its keys — edit requires deleting and recreating the object.
           </div>
         </div>
@@ -1524,7 +1522,7 @@ function NamespaceOverview({ object }: OverviewProps) {
       </DetailSection>
       <DetailSection title="Labels" icon={<Settings2 />} defaultOpen={false}>
         {Object.keys(labels).length === 0 ? (
-          <span className="text-xs text-theme-text-tertiary">No labels.</span>
+          <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No labels.</span>
         ) : (
           <div className="divide-y divide-theme-border-subtle">
             {Object.entries(labels)
@@ -1532,7 +1530,7 @@ function NamespaceOverview({ object }: OverviewProps) {
               .map(([key, value]) => (
                 <div
                   key={key}
-                  className="flex items-baseline gap-1 py-1 font-mono text-[calc(11px*var(--font-scale))] leading-5 first:pt-0 last:pb-0"
+                  className="flex items-baseline gap-1 py-1 font-mono text-[length:var(--type-chrome)] leading-5 first:pt-0 last:pb-0"
                 >
                   <span className="min-w-0 break-all text-theme-text-tertiary">{key}</span>
                   <span className="shrink-0 text-theme-text-disabled">=</span>
@@ -1601,7 +1599,7 @@ function CrdOverview({ object }: OverviewProps) {
         ].map((card) => (
           <div key={card.label} className="card-inner min-w-0 px-5">
             <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
-            <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
+            <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
               {card.value}
             </div>
           </div>
@@ -1627,7 +1625,7 @@ function CrdOverview({ object }: OverviewProps) {
           {versions.map((version) => (
             <div key={version.name} className="rounded-md border border-theme-border-subtle bg-theme-base p-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">{version.name}</span>
+                <span className="font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{version.name}</span>
                 {version.storage ? <span className="badge-sm status-neutral">storage</span> : null}
                 {version.served ? (
                   <span className="badge-sm status-healthy">served</span>
@@ -1657,7 +1655,7 @@ function CrdOverview({ object }: OverviewProps) {
         {conditions.length ? (
           <ConditionsList conditions={conditions} />
         ) : (
-          <div className="text-xs text-theme-text-tertiary">No conditions reported by the API.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No conditions reported by the API.</div>
         )}
       </DetailSection>
 
@@ -1721,12 +1719,12 @@ function HpaOverview({ object }: OverviewProps) {
       <DetailSection title="Metrics" icon={<Cpu />} count={spec.metrics?.length ?? 0}>
         <div className="space-y-1">
           {(spec.metrics ?? []).map((metric: any, index: number) => (
-            <div key={index} className="flex items-center gap-2 text-[calc(14px*var(--font-scale))]">
+            <div key={index} className="flex items-center gap-2 text-[length:var(--type-body)]">
               <span className="badge-sm status-unknown">{metric.type}</span>
               <span className="text-theme-text-secondary">
                 {metric.resource?.name ?? metric.pods?.metric?.name ?? metric.object?.metric?.name ?? "–"}
               </span>
-              <span className="ml-auto font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {metric.resource?.target?.averageUtilization
                   ? `${metric.resource.target.averageUtilization}%`
                   : metric.resource?.target?.averageValue ?? "–"}
@@ -1747,7 +1745,7 @@ function MatchExpressions({ selector }: { selector: any }) {
   const expressions = (selector?.matchExpressions ?? []) as Array<Record<string, any>>;
   const fields = (selector?.matchFields ?? []) as Array<Record<string, any>>;
   if (labels.length === 0 && expressions.length === 0 && fields.length === 0) {
-    return <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">any</span>;
+    return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">any</span>;
   }
   return (
     <div className="flex flex-wrap gap-1">
@@ -1773,7 +1771,7 @@ function MatchExpressions({ selector }: { selector: any }) {
 }
 
 function AffinityView({ affinity }: { affinity: any }) {
-  if (!affinity) return <div className="text-xs text-theme-text-tertiary">No affinity rules.</div>;
+  if (!affinity) return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No affinity rules.</div>;
 
   const node = affinity.nodeAffinity;
   const pod = affinity.podAffinity;
@@ -1790,7 +1788,7 @@ function AffinityView({ affinity }: { affinity: any }) {
           {terms.map((term, index) => {
             const affinityTerm = term.podAffinityTerm ?? term;
             return (
-              <div key={index} className="rounded-md border border-theme-border-subtle bg-theme-base p-2 text-[calc(11px*var(--font-scale))]">
+              <div key={index} className="rounded-md border border-theme-border-subtle bg-theme-base p-2 text-[length:var(--type-chrome)]">
                 <div className="flex flex-wrap items-center gap-2 text-theme-text-secondary">
                   {term.weight !== undefined ? <span className="badge-sm status-neutral">weight {term.weight}</span> : null}
                   <span>
@@ -1812,7 +1810,7 @@ function AffinityView({ affinity }: { affinity: any }) {
   };
 
   return (
-    <div className="space-y-3 text-[calc(11px*var(--font-scale))]">
+    <div className="space-y-3 text-[length:var(--type-chrome)]">
       {requiredTerms.length > 0 ? (
         <div>
           <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
@@ -1850,7 +1848,7 @@ function AffinityView({ affinity }: { affinity: any }) {
       {renderPodTerms(anti?.preferredDuringSchedulingIgnoredDuringExecution, "Pod anti-affinity · preferred")}
 
       {requiredTerms.length === 0 && preferredTerms.length === 0 && !pod && !anti ? (
-        <div className="text-xs text-theme-text-tertiary">No affinity rules.</div>
+        <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No affinity rules.</div>
       ) : null}
     </div>
   );
@@ -1928,12 +1926,12 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
   return (
     <div className="space-y-4">
       {Object.keys(status).length === 0 && Object.keys(spec).length === 0 ? (
-        <div className="rounded-lg border border-slate-500/20 bg-slate-500/10 p-4">
+        <div className="rounded-lg border border-theme-border bg-theme-base p-4">
           <div className="flex items-start gap-3">
             <FileSliders className="mt-0.5 h-5 w-5 shrink-0 text-theme-text-tertiary" />
             <div>
-              <div className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-secondary">Custom Resource</div>
-              <div className="mt-1 text-xs text-theme-text-tertiary">
+              <div className="text-[length:var(--type-body)] font-medium text-theme-text-secondary">Custom Resource</div>
+              <div className="mt-1 text-[length:var(--type-chrome)] text-theme-text-tertiary">
                 This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab
                 for the full definition.
               </div>
@@ -1959,18 +1957,18 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
                 content={
                   <div className="space-y-0.5">
                     <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
-                    <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {formatTimestamp(metadata.creationTimestamp)}
                     </div>
                   </div>
                 }
               >
-                <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
+                <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary">
                   {card.value}
                 </div>
               </Tooltip>
             ) : (
-              <div className="mt-0.5 truncate font-mono text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary" title={card.value}>
+              <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
                 {card.value}
               </div>
             )}
@@ -2011,7 +2009,7 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
               return (
                 <div
                   key={column.name}
-                  className="grid grid-cols-[140px_1fr] items-center border-b-subtle px-2 py-1 text-[calc(11px*var(--font-scale))] last:border-0"
+                  className="grid grid-cols-[140px_1fr] items-center border-b-subtle px-2 py-1 text-[length:var(--type-meta)] last:border-0"
                 >
                   <span className="truncate text-theme-text-tertiary">{column.name}</span>
                   <span className="truncate font-mono text-theme-text-primary" title={String(value ?? "")}>
@@ -2041,9 +2039,9 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
         defaultOpen={flatSpec.length <= 8}
       >
         {Object.keys(spec).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">This resource has no spec.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no spec.</div>
         ) : flatSpec.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
             Nested specification is available in <strong>Details</strong> and <strong>YAML</strong>.
           </div>
         ) : (
@@ -2069,9 +2067,9 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       </DetailSection>
       <DetailSection title="Status" icon={<Info />} count={flatStatus.length}>
         {Object.keys(status).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">This resource has no status fields.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no status fields.</div>
         ) : flatStatus.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
             Nested status is available in <strong>Details</strong> and <strong>YAML</strong>.
           </div>
         ) : (

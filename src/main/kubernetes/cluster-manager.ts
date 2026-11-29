@@ -29,6 +29,8 @@ import type {
   RbacPolicyRule,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectAccessRequest,
+  SelfSubjectAccessResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
   NodePodCounts,
@@ -638,6 +640,50 @@ export class ClusterManager {
       resourceRules: status.resourceRules ?? [],
       nonResourceRules: status.nonResourceRules ?? [],
       incomplete: Boolean(status.incomplete),
+      evaluationError: status.evaluationError,
+    };
+  }
+
+  /**
+   * One verb/resource/namespace check for the current kubeconfig identity.
+   * Used by the renderer to hide or disable actions the user cannot perform.
+   */
+  async selfSubjectAccess(request: SelfSubjectAccessRequest): Promise<SelfSubjectAccessResponse> {
+    const verb = request.verb?.trim();
+    const resource = request.resource?.trim();
+    if (!verb || !resource) throw new Error("A verb and resource are required.");
+    const response = await kubeRequest<{
+      status?: {
+        allowed?: boolean;
+        denied?: boolean;
+        reason?: string;
+        evaluationError?: string;
+      };
+    }>(
+      this.connection(request.clusterId).kc,
+      "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews",
+      {
+        method: "POST",
+        body: {
+          apiVersion: "authorization.k8s.io/v1",
+          kind: "SelfSubjectAccessReview",
+          spec: {
+            resourceAttributes: {
+              verb,
+              resource,
+              group: request.group ?? "",
+              namespace: request.namespace?.trim() || undefined,
+            },
+          },
+        },
+        timeoutMs: 15_000,
+      },
+    );
+    const status = response.status ?? {};
+    return {
+      allowed: Boolean(status.allowed),
+      denied: Boolean(status.denied),
+      reason: status.reason,
       evaluationError: status.evaluationError,
     };
   }

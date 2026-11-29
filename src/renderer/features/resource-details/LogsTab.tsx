@@ -89,7 +89,7 @@ export function LogsTab({
           <select
             value={podName}
             onChange={(event) => setPodName(event.target.value)}
-            className="h-6 max-w-[18rem] rounded border border-theme-border bg-theme-elevated px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none"
+            className="h-6 max-w-[18rem] rounded border border-theme-border bg-theme-elevated px-1.5 text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none"
           >
             {pods.map((entry) => (
               <option key={entry.name} value={entry.name}>

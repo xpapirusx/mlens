@@ -52,6 +52,8 @@ import type {
   RbacSubjectResponse,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectAccessRequest,
+  SelfSubjectAccessResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
   NodePodCounts,
@@ -155,6 +157,8 @@ const api: MlensApi = {
     role: (request: RbacRoleRequest) => ipcRenderer.invoke(IPC.rbacRole, request) as Promise<RbacRoleResponse>,
     selfRules: (request: SelfSubjectRulesRequest) =>
       ipcRenderer.invoke(IPC.rbacSelfRules, request) as Promise<SelfSubjectRulesResponse>,
+    selfAccess: (request: SelfSubjectAccessRequest) =>
+      ipcRenderer.invoke(IPC.rbacSelfAccess, request) as Promise<SelfSubjectAccessResponse>,
   },
   policy: {
     resource: (request: PolicyResourceRequest) =>

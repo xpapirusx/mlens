@@ -166,7 +166,7 @@ export function StartPortForwardDialog({
       }
     >
       {portOptions.length >= 2 ? (
-        <label className="mb-3 block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+        <label className="mb-3 block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
           Container port
           <select
             value={portKey}
@@ -191,7 +191,7 @@ export function StartPortForwardDialog({
         </label>
       ) : null}
       <div className="grid grid-cols-2 gap-3">
-        <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+        <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
           Local port
           <div className="mt-1 flex gap-1.5">
             <input
@@ -220,7 +220,7 @@ export function StartPortForwardDialog({
             A free random port is suggested; 0 lets the OS pick one
           </span>
         </label>
-        <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+        <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
           Pod port
           <input
             type="number"
@@ -235,7 +235,7 @@ export function StartPortForwardDialog({
           />
         </label>
       </div>
-      <label className="mt-3 flex cursor-pointer items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+      <label className="mt-3 flex cursor-pointer items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
         <input
           type="checkbox"
           checked={openBrowser}
@@ -370,7 +370,7 @@ export function PortForwardsPanel({
                 {clusterLabel(entry.clusterId)}
               </span>
               <div className="min-w-0">
-                <div className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                <div className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                   {entry.service ? `service/${entry.service}` : entry.pod}
                 </div>
                 <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -380,13 +380,13 @@ export function PortForwardsPanel({
               <button
                 type="button"
                 title="Open in browser"
-                className="flex items-center gap-1 font-mono text-[calc(11px*var(--font-scale))] text-accent-text hover:underline"
+                className="flex items-center gap-1 font-mono text-[length:var(--type-meta)] text-accent-text hover:underline"
                 onClick={() => void api.app.openExternal(`http://127.0.0.1:${entry.localPort}`)}
               >
                 :{entry.localPort}
                 <ExternalLink className="h-2.5 w-2.5" />
               </button>
-              <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">{entry.remotePort}</span>
+              <span className="font-mono text-[length:var(--type-meta)] text-theme-text-secondary">{entry.remotePort}</span>
               <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {formatRelativeTime(new Date(entry.startedAt).toISOString())}
               </span>

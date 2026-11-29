@@ -23,6 +23,9 @@ export function EditorPane({
   onToggleExpanded: () => void;
 }) {
   const setActivePane = useSessionStore((state) => state.setActivePane);
+  const activePaneId = useSessionStore(
+    (state) => state.sessions[clusterId]?.editor.activePaneId,
+  );
 
   return (
     <div
@@ -30,7 +33,9 @@ export function EditorPane({
         "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface",
         focused && "ring-1 ring-inset ring-skyhook-500/25",
       )}
-      onPointerDownCapture={() => setActivePane(clusterId, pane.id)}
+      onPointerDownCapture={() => {
+        if (activePaneId !== pane.id) setActivePane(clusterId, pane.id);
+      }}
     >
       <EditorTabs clusterId={clusterId} pane={pane} />
       {pane.active ? (

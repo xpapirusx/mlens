@@ -243,7 +243,7 @@ const TableRow = memo(function TableRow({
             data-row-menu="true"
             aria-label={`Actions for ${object.metadata?.name ?? "resource"}`}
             title="Actions"
-            className="rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+            className="rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             onClick={(event) => {
               event.stopPropagation();
               onRowMenu?.(object, event);
@@ -385,33 +385,35 @@ export function ResourceTable({
 
   // Layout values are memoized: the row memo compares `gridTemplate` and
   // `stickyOffsets` by identity, so rebuilding them per render would defeat it.
-  const effectiveWidths = useMemo(() => ({ ...columnWidths, ...previewWidths }), [columnWidths, previewWidths]);
+  // Widths are read directly from the two stable maps instead of merging them
+  // into a new object every render.
+  const resolveWidth = (key: string) => previewWidths[key] ?? columnWidths[key];
   const stickyOffsets = useMemo(() => {
     const offsets = new Map<string, number>();
     let stickyLeft = selectionMode ? 40 : 0;
     for (const column of columns) {
       if (!pinnedKeys.has(column.key)) continue;
       offsets.set(column.key, stickyLeft);
-      stickyLeft += effectiveWidths[column.key] ?? (column.flex ? 240 : (column.width ?? 140));
+      stickyLeft += (resolveWidth(column.key) ?? (column.flex ? 240 : (column.width ?? 140)));
     }
     return offsets;
-  }, [columns, pinnedKeys, selectionMode, effectiveWidths]);
+  }, [columns, pinnedKeys, selectionMode, columnWidths, previewWidths]);
   const gridTemplate = useMemo(
     () =>
       `${selectionMode ? "40px " : ""}${columns
-        .map((column) => formatColumnWidth(column, effectiveWidths[column.key]))
+        .map((column) => formatColumnWidth(column, resolveWidth(column.key)))
         .join(" ")} 36px`,
-    [columns, effectiveWidths, selectionMode],
+    [columns, columnWidths, previewWidths, selectionMode],
   );
   const minWidth = useMemo(
     () =>
       (selectionMode ? 40 : 0) +
       36 +
       columns.reduce(
-        (sum, column) => sum + (effectiveWidths[column.key] ?? (column.flex ? 240 : (column.width ?? 140))),
+        (sum, column) => sum + ((resolveWidth(column.key) ?? (column.flex ? 240 : (column.width ?? 140)))),
         0,
       ),
-    [columns, effectiveWidths, selectionMode],
+    [columns, columnWidths, previewWidths, selectionMode],
   );
   const allSelected = useMemo(
     () =>
@@ -620,7 +622,7 @@ export function ResourceTable({
                     : undefined
                 }
                 className={cn(
-                  "group/th relative flex min-w-0 items-center gap-1 text-[calc(12px*var(--font-scale))] font-medium uppercase tracking-wider text-theme-text-secondary focus-ring-inset",
+                  "group/th relative flex min-w-0 items-center gap-1 text-[length:var(--type-chrome)] font-medium uppercase tracking-wide text-theme-text-secondary focus-ring-inset",
                   column.compact ? "px-2" : "px-4",
                   stickyOffsets.has(column.key) && "bg-theme-base",
                   index !== columns.length - 1 && borders && "border-r-subtle",
@@ -685,7 +687,7 @@ export function ResourceTable({
                     // Snapshot every visible width on the first move. Without
                     // this the flexible Name column absorbs the change and the
                     // other tracks visibly slide while one column is dragged.
-                    const snapshot: Record<string, number> = { ...effectiveWidths };
+                    const snapshot: Record<string, number> = { ...columnWidths, ...previewWidths };
                     for (const entry of columns) {
                       if (snapshot[entry.key] === undefined) {
                         snapshot[entry.key] = entry.flex ? 240 : (entry.width ?? 140);

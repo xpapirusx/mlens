@@ -55,7 +55,7 @@ spec:
 - `metadata.name` is the stable id: lowercase letters, digits and dashes, up to
   63 characters. `displayName` is what the gallery shows.
 
-The JSON Schema is `schemas/mlens-theme-v1.schema.json`. Exported files carry a
+The JSON Schema is `../schemas/mlens-theme-v1.schema.json`. Exported files carry a
 header pointing at it; VS Code's YAML extension can validate the file.
 
 Themes inherit Radar's base tokens for anything they leave out, so a file can

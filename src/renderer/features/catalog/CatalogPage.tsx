@@ -41,11 +41,29 @@ import { EmptyState, InlineError } from "../../design-system/components/EmptySta
 import { Spinner } from "../../design-system/components/Spinner";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
+import { copyText } from "../../lib/clipboard";
 import { hasOverlay } from "../../lib/overlay";
 
 type CatalogView = "all" | "favorites" | "recent" | "removed" | { source: string };
 
 const isMac = window.mlens.platform === "darwin";
+
+/**
+ * Cluster table columns. Flexible columns absorb the remaining width; the
+ * fixed secondary columns can be dragged from their header edge and the choice
+ * is persisted in settings.catalogColumnWidths.
+ */
+const CATALOG_COLUMNS = [
+  { key: "cluster", label: "Cluster", width: "minmax(220px,1.4fr)", resizable: false },
+  { key: "status", label: "Status", width: 110, resizable: true },
+  { key: "version", label: "Version", width: 90, resizable: true },
+  { key: "kubeconfig", label: "Kubeconfig", width: "minmax(160px,1fr)", resizable: false },
+  { key: "namespace", label: "Namespace", width: 150, resizable: true },
+  { key: "lastOpened", label: "Last opened", width: 130, resizable: true },
+  { key: "actions", label: "Actions", width: 88, resizable: false },
+] as const;
+
+const EMPTY_CATALOG_WIDTHS: Record<string, number> = {};
 
 export function CatalogPage() {
   const clusters = useCatalogStore((state) => state.clusters);
@@ -76,6 +94,20 @@ export function CatalogPage() {
   // Persisted in settings so the catalog reopens with the same order.
   const sortBy = settings?.catalogSort ?? "status";
   const searchRef = useRef<HTMLInputElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const [columnPreview, setColumnPreview] = useState<Record<string, number>>({});
+  const savedColumnWidths = settings?.catalogColumnWidths ?? EMPTY_CATALOG_WIDTHS;
+  const columnWidth = (key: string, fallback: number) =>
+    columnPreview[key] ?? savedColumnWidths[key] ?? fallback;
+  const catalogGrid = useMemo(
+    () =>
+      CATALOG_COLUMNS.map((column) =>
+        typeof column.width === "number"
+          ? `${columnWidth(column.key, column.width)}px`
+          : column.width,
+      ).join(" "),
+    [columnPreview, savedColumnWidths],
+  );
 
   // ⌘F / Ctrl+F focuses the catalog search (the cluster search is the page's
   // primary filter; there is no browser find inside the app).
@@ -152,7 +184,59 @@ export function CatalogPage() {
     return list;
   }, [clusters, removedClusters, favorites, view, search, settings?.recentClusters, sessions, sortBy]);
 
+  const allFilteredSelected =
+    filtered.length > 0 && filtered.every((cluster) => selectedIds.has(cluster.id));
+  const someFilteredSelected =
+    !allFilteredSelected && filtered.some((cluster) => selectedIds.has(cluster.id));
+
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = someFilteredSelected;
+  }, [someFilteredSelected]);
+
   const connectedCount = clusters.filter((cluster) => sessions[cluster.id]?.status === "connected").length;
+
+  /** Drag a fixed catalog column edge; commit once on pointerup. */
+  const startColumnResize = (
+    key: string,
+    fallback: number,
+    event: React.PointerEvent<HTMLElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startWidth = columnWidth(key, fallback);
+    let finalWidth = startWidth;
+    let frame: number | null = null;
+    const onMove = (moveEvent: PointerEvent) => {
+      finalWidth = Math.max(60, Math.min(600, Math.round(startWidth + moveEvent.clientX - startX)));
+      if (frame === null) {
+        frame = window.requestAnimationFrame(() => {
+          frame = null;
+          setColumnPreview((current) => ({ ...current, [key]: finalWidth }));
+        });
+      }
+    };
+    const finish = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      if (frame !== null) {
+        window.cancelAnimationFrame(frame);
+        frame = null;
+      }
+      setColumnPreview((current) => {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+      void updateSettings({
+        catalogColumnWidths: { ...(settings?.catalogColumnWidths ?? {}), [key]: finalWidth },
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
 
   const toggleFavorite = (id: string) => {
     void updateSettings({
@@ -304,7 +388,7 @@ export function CatalogPage() {
       <aside className="flex w-52 shrink-0 flex-col border-r border-theme-border bg-theme-sidebar">
         <div className="flex h-10 items-center gap-2 border-b border-theme-border px-3">
           <MlensLogo className="h-4 w-4 shrink-0" />
-          <span className="text-[calc(12px*var(--font-scale))] font-semibold text-theme-text-primary">Catalog</span>
+          <span className="text-[length:var(--type-chrome)] font-semibold text-theme-text-primary">Catalog</span>
         </div>
         <div className="space-y-0.5 p-1.5">
           <NavRow
@@ -366,7 +450,7 @@ export function CatalogPage() {
             >
               <FolderOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[calc(11px*var(--font-scale))]">{basename(source.path)}</span>
+                <span className="block truncate text-[length:var(--type-meta)]">{basename(source.path)}</span>
                 <span className="block truncate text-[length:var(--type-meta)] text-theme-text-disabled">
                   {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
                   {source.isDefault ? " · default" : ""}
@@ -413,22 +497,22 @@ export function CatalogPage() {
           <div className="flex flex-wrap items-center gap-3">
             <MlensLogo className="h-8 w-8 shrink-0" />
             <div className="min-w-0 flex-1">
-              <h1 className="text-[calc(20px*var(--font-scale))] font-semibold tracking-tight text-theme-text-primary">
+              <h1 className="text-[length:var(--type-title-lg)] font-semibold tracking-tight text-theme-text-primary">
                 mLens
               </h1>
               {allClusters.length === 0 ? (
-                <p className="mt-0.5 max-w-2xl text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+                <p className="mt-0.5 max-w-2xl text-[length:var(--type-chrome)] leading-relaxed text-theme-text-secondary">
                   mLens is a desktop Kubernetes IDE. Clusters come from your kubeconfig files;
                   every cluster keeps its own session, tabs and navigation. Import one to start.
                 </p>
               ) : (
-                <p className="mt-0.5 max-w-2xl text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                <p className="mt-0.5 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                   A desktop Kubernetes IDE. Clusters come from your kubeconfig files, and every
                   cluster keeps its own session, tabs and navigation.
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+            <div className="flex flex-wrap items-center gap-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
               <span className="flex items-baseline gap-1">
                 <span className="font-mono font-semibold text-theme-text-primary">{clusters.length}</span>
                 clusters
@@ -496,7 +580,7 @@ export function CatalogPage() {
         </div>
 
         <div className="flex items-center gap-2 border-b border-theme-border px-6 py-2.5">
-          <h2 className="text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
+          <h2 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">
             {view === "all"
               ? "All clusters"
               : view === "favorites"
@@ -510,8 +594,9 @@ export function CatalogPage() {
           <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{filtered.length}</span>
           <label className="ml-1 flex cursor-pointer items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             <input
+              ref={selectAllRef}
               type="checkbox"
-              checked={filtered.length > 0 && filtered.every((cluster) => selectedIds.has(cluster.id))}
+              checked={allFilteredSelected}
               onChange={() => {
                 setSelectedIds((current) => {
                   const all = filtered.every((cluster) => current.has(cluster.id));
@@ -545,7 +630,7 @@ export function CatalogPage() {
                   type="button"
                   onClick={toggle}
                   className={cn(
-                    "flex h-8 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-surface px-2 text-[calc(11px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover",
+                    "flex h-8 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover",
                     open && "bg-theme-hover text-theme-text-primary",
                   )}
                   title="Sort clusters"
@@ -625,7 +710,7 @@ export function CatalogPage() {
         ) : null}
 
         {selectedIds.size > 0 ? (
-          <div className="mx-4 mt-3 flex h-9 items-center gap-2 rounded-lg border border-skyhook-500/30 bg-skyhook-500/10 px-3 text-[calc(11px*var(--font-scale))]">
+          <div className="mx-4 mt-3 flex h-9 items-center gap-2 rounded-lg border border-skyhook-500/30 bg-skyhook-500/10 px-3 text-[length:var(--type-meta)]">
             <span className="font-medium text-accent-text">{selectedIds.size} selected</span>
             <button
               type="button"
@@ -702,15 +787,34 @@ export function CatalogPage() {
           />
         ) : (
           <div className="px-4 py-3">
-            <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-surface">
-              <div className="grid grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b border-theme-border bg-theme-base px-3 py-2 text-[length:var(--type-meta)] font-medium uppercase tracking-wide text-theme-text-tertiary">
-                <span>Cluster</span>
-                <span>Status</span>
-                <span>Version</span>
-                <span>Kubeconfig</span>
-                <span>Namespace</span>
-                <span>Last opened</span>
-                <span className="text-right">Actions</span>
+            <div className="overflow-x-auto overflow-y-hidden rounded-lg border border-theme-border bg-theme-surface">
+              <div
+                className="grid items-center gap-2 border-b border-theme-border bg-theme-base px-3 py-2 text-[length:var(--type-meta)] font-medium uppercase tracking-wide text-theme-text-tertiary"
+                style={{ gridTemplateColumns: catalogGrid }}
+              >
+                {CATALOG_COLUMNS.map((column) => (
+                  <div
+                    key={column.key}
+                    className={cn(
+                      "relative flex min-w-0 items-center",
+                      column.key === "actions" && "justify-end",
+                    )}
+                  >
+                    <span className="truncate">{column.label}</span>
+                    {column.resizable ? (
+                      <div
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={`Resize ${column.label} column`}
+                        title="Drag to resize"
+                        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
+                        onPointerDown={(event) =>
+                          startColumnResize(column.key, column.width as number, event)
+                        }
+                      />
+                    ) : null}
+                  </div>
+                ))}
               </div>
               {filtered.map((cluster) => {
                 const status = statusOf(cluster);
@@ -728,7 +832,8 @@ export function CatalogPage() {
                 return (
                   <div
                     key={cluster.id}
-                    className="group grid cursor-pointer grid-cols-[minmax(220px,1.4fr)_110px_90px_minmax(160px,1fr)_150px_130px_88px] items-center gap-2 border-b-subtle px-3 py-2 transition-colors duration-150 last:border-0 hover:bg-theme-hover/100"
+                    className="group grid cursor-pointer items-center gap-2 border-b-subtle px-3 py-1.5 transition-colors duration-150 last:border-0 hover:bg-theme-hover/100"
+                    style={{ gridTemplateColumns: catalogGrid }}
                     title={hiddenSet.has(cluster.id) ? "Select for restore" : undefined}
                     onClick={() => {
                       if (hiddenSet.has(cluster.id)) {
@@ -747,7 +852,7 @@ export function CatalogPage() {
                         className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
                       />
                       <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold"
                         style={{
                           background: avatarColor,
                           color: contrastTextFor(avatarColor),
@@ -756,7 +861,7 @@ export function CatalogPage() {
                         {clusterShortName(cluster.name)}
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1 truncate text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">
+                        <div className="flex items-center gap-1 truncate text-[length:var(--type-body)] font-medium leading-tight text-theme-text-primary">
                           {cluster.name}
                           {cluster.isCurrentContext ? (
                             <span className="badge-sm status-neutral">current</span>
@@ -768,7 +873,7 @@ export function CatalogPage() {
                           delay={140}
                           wrapperClassName="flex w-full min-w-0"
                         >
-                          <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                          <span className="truncate font-mono text-[length:var(--type-meta)] leading-tight text-theme-text-tertiary">
                             {cluster.server || cluster.context}
                           </span>
                         </Tooltip>
@@ -791,10 +896,10 @@ export function CatalogPage() {
                                 : "bg-theme-text-disabled",
                         )}
                       />
-                      <span className="truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">{status.text}</span>
+                      <span className="truncate text-[length:var(--type-chrome)] text-theme-text-secondary">{status.text}</span>
                     </div>
 
-                    <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                    <span className="font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
                       {session?.info?.version ? `v${session.info.version}` : "—"}
                     </span>
 
@@ -804,7 +909,7 @@ export function CatalogPage() {
                       delay={140}
                       wrapperClassName="flex w-full min-w-0"
                     >
-                      <span className="truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+                      <span className="truncate text-[length:var(--type-chrome)] text-theme-text-secondary">
                         {cluster.kubeconfigPath}
                       </span>
                     </Tooltip>
@@ -815,12 +920,12 @@ export function CatalogPage() {
                       delay={140}
                       wrapperClassName="flex w-full min-w-0"
                     >
-                      <span className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                      <span className="truncate font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
                         {cluster.defaultNamespace}
                       </span>
                     </Tooltip>
 
-                    <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                    <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
                       {recent ? formatRelativeTime(new Date(recent.openedAt).toISOString()) : "—"}
                     </span>
 
@@ -828,9 +933,10 @@ export function CatalogPage() {
                       <button
                         type="button"
                         title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
                         className={cn(
-                          "rounded p-1 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-amber-500 group-hover:opacity-100",
-                          isFavorite && "text-amber-500 opacity-100",
+                          "rounded p-1 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-favorite group-hover:opacity-100",
+                          isFavorite && "text-favorite opacity-100",
                         )}
                         onClick={() => toggleFavorite(cluster.id)}
                       >
@@ -845,6 +951,7 @@ export function CatalogPage() {
                             className="rounded p-1 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary group-hover:opacity-100"
                             onClick={toggle}
                             title="Cluster actions"
+                            aria-label="Cluster actions"
                           >
                             <ChevronRight className="h-3.5 w-3.5" />
                           </button>
@@ -879,8 +986,7 @@ export function CatalogPage() {
                             <MenuItem
                               icon={<Copy className="h-3.5 w-3.5" />}
                               onClick={() => {
-                                void navigator.clipboard.writeText(cluster.context);
-                                toast.success("Context copied");
+                                copyText(cluster.context, "Context copied");
                                 close();
                               }}
                             >
@@ -964,7 +1070,7 @@ export function CatalogPage() {
               files are <span className="font-medium text-theme-text-primary">not modified</span>; you
               can restore them from the Removed view.
             </p>
-            <ul className="mt-2 max-h-40 overflow-y-auto rounded border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))]">
+            <ul className="mt-2 max-h-40 overflow-y-auto rounded border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)]">
               {allClusters
                 .filter((cluster) => selectedIds.has(cluster.id))
                 .map((cluster) => (
@@ -1000,16 +1106,16 @@ export function CatalogPage() {
           </>
         }
       >
-        <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary" htmlFor="paste-name">
+        <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary" htmlFor="paste-name">
           File name
         </label>
         <input
           id="paste-name"
           value={pasteName}
           onChange={(event) => setPasteName(event.target.value)}
-          className="mt-1 mb-3 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+          className="mt-1 mb-3 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
         />
-        <label className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary" htmlFor="paste-yaml">
+        <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary" htmlFor="paste-yaml">
           Kubeconfig YAML
         </label>
         <textarea
@@ -1018,7 +1124,7 @@ export function CatalogPage() {
           onChange={(event) => setPasteYaml(event.target.value)}
           placeholder={"apiVersion: v1\nkind: Config\nclusters:\n  - cluster: ..."}
           spellCheck={false}
-          className="mt-1 h-64 w-full resize-none rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+          className="mt-1 h-64 w-full resize-none rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-chrome)] leading-relaxed text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus-ring"
         />
       </Modal>
     </div>
@@ -1043,7 +1149,7 @@ function NavRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] transition-colors",
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[length:var(--type-chrome)] transition-colors",
         active
           ? "selection-strong selection-text"
           : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",

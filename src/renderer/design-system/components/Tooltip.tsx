@@ -179,12 +179,13 @@ export function Tooltip({
     .filter(Boolean)
     .join(" ");
   const canClone = isValidElement(children) && children.type !== Fragment;
-  const trigger =
-    canClone && describedBy
+  const trigger = canClone
+    ? describedBy
       ? cloneElement(children as ReactElement<{ "aria-describedby"?: string }>, {
           "aria-describedby": describedBy,
         })
-      : children;
+      : children
+    : <span aria-describedby={describedBy || undefined}>{children}</span>;
 
   return (
     <>
@@ -218,7 +219,7 @@ export function Tooltip({
             role="tooltip"
             aria-hidden={false}
             className={cn(
-              "pointer-events-none fixed z-[120] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-xs leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
+              "pointer-events-none fixed z-[var(--z-tooltip)] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[length:var(--type-chrome)] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
               className,
             )}
             style={{ left: position.left, top: position.top }}

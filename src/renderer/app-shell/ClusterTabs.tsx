@@ -130,7 +130,7 @@ export function ClusterTabs() {
       className="flex h-[var(--shell-tabstrip-height)] min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2"
     >
       <div
-        className="flex shrink-0 items-center gap-0.1 border-r border-theme-border pr-1"
+        className="flex shrink-0 items-center gap-0.5 border-r border-theme-border pr-1"
         // The divider closes exactly on the hotbar rail's right edge, so the
         // home/arrows block stays above the rail when the rail is resized.
         style={{ width: "calc(var(--shell-hotbar-width) - 8px)", minWidth: "max-content" }}
@@ -167,7 +167,7 @@ export function ClusterTabs() {
         </button>
       </div>
       {ids.length === 0 ? (
-        <span className="px-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">Catalog</span>
+        <span className="px-2 text-[length:var(--type-meta)] text-theme-text-tertiary">Catalog</span>
       ) : null}
       <div
         role="tablist"
@@ -271,7 +271,7 @@ export function ClusterTabs() {
               suppressClick.current = false;
             }}
             className={cn(
-              "group/tab relative flex h-6 w-full items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
+              "group/tab relative flex h-6 w-full items-center gap-1 rounded-t border border-b-0 px-2 text-[length:var(--type-meta)] transition-colors",
               active
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
                 : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
@@ -331,7 +331,7 @@ export function ClusterTabs() {
               aria-label={`Close ${cluster?.name ?? session.info?.name ?? id}`}
               onClick={() => void closeTab(id)}
             >
-              <X className="h-2.5 w-2.5" />
+              <X className="h-3 w-3" />
             </button>
           </div>
           </Tooltip>

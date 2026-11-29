@@ -7,7 +7,7 @@ type PeerInfo = { label: string; sublabel?: string; type: "pod" | "namespace" | 
 
 const PEER_STYLES: Record<PeerInfo["type"], string> = {
   pod: "border-status-success-border bg-status-success-bg",
-  namespace: "border-sky-500/30 bg-sky-500/10",
+  namespace: "border-status-info-border bg-status-info-bg",
   cidr: "border-status-warning-border bg-status-warning-bg",
   combined: "border-status-success-border bg-status-success-bg",
   all: "border-theme-border bg-theme-elevated/60",
@@ -16,7 +16,7 @@ const PEER_STYLES: Record<PeerInfo["type"], string> = {
 
 const PEER_DOTS: Record<PeerInfo["type"], string> = {
   pod: "bg-status-success-fill",
-  namespace: "bg-sky-500",
+  namespace: "bg-status-info-fill",
   cidr: "bg-status-warning-fill",
   combined: "bg-status-success-fill",
   all: "bg-theme-text-tertiary",
@@ -62,7 +62,7 @@ export function NetworkPolicyOverview({
                 </span>
               ))}
               {!types.explicit ? (
-                <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                   by default — policyTypes not set
                 </span>
               ) : null}
@@ -80,7 +80,7 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[calc(12px*var(--font-scale))] text-status-error">Deny all ingress</div>
+            <div className="text-[length:var(--type-chrome)] text-status-error">Deny all ingress</div>
           )}
         </DetailSection>
       ) : null}
@@ -94,7 +94,7 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[calc(12px*var(--font-scale))] text-status-error">Deny all egress</div>
+            <div className="text-[length:var(--type-chrome)] text-status-error">Deny all egress</div>
           )}
         </DetailSection>
       ) : null}
@@ -118,7 +118,7 @@ function RuleCard({ rule, direction }: { rule: any; direction: "from" | "to" }) 
             ))}
           </div>
         ) : (
-          <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
             {direction === "from" ? "All sources" : "All destinations"}
           </span>
         )}
@@ -144,7 +144,7 @@ function PeerRow({ peer }: { peer: any }) {
   const hasNs = peer?.namespaceSelector !== undefined;
   if (hasPod || hasNs) {
     return (
-      <div className="flex flex-wrap items-center gap-1 text-[calc(11px*var(--font-scale))]">
+      <div className="flex flex-wrap items-center gap-1 text-[length:var(--type-meta)]">
         {hasPod ? (
           <>
             <span className="text-theme-text-tertiary">pods</span>
@@ -162,14 +162,14 @@ function PeerRow({ peer }: { peer: any }) {
   }
   if (peer?.ipBlock) {
     return (
-      <div className="text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+      <div className="text-[length:var(--type-meta)] text-theme-text-secondary">
         <span className="text-theme-text-tertiary">ipBlock </span>
         <span className="font-mono text-theme-text-primary">{peer.ipBlock.cidr}</span>
         {peer.ipBlock.except?.length ? <span className="text-theme-text-tertiary"> except {peer.ipBlock.except.join(", ")}</span> : null}
       </div>
     );
   }
-  return <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">All sources</span>;
+  return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">All sources</span>;
 }
 
 function SelectorBadges({ selector, emptyText }: { selector: any; emptyText: string }) {
@@ -197,7 +197,7 @@ function PolicyFlow({ spec }: { spec: any }) {
     <div className="space-y-4">
       {types.ingress ? (
         <div className="space-y-2">
-          <FlowHeading label="Ingress" tone="text-blue-600 dark:text-blue-400" dot="bg-blue-500" />
+          <FlowHeading label="Ingress" tone="text-status-info" dot="bg-status-info-fill" />
           {ingressDenied ? (
             <FlowRow sources={[{ label: "All traffic", type: "deny" }]} target={target} ports={[]} direction="ingress" denied />
           ) : (
@@ -216,7 +216,7 @@ function PolicyFlow({ spec }: { spec: any }) {
 
       {types.egress ? (
         <div className="space-y-2">
-          <FlowHeading label="Egress" tone="text-purple-600 dark:text-purple-400" dot="bg-purple-500" />
+          <FlowHeading label="Egress" tone="text-status-violet" dot="bg-status-violet" />
           {egressDenied ? (
             <FlowRow sources={[{ label: "All traffic", type: "deny" }]} target={target} ports={[]} direction="egress" denied />
           ) : (
@@ -310,7 +310,7 @@ function FlowRow({
             <div className="flex min-w-0 items-center gap-1.5">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PEER_DOTS[peer.type]}`} />
               <span
-                className={`min-w-0 truncate text-[calc(11px*var(--font-scale))] font-medium ${
+                className={`min-w-0 truncate text-[length:var(--type-meta)] font-medium ${
                   denied ? "text-status-error line-through" : "text-theme-text-primary"
                 }`}
               >
@@ -329,12 +329,12 @@ function FlowRow({
   const targetNode = (
     <div className="min-w-0 max-w-full shrink-[1000]">
       <div
-        className="min-w-0 max-w-full overflow-hidden rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-1.5"
+        className="min-w-0 max-w-full overflow-hidden rounded-md border border-status-info-border bg-status-info-bg px-2 py-1.5"
         title={target}
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
-          <span className="min-w-0 truncate text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">{target}</span>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-info-fill" />
+          <span className="min-w-0 truncate text-[length:var(--type-meta)] font-medium text-theme-text-primary">{target}</span>
         </div>
       </div>
     </div>

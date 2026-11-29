@@ -64,7 +64,7 @@ export function EventsTab({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-3">
-        <label className="flex cursor-pointer items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+        <label className="flex cursor-pointer items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
           <input
             type="checkbox"
             checked={warningsOnly}
@@ -77,7 +77,7 @@ export function EventsTab({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Filter events…"
-          className="ml-auto h-6 w-56 rounded border border-theme-border bg-theme-elevated px-2 text-[calc(11px*var(--font-scale))] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+          className="ml-auto h-6 w-56 rounded border border-theme-border bg-theme-elevated px-2 text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
         />
         {truncated ? (
           <span
@@ -136,7 +136,7 @@ export function EventsTab({
                   ) : (
                     <Info className="h-3 w-3 text-skyhook-400" />
                   )}
-                  <span className="text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary">
+                  <span className="text-[length:var(--type-body)] font-medium text-theme-text-primary">
                     {facts.reason || "Event"}
                   </span>
                   <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -153,7 +153,7 @@ export function EventsTab({
                     {formatRelativeTime(facts.timestamp)}
                   </span>
                 </div>
-                <div className="mt-1 whitespace-pre-wrap break-words text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-secondary">
+                <div className="mt-1 whitespace-pre-wrap break-words text-[length:var(--type-meta)] leading-relaxed text-theme-text-secondary">
                   {facts.message || "–"}
                 </div>
                 <div className="mt-1 font-mono text-[length:var(--type-meta)] text-theme-text-disabled">

@@ -231,14 +231,14 @@ export function DetailsTab({
       </DetailSection>
       <DetailSection title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
         {!metadata.ownerReferences?.length ? (
-          <div className="text-xs text-theme-text-tertiary">No owner references.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No owner references.</div>
         ) : loading && levels.length === 0 ? (
           <div className="py-1">
             <Spinner label="Resolving owner chain…" />
           </div>
         ) : (
           <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-            <div className="card-inner flex items-center gap-2 text-[calc(14px*var(--font-scale))]">
+            <div className="card-inner flex items-center gap-2 text-[length:var(--type-body)]">
               <span className="badge-sm status-neutral shrink-0">{object.kind}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-theme-text-primary">{metadata.name}</span>
               <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">this resource</span>
@@ -253,7 +253,7 @@ export function DetailsTab({
                   {level.map((entry) => (
                     <div
                       key={`${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`}
-                      className="card-inner flex items-center gap-2 text-[calc(14px*var(--font-scale))]"
+                      className="card-inner flex items-center gap-2 text-[length:var(--type-body)]"
                     >
                       <span className="badge-sm status-unknown shrink-0">{entry.kind}</span>
                       {entry.note ? (
@@ -300,7 +300,7 @@ export function DetailsTab({
               </div>
             ))}
             {levels.length === 0 && !loading ? (
-              <div className="text-xs text-theme-text-tertiary">
+              <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
                 The chain stops here — the owners could not be read.
               </div>
             ) : null}
@@ -311,7 +311,7 @@ export function DetailsTab({
         {object.spec ? (
           <StructuredFields value={object.spec as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
-          <div className="text-xs text-theme-text-tertiary">This resource has no spec.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no spec.</div>
         )}
       </DetailSection>
 
@@ -319,7 +319,7 @@ export function DetailsTab({
         {object.status ? (
           <StructuredFields value={object.status as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
-          <div className="text-xs text-theme-text-tertiary">This resource has no status.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no status.</div>
         )}
       </DetailSection>
 
@@ -369,7 +369,7 @@ export function DetailsTab({
               <p className="mt-2 rounded border border-theme-border bg-theme-elevated px-2 py-1 font-mono text-[length:var(--type-meta)] break-all text-theme-text-secondary">
                 {removeTarget.key}={removeTarget.value}
               </p>
-              <p className="mt-2 text-xs text-theme-text-tertiary">
+              <p className="mt-2 text-[length:var(--type-chrome)] text-theme-text-tertiary">
                 A merge patch sets this key to null; every other label/annotation stays untouched.
               </p>
             </>
@@ -397,7 +397,7 @@ function MetadataList({
 }) {
   if (entries.length === 0) {
     return (
-      <span className="text-xs text-theme-text-tertiary">
+      <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
         {kind === "label" ? "No labels." : "No annotations."}
       </span>
     );
@@ -409,7 +409,7 @@ function MetadataList({
         <div key={key} className="group flex items-start gap-2 py-1.5 first:pt-0 last:pb-0">
           <div className="min-w-0 flex-1">
             {kind === "label" ? (
-              <div className="flex items-baseline gap-1 font-mono text-[calc(11px*var(--font-scale))] leading-5">
+              <div className="flex items-baseline gap-1 font-mono text-[length:var(--type-meta)] leading-5">
                 <span className="min-w-0 break-all text-theme-text-tertiary">{key}</span>
                 <span className="shrink-0 text-theme-text-disabled">=</span>
                 <span className="min-w-0 break-all text-theme-text-primary">{value === "" ? '""' : value}</span>
@@ -419,7 +419,7 @@ function MetadataList({
                 <div className="break-all font-mono text-[length:var(--type-meta)] leading-4 text-theme-text-tertiary">
                   {key}
                 </div>
-                <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary">
+                <div className="mt-0.5 whitespace-pre-wrap break-all font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary">
                   {value === "" ? '""' : value}
                 </div>
               </>
@@ -454,7 +454,7 @@ function StructuredFields({
     left.localeCompare(right, undefined, { numeric: true }),
   );
   if (entries.length === 0) {
-    return <div className="text-xs text-theme-text-tertiary">No fields.</div>;
+    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No fields.</div>;
   }
 
   const flat = entries.filter(([, entry]) => entry === null || typeof entry !== "object");
@@ -494,14 +494,14 @@ function StructuredFields({
             return (
               <Fragment key={key}>
                 <span
-                  className="truncate font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-tertiary"
+                  className="truncate font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-tertiary"
                   title={key}
                 >
                   {key}
                 </span>
                 <span
                   className={cn(
-                    "min-w-0 break-words text-[calc(14px*var(--font-scale))] leading-5 text-theme-text-primary",
+                    "min-w-0 break-words text-[length:var(--type-body)] leading-5 text-theme-text-primary",
                     valueMono && "font-mono",
                   )}
                 >
@@ -544,14 +544,14 @@ function StructuredFields({
           return (
             <div key={key} className="min-w-0 overflow-hidden rounded-md border border-theme-border-subtle bg-theme-base">
               <div className="flex h-7 items-center gap-1.5 px-2">
-                <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{key}</span>
+                <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{key}</span>
                 <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled">{refItems.length} items</span>
               </div>
               <div className="border-t border-theme-border-subtle">
                 {refItems.map((item, index) => {
                   const target = refTarget(key, item, namespace)!;
                   return (
-                    <div key={`${key}-${index}`} className="flex items-center gap-2 px-2 py-1 text-[calc(11px*var(--font-scale))]">
+                    <div key={`${key}-${index}`} className="flex items-center gap-2 px-2 py-1 text-[length:var(--type-meta)]">
                       <RefLink target={target} onNavigate={onNavigate}>
                         <span className="font-mono">{target.name}</span>
                       </RefLink>
@@ -573,7 +573,7 @@ function StructuredFields({
               aria-expanded={open}
             >
               <ChevronRight className={cn("h-3 w-3 shrink-0 text-theme-text-tertiary collapse-chevron", open && "rotate-90")} />
-              <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{key}</span>
+              <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{key}</span>
               <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled">
                 {isArray ? `${count} item${count === 1 ? "" : "s"}` : `${count} field${count === 1 ? "" : "s"}`}
               </span>

@@ -23,6 +23,9 @@ export interface LogPalette {
   hoverSurface: string;
   hoverText: string;
   toolbarActive: string;
+  /** Follow/Stop toggle active state; follows the log surface, not the app. */
+  followActive: string;
+  stopActive: string;
   currentMatchBg: string;
   levelActiveError: string;
   levelActiveWarn: string;
@@ -76,6 +79,8 @@ export const LOG_PALETTE_DARK: LogPalette = {
   hoverText: "hover:text-slate-100",
   toolbarActive: "bg-slate-700 text-slate-100 hover:bg-slate-600",
 
+  followActive: "border-emerald-500/50 bg-emerald-500/15 text-emerald-300",
+  stopActive: "border-amber-500/50 bg-amber-500/15 text-amber-300",
   currentMatchBg: "bg-yellow-500/10",
 
   levelActiveError: "bg-red-500/20 text-red-400 border-red-500/40",
@@ -134,6 +139,8 @@ export const LOG_PALETTE_LIGHT: LogPalette = {
   hoverText: "hover:text-slate-900",
   toolbarActive: "bg-slate-300 text-slate-900 hover:bg-slate-400",
 
+  followActive: "border-emerald-500/40 bg-emerald-500/15 text-emerald-700",
+  stopActive: "border-amber-500/40 bg-amber-500/15 text-amber-700",
   currentMatchBg: "bg-yellow-200/70",
 
   levelActiveError: "bg-red-500/15 text-red-700 border-red-500/40",
@@ -197,6 +204,8 @@ export const LOG_PALETTE_THEME: LogPalette = {
   hoverText: "hover:text-theme-text-primary",
   toolbarActive: "bg-theme-elevated text-theme-text-primary hover:bg-theme-hover",
 
+  followActive: "border-status-success-border bg-status-success-bg text-status-success",
+  stopActive: "border-status-warning-border bg-status-warning-bg text-status-warning",
   currentMatchBg: "bg-status-warning-bg",
 
   levelActiveError: "bg-status-error-bg text-status-error border-status-error-border",

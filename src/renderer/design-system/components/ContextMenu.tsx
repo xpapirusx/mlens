@@ -52,7 +52,7 @@ export function ContextMenu({
       ref={panelRef}
       role="menu"
       tabIndex={-1}
-      className={cn("menu-surface fixed z-[92] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none")}
+      className={cn("menu-surface fixed z-[var(--z-popover)] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none")}
       style={{ left: position.left, top: position.top, width }}
     >
       {children}

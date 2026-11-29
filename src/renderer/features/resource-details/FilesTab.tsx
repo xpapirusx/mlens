@@ -289,7 +289,7 @@ export function FilesTab({
                 onClick={() => navigate(crumb.path)}
                 title={crumb.path}
                 className={cn(
-                  "max-w-[12rem] truncate rounded px-1 py-0.5 text-[calc(11px*var(--font-scale))] transition-colors hover:bg-theme-hover focus-ring",
+                  "max-w-[12rem] truncate rounded px-1 py-0.5 text-[length:var(--type-meta)] transition-colors hover:bg-theme-hover focus-ring",
                   index === crumbs.length - 1
                     ? "font-medium text-theme-text-primary"
                     : "text-theme-text-secondary",
@@ -441,7 +441,7 @@ export function FilesTab({
                 <div
                   key={entry.name}
                   className={cn(
-                    "group/row grid h-8 items-center gap-2 border-b border-theme-border/60 px-2 text-[calc(12px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover/60",
+                    "group/row grid h-8 items-center gap-2 border-b border-theme-border/60 px-2 text-[length:var(--type-chrome)] text-theme-text-secondary hover:bg-theme-hover/60",
                     ROW_GRID,
                   )}
                   title={entry.linkTarget ? `${entry.name} → ${entry.linkTarget}` : entry.name}

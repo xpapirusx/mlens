@@ -126,13 +126,13 @@ export function BulkMetadataDialog({
       ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[calc(11px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">
+            <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
               {chosenKeys.length} of {presets.length} selected
             </span>
             <button
               type="button"
               onClick={toggleAll}
-              className="text-[calc(11px*var(--font-scale))] text-accent-text hover:underline"
+              className="text-[length:var(--type-meta)] text-accent-text hover:underline"
             >
               {allVisiblePicked ? "Clear visible" : "Select visible"}
             </button>
@@ -145,7 +145,7 @@ export function BulkMetadataDialog({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={`Filter ${plural}…`}
                 spellCheck={false}
-                className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated pl-8 pr-2 text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+                className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated pl-8 pr-2 text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
               />
             </div>
           ) : null}
@@ -166,10 +166,10 @@ export function BulkMetadataDialog({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{key}</span>
+                      <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">{key}</span>
                       {active ? <Check className="h-3 w-3 shrink-0 text-status-success" /> : null}
                     </span>
-                    <span className="mt-0.5 block truncate text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                    <span className="mt-0.5 block truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
                       {value || "—"}
                     </span>
                   </span>
@@ -177,12 +177,12 @@ export function BulkMetadataDialog({
               );
             })}
             {filtered.length === 0 ? (
-              <div className="px-3 py-6 text-center text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <div className="px-3 py-6 text-center text-[length:var(--type-meta)] text-theme-text-tertiary">
                 No {plural} match “{search.trim()}”.
               </div>
             ) : null}
           </div>
-          <p className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
             {chosenKeys.length === 0
               ? `Pick at least one ${noun}.`
               : `${chosenKeys.length} key${chosenKeys.length === 1 ? "" : "s"} will be written to ${targetCount} resource${targetCount === 1 ? "" : "s"}. Selection stays after apply.`}

@@ -176,7 +176,7 @@ function BindingRow({
   const clusterScoped = binding.kind === "ClusterRoleBinding";
   return (
     <div className="rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2">
-      <div className="flex flex-wrap items-center gap-1.5 text-[calc(12px*var(--font-scale))]">
+      <div className="flex flex-wrap items-center gap-1.5 text-[length:var(--type-chrome)]">
         <span className={cn("badge-sm", clusterScoped ? "status-violet" : "status-neutral")}>
           {binding.kind === "ClusterRoleBinding" ? "CRB" : "RB"}
         </span>
@@ -205,7 +205,7 @@ function BindingRow({
         {binding.roleRef.kind === "ClusterRole" && binding.kind === "RoleBinding" && binding.namespace ? (
           <span className="badge-sm status-unknown">scoped to {binding.namespace}</span>
         ) : null}
-        {inherited ? <span className="text-[calc(11px*var(--font-scale))] italic text-theme-text-tertiary">inherited</span> : null}
+        {inherited ? <span className="text-[length:var(--type-meta)] italic text-theme-text-tertiary">inherited</span> : null}
       </div>
       {subjects.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
@@ -232,7 +232,7 @@ function BindingRow({
             ),
           )}
           {subjects.length > 6 ? (
-            <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">+{subjects.length - 6} more</span>
+            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{subjects.length - 6} more</span>
           ) : null}
         </div>
       ) : null}
@@ -282,7 +282,7 @@ export function ServiceAccountRbacSections({
   return (
     <>
       {blast.length > 0 ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">Permissive grant detected</div>
           <ul className="mt-1.5 space-y-1 text-xs">
             {blast.map((reason, index) => (
@@ -345,7 +345,7 @@ export function ServiceAccountRbacSections({
         count={data.flat.length}
       >
         {data.truncated ? (
-          <div className="mb-2 text-[calc(11px*var(--font-scale))] text-status-orange">
+          <div className="mb-2 text-[length:var(--type-meta)] text-status-orange">
             The rule list is capped; this is a partial view of the grant.
           </div>
         ) : null}
@@ -354,7 +354,7 @@ export function ServiceAccountRbacSections({
             <RulePreviewLine key={index} rule={rule} />
           ))}
           {data.flat.length > 50 ? (
-            <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">+{data.flat.length - 50} more rules</div>
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{data.flat.length - 50} more rules</div>
           ) : null}
         </div>
       </DetailSection>
@@ -376,10 +376,10 @@ export function ServiceAccountRbacSections({
                 onClick={() => onNavigate("Pod", pod.metadata?.name ?? "", pod.metadata?.namespace)}
                 title={`Open Pod ${pod.metadata?.namespace}/${pod.metadata?.name}`}
               >
-                <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                   {pod.metadata?.name}
                 </span>
-                <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
+                <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
               </button>
             ))}
           </div>
@@ -410,7 +410,7 @@ export function RoleRbacSections({ object }: { object: AnyObject }) {
   return (
     <>
       {hasWildcard ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">Wildcard permissions</div>
           <div className="mt-1 text-xs">
             This role grants at least one <span className="inline-code">*</span> — anything bound to it can act on
@@ -538,7 +538,7 @@ export function RoleBindingRbacSections({
   return (
     <>
       {subjects.length === 0 ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">No subjects</div>
           <div className="mt-1 text-xs">
             This binding has no subjects — it has no effect until subjects are added.
@@ -547,7 +547,7 @@ export function RoleBindingRbacSections({
       ) : null}
 
       {wideGroup ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">Wide grant: {wideGroup.name}</div>
           <div className="mt-1 text-xs">
             This binding grants {roleRef.kind} “{roleRef.name}” to {WIDE_GROUPS[wideGroup.name ?? ""]}.
@@ -556,7 +556,7 @@ export function RoleBindingRbacSections({
       ) : null}
 
       {isClusterScoped ? (
-        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-sky-700 dark:text-sky-300">
+        <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
           A ClusterRoleBinding grants permissions across all namespaces.
         </div>
       ) : null}
@@ -633,7 +633,7 @@ export function RoleBindingRbacSections({
               return (
                 <div
                   key={`${subject.kind}-${subject.namespace}-${subject.name}-${index}`}
-                  className="flex flex-wrap items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-1.5 text-[calc(12px*var(--font-scale))]"
+                  className="flex flex-wrap items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-1.5 text-[length:var(--type-chrome)]"
                 >
                   <span
                     className={cn(

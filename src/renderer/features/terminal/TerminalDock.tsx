@@ -18,6 +18,7 @@ import { cn } from "../../lib/cn";
 import { hasOverlay } from "../../lib/overlay";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
+import { Tooltip } from "../../design-system/components/Tooltip";
 // xterm.js and its addons are only needed once a terminal tab exists, so they
 // are split out of the renderer entry chunk.
 const TerminalView = lazy(() =>
@@ -56,6 +57,9 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   const suppressTabClick = useRef(false);
   const previousHeight = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const resizeHandleRef = useRef<HTMLDivElement | null>(null);
+  const resizePointerId = useRef<number | null>(null);
+  const pendingHeight = useRef<number | null>(null);
   /** Viewport y of the dock's bottom edge (it sits above the status bar). */
   const dockBottom = useRef<number | null>(null);
 
@@ -69,23 +73,36 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
 
   useEffect(() => {
     if (!resizing) return;
-    const bottom = dockBottom.current ?? sectionRef.current?.getBoundingClientRect().bottom ?? window.innerHeight;
+    const section = sectionRef.current;
+    const bottom = dockBottom.current ?? section?.getBoundingClientRect().bottom ?? window.innerHeight;
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
     document.body.style.cursor = "row-resize";
     document.body.style.userSelect = "none";
 
+    const clamp = (value: number) => Math.min(Math.max(140, value), Math.max(240, bottom - 120));
+
     const onMove = (event: PointerEvent) => {
-      const next = bottom - event.clientY;
-      setDock(clusterId, {
-        height: Math.min(Math.max(160, next), Math.max(240, bottom - 120)),
-        open: true,
-      });
+      const next = clamp(bottom - event.clientY);
+      pendingHeight.current = next;
+      if (section) section.style.height = `${next}px`;
     };
     const onUp = () => {
       setResizing(false);
-      const height = useSessionStore.getState().sessions[clusterId]?.dock.height;
-      if (height) void updateSettings({ dockHeight: height });
+      const final = pendingHeight.current ?? useSessionStore.getState().sessions[clusterId]?.dock.height;
+      if (final) {
+        setDock(clusterId, { height: final, open: true });
+        void updateSettings({ dockHeight: final });
+      }
+      pendingHeight.current = null;
+      if (resizePointerId.current !== null && resizeHandleRef.current) {
+        try {
+          resizeHandleRef.current.releasePointerCapture(resizePointerId.current);
+        } catch {
+          // Pointer may already be released.
+        }
+        resizePointerId.current = null;
+      }
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -155,9 +172,11 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
           title="Drag to resize the dock"
           data-resizing={resizing}
           className="group absolute -top-1 left-0 right-0 z-10 flex h-2 cursor-row-resize items-center"
+          ref={resizeHandleRef}
           onPointerDown={(event) => {
             event.preventDefault();
             dockBottom.current = sectionRef.current?.getBoundingClientRect().bottom ?? null;
+            resizePointerId.current = event.pointerId;
             event.currentTarget.setPointerCapture(event.pointerId);
             setResizing(true);
           }}
@@ -291,17 +310,26 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-theme-border bg-theme-base/70 p-0.5">
-          <button
-            type="button"
-            className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-            title="New local terminal (⌘T)"
-            aria-label="New local terminal"
-            onClick={() => openTerminal(clusterId, { type: "local" })}
+          <Tooltip
+            side="bottom"
+            content={
+              <div className="space-y-0.5">
+                <div className="font-medium text-theme-text-primary">New local terminal (⌘T)</div>
+                <div>Open a local shell in the bottom dock, using the current cluster's kubeconfig context.</div>
+              </div>
+            }
           >
-            <SquareTerminal className="h-3.5 w-3.5" />
-            <span>Terminal</span>
-            <Plus className="h-3 w-3" />
-          </button>
+            <button
+              type="button"
+              className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+              aria-label="New local terminal"
+              onClick={() => openTerminal(clusterId, { type: "local" })}
+            >
+              <SquareTerminal className="h-3.5 w-3.5" />
+              <span>Terminal</span>
+              <Plus className="h-3 w-3" />
+            </button>
+          </Tooltip>
           <Menu
             width={250}
             align="start"
@@ -354,21 +382,54 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         </div>
         {dock.tabs.length > 0 ? (
           <>
-            <button type="button" className="shell-icon-button h-6 w-6" title="Maximize dock" onClick={maximize}>
-              {dock.height > window.innerHeight - 260 ? (
-                <Minimize2 className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              className="shell-icon-button h-6 w-6"
-              title={dock.open ? "Collapse dock" : "Expand dock"}
-              onClick={() => setDock(clusterId, { open: !dock.open })}
+            <Tooltip
+              side="top"
+              content={
+                <div className="space-y-0.5">
+                  <div className="font-medium text-theme-text-primary">Maximize dock</div>
+                  <div>Expand the dock to nearly the full window. Click again to restore the previous height.</div>
+                </div>
+              }
             >
-              {dock.open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-            </button>
+              <button
+                type="button"
+                className="shell-icon-button h-6 w-6"
+                title="Maximize dock"
+                aria-label="Maximize dock"
+                onClick={maximize}
+              >
+                {dock.height > window.innerHeight - 260 ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </Tooltip>
+            <Tooltip
+              side="top"
+              content={
+                <div className="space-y-0.5">
+                  <div className="font-medium text-theme-text-primary">
+                    {dock.open ? "Collapse dock" : "Expand dock"}
+                  </div>
+                  <div>
+                    {dock.open
+                      ? "Hide the dock body and keep the tab strip visible."
+                      : "Show the dock body again at its previous height."}
+                  </div>
+                </div>
+              }
+            >
+              <button
+                type="button"
+                className="shell-icon-button h-6 w-6"
+                title={dock.open ? "Collapse dock" : "Expand dock"}
+                aria-label={dock.open ? "Collapse dock" : "Expand dock"}
+                onClick={() => setDock(clusterId, { open: !dock.open })}
+              >
+                {dock.open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+              </button>
+            </Tooltip>
           </>
         ) : null}
       </div>
@@ -383,7 +444,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                 <div className="flex items-stretch gap-2">
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openTerminal(clusterId, { type: "local" })}
                   >
                     <SquareTerminal className="h-4 w-4" />
@@ -391,7 +452,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   </button>
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openLauncher("pod")}
                   >
                     <Container className="h-4 w-4" />
@@ -399,7 +460,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                   </button>
                   <button
                     type="button"
-                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
+                    className="flex w-28 flex-col items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-2 py-2.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:border-theme-border-light hover:bg-theme-hover hover:text-theme-text-primary"
                     onClick={() => openYamlTab(clusterId)}
                   >
                     <FileCode className="h-4 w-4" />

@@ -94,6 +94,8 @@
 - Cordon/uncordon, drain и debug shell для Node.
 - **My permissions** — SelfSubjectRulesReview для текущей identity и namespace,
   с предупреждениями о wildcard/incomplete.
+- Действия с ресурсами учитывают права: недоступные кнопки (Delete, Scale,
+  Restart, Labels и т.д.) отключены с пояснением, а не падают после нажатия.
 - ResourceQuota, LimitRange, Lease, webhook'и и admission policies — обычные
   ресурсы каталога.
 

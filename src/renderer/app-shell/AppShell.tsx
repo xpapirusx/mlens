@@ -280,6 +280,7 @@ export function AppShell() {
         target?.isContentEditable;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "k") {
+        if (typing) return;
         // The palette may close itself with ⌘K; no other layer steals the key.
         event.preventDefault();
         if (hasOverlay() && !paletteOpen) return;
@@ -460,9 +461,15 @@ export function AppShell() {
             return (
               <div
                 key={id}
+                aria-hidden={!visible || undefined}
                 className={cn(
                   "flex min-h-0 min-w-0",
-                  !visible && "hidden",
+                  // Keep inactive workspaces laid out at the parent's size instead
+                  // of display:none: truncation helpers and the virtualizer then
+                  // measure the real width while hidden, so switching tabs does
+                  // not replay a visible "…" recomputation.
+                  !visible && "pointer-events-none invisible absolute inset-0",
+                  visible && "relative workspace-fade-in",
                   visible && !secondaryId && "flex-1",
                   isSecondary && (splitDirection === "right" ? "border-l border-theme-border" : "border-t border-theme-border"),
                 )}

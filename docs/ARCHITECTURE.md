@@ -1,5 +1,9 @@
 # mLens — Architecture
 
+> Canonical for internals: processes, IPC, Kubernetes integration, data flows.
+> Working rules live in `../AGENTS.md`; the debugging map in `PROJECT_CONTEXT.md`.
+> Do not restate UI rules here — link to `docs/ui/*.md` instead.
+
 
 mLens is a single Electron application. The main process owns every privileged
 operation (kubeconfig files, TLS clients, Kubernetes watches, log streams, pod
@@ -123,7 +127,7 @@ string literals scattered across the code.
 | `clusters` | list kubeconfigs + contexts, import file dialog, import path, import pasted YAML, remove source, connect, disconnect, health, namespaces |
 | `resources` | discover, list (filters/paging), get, watch/unwatch, counts, pods-per-node counts (aggregated in main), delete, apply YAML, scale, restart, watch events |
 | `pods` | container list |
-| `rbac` | effective ServiceAccount permissions (direct + group-inherited bindings, flattened rules) and the reverse lookup by Role/ClusterRole (bindings + rules) |
+| `rbac` | effective ServiceAccount permissions (direct + group-inherited bindings, flattened rules), the reverse lookup by Role/ClusterRole (bindings + rules), `SelfSubjectRulesReview` for the current identity and `SelfSubjectAccessReview` for one verb/resource/namespace (used to disable actions the user cannot perform) |
 | `policy` | per-resource policy findings read from the cluster's PolicyReport / ClusterPolicyReport families |
 | `helm` | Helm releases parsed from `owner=helm` Secrets (list + one release with values/manifests); no Helm binary |
 | `logs` | start/stop stream, chunk/end events |

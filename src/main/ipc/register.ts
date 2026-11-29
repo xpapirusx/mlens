@@ -18,6 +18,7 @@ import type {
   PolicyResourceRequest,
   RbacRoleRequest,
   RbacSubjectRequest,
+  SelfSubjectAccessRequest,
   SelfSubjectRulesRequest,
   HelmReleaseRequest,
   HelmReleasesRequest,
@@ -369,6 +370,14 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
     const request = assertObject<SelfSubjectRulesRequest>(raw, "request");
     assertString(request.clusterId, "cluster id");
     return clusters.selfSubjectRules(request);
+  });
+
+  ipcMain.handle(IPC.rbacSelfAccess, (_event, raw: unknown) => {
+    const request = assertObject<SelfSubjectAccessRequest>(raw, "request");
+    assertString(request.clusterId, "cluster id");
+    assertString(request.verb, "verb");
+    assertString(request.resource, "resource");
+    return clusters.selfSubjectAccess(request);
   });
 
   ipcMain.handle(IPC.policyResource, (_event, raw: unknown) =>

@@ -266,7 +266,7 @@ export function SecurityFactChips({
   className?: string;
 }): ReactNode {
   if (facts.length === 0) {
-    return <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">–</span>;
+    return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">–</span>;
   }
   return (
     <div className={cn("flex flex-wrap gap-1", className)}>

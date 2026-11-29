@@ -137,15 +137,15 @@ export function HelmUpgradeDialog({
     >
       <div className="space-y-1">
         {checking ? (
-          <div className="px-4 py-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div className="px-4 py-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
             Looking for the Helm CLI…
           </div>
         ) : cli && !cli.available ? (
-          <div className="mx-4 my-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-warning">
+          <div className="mx-4 my-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] text-status-warning">
             Helm CLI not found{cli.error ? `: ${cli.error}` : "."} Set its path in Settings → Helm.
           </div>
         ) : (
-          <div className="px-4 pt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div className="px-4 pt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
             Using {cli?.version || "Helm"} at {cli?.path || "helm"}.
           </div>
         )}
@@ -177,7 +177,7 @@ export function HelmUpgradeDialog({
         </Field>
 
         <div className="px-4 py-1">
-          <label className="mb-1 block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+          <label className="mb-1 block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
             Values (YAML)
           </label>
           <textarea
@@ -185,7 +185,7 @@ export function HelmUpgradeDialog({
             spellCheck={false}
             onChange={(event) => setDraft(event.target.value)}
             rows={14}
-            className="w-full rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+            className="w-full rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           />
           <p className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
             Prefilled with the current release values. Empty means <span className="font-mono">--reuse-values</span>.
@@ -193,7 +193,7 @@ export function HelmUpgradeDialog({
         </div>
 
         {error ? (
-          <div className="mx-4 my-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-error">
+          <div className="mx-4 my-2 rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-meta)] text-status-error">
             {error}
           </div>
         ) : null}

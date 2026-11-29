@@ -30,6 +30,8 @@ export interface KindState {
   columnWidths: Record<string, number>;
   /** Column keys frozen to the left edge of the table. */
   pinnedColumns: string[];
+  /** Show only resources with a warning/error status. */
+  problemsOnly: boolean;
 }
 
 export type TerminalTarget =
@@ -216,6 +218,7 @@ export const emptyKindState = (): KindState => ({
   hiddenColumns: [],
   columnWidths: {},
   pinnedColumns: [],
+  problemsOnly: false,
 });
 
 function createSession(id: ClusterId, selectedNamespaces: string[] = [], sidebarWidth = 236, dockHeight = 340): ClusterSession {

@@ -445,6 +445,13 @@ export function sanitizeSettings(
       ),
     );
   }
+  if (out.catalogColumnWidths) {
+    out.catalogColumnWidths = Object.fromEntries(
+      Object.entries(out.catalogColumnWidths)
+        .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+        .map(([key, value]) => [key, clamp(Math.round(value), 60, 600)]),
+    );
+  }
   if (out.tableColumnWidths) {
     out.tableColumnWidths = Object.fromEntries(
       Object.entries(out.tableColumnWidths)

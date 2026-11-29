@@ -72,7 +72,7 @@ export function MyPermissionsPanel({
 
   if (!clusterId) {
     return (
-      <div className="px-4 py-8 text-[calc(12px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="px-4 py-8 text-[length:var(--type-chrome)] text-theme-text-tertiary">
         Open a cluster to ask the apiserver what your identity may do.
       </div>
     );
@@ -81,11 +81,11 @@ export function MyPermissionsPanel({
   return (
     <div className="space-y-3 px-4 py-3">
       <div className="border-b border-theme-border pb-3">
-        <div className="flex items-center gap-2 text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary">
+        <div className="flex items-center gap-2 text-[length:var(--type-ui)] font-semibold text-theme-text-primary">
           <ShieldCheck className="h-4 w-4 text-accent-text" />
           My permissions
         </div>
-        <p className="mt-1 max-w-2xl text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+        <p className="mt-1 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
           Computed by the Kubernetes API via <span className="font-mono">SelfSubjectRulesReview</span> for the
           current kubeconfig identity. It shows what you can do in the selected namespace, plus rules that apply
           cluster-wide.
@@ -116,7 +116,7 @@ export function MyPermissionsPanel({
       </Field>
 
       {result?.incomplete ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
           The apiserver returned an incomplete rule set
           {result.evaluationError ? ` (${result.evaluationError})` : ""}. The list below may understate what you
           can do.
@@ -124,7 +124,7 @@ export function MyPermissionsPanel({
       ) : null}
 
       {wildcards.length > 0 ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
           <div className="flex items-center gap-1.5 font-medium">
             <TriangleExclamationPoint className="h-3.5 w-3.5" />
             {wildcards.length} wildcard rule{wildcards.length === 1 ? "" : "s"}
@@ -137,11 +137,11 @@ export function MyPermissionsPanel({
       ) : null}
 
       {loading && !result ? (
-        <div className="flex items-center gap-2 px-1 py-6 text-[calc(12px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="flex items-center gap-2 px-1 py-6 text-[length:var(--type-chrome)] text-theme-text-tertiary">
           <Spinner label="Querying apiserver…" />
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(11px*var(--font-scale))] text-status-error">
+        <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-meta)] text-status-error">
           Failed to load permissions: {error}
         </div>
       ) : result ? (
@@ -171,7 +171,7 @@ function RuleGroup({
         <span className="font-mono font-normal">{rules.length}</span>
       </div>
       {rules.length === 0 ? (
-        <div className="rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
           No rules returned for this scope.
         </div>
       ) : (
@@ -194,7 +194,7 @@ function RuleGroup({
                   </Badge>
                 ))
               ) : (rule.resources ?? []).length === 0 ? (
-                <span className="text-[calc(11px*var(--font-scale))] italic text-theme-text-tertiary">
+                <span className="text-[length:var(--type-meta)] italic text-theme-text-tertiary">
                   (no resources)
                 </span>
               ) : (

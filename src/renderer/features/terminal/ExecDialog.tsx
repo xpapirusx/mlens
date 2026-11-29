@@ -164,12 +164,12 @@ export function ExecDialog({
           <Spinner label="Reading containers…" />
         </div>
       ) : error ? (
-        <div className="rounded-md border border-status-error-border bg-status-error-bg p-2 text-[calc(11px*var(--font-scale))] text-status-error">
+        <div className="rounded-md border border-status-error-border bg-status-error-bg p-2 text-[length:var(--type-meta)] text-status-error">
           {error}
         </div>
       ) : (
         <div className="space-y-3">
-          <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+          <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
             Container
             <select
               value={container}
@@ -192,7 +192,7 @@ export function ExecDialog({
               Use <span className="font-mono">Exec</span> if you need a shell.
             </p>
           ) : (
-            <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+            <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
               Command
               <input
                 value={shell}
@@ -221,7 +221,7 @@ export function ExecDialog({
             <div className="border-b border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] font-medium uppercase tracking-wider text-theme-text-tertiary">
               kubectl equivalent
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary">
               {kubectlCommand}
             </pre>
             <div className="border-t border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">

@@ -146,7 +146,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
       <select
         value={container}
         onChange={(event) => onContainerChange(event.target.value)}
-        className={`h-6 max-w-[13rem] rounded border ${palette.borderLight} ${palette.elevatedBg} px-1.5 text-[calc(11px*var(--font-scale))] ${palette.textSecondary} focus:outline-none`}
+        className={`h-6 max-w-[13rem] rounded border ${palette.borderLight} ${palette.elevatedBg} px-1.5 text-[length:var(--type-meta)] ${palette.textSecondary} focus:outline-none`}
         title="Container"
         aria-label="Container"
       >
@@ -184,7 +184,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         className={cn(
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--type-meta)] transition-colors",
           follow
-            ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+            ? palette.followActive
             : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
         )}
       >
@@ -207,7 +207,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
         className={cn(
           "flex h-6 items-center gap-1 rounded border px-1.5 text-[length:var(--type-meta)] transition-colors disabled:opacity-40",
           streamStopped
-            ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+            ? palette.stopActive
             : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
         )}
       >
@@ -549,7 +549,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
         }}
         placeholder="Search logs…"
         aria-label="Search logs"
-        className={`min-w-0 flex-1 basis-[calc(100%-2rem)] bg-transparent text-[calc(12px*var(--font-scale))] ${palette.textPrimary} ${palette.placeholder} focus:outline-none`}
+        className={`min-w-0 flex-1 basis-[calc(100%-2rem)] bg-transparent text-[length:var(--type-chrome)] ${palette.textPrimary} ${palette.placeholder} focus:outline-none`}
       />
 
       <button

@@ -126,13 +126,13 @@ export function RelatedTab({
             shortcut=""
           />
         </div>
-        <span className="font-mono text-[calc(12px*var(--font-scale))] text-theme-text-tertiary">
+        <span className="font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
           {filteredCount} / {totalCount}
         </span>
         {hasFilters ? (
           <button
             type="button"
-            className="flex h-7 items-center gap-1 rounded border border-theme-border px-2 text-[calc(12px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
+            className="flex h-7 items-center gap-1 rounded border border-theme-border px-2 text-[length:var(--type-chrome)] text-theme-text-secondary transition-colors hover:bg-theme-hover"
             onClick={() => {
               setQuery("");
               setRegex(false);
@@ -159,7 +159,7 @@ export function RelatedTab({
                   )
                 }
                 className={cn(
-                  "flex h-7 items-center gap-1 rounded-full border px-2 text-[calc(12px*var(--font-scale))] transition-colors",
+                  "flex h-7 items-center gap-1 rounded-full border px-2 text-[length:var(--type-chrome)] transition-colors",
                   active
                     ? "border-skyhook-500/50 bg-skyhook-500/10 text-accent-text"
                     : "border-theme-border bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover",
@@ -181,7 +181,7 @@ export function RelatedTab({
     return (
       <div>
         {warnings?.length ? (
-          <div className="m-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(13px*var(--font-scale))] text-status-warning">
+          <div className="m-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-ui)] text-status-warning">
             <div className="flex items-center justify-between gap-2 font-medium">
               <span className="flex min-w-0 items-center gap-1.5">
                 <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -192,7 +192,7 @@ export function RelatedTab({
               </button>
             </div>
             {warnings.map((warning) => (
-              <div key={warning} className="mt-1 break-words font-mono text-[calc(12px*var(--font-scale))] opacity-80">
+              <div key={warning} className="mt-1 break-words font-mono text-[length:var(--type-chrome)] opacity-80">
                 {warning}
               </div>
             ))}
@@ -229,10 +229,10 @@ export function RelatedTab({
         visibleGroups.map((group) => (
           <div key={group.title}>
             <div className="mb-1.5 flex items-center gap-1.5">
-              <span className="text-[calc(12px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <span className="text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 {group.title}
               </span>
-              <span className="rounded bg-theme-elevated px-1 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {group.items.length}
                 {hasFilters && group.items.length !== (originalCounts.get(group.title) ?? 0)
                   ? ` / ${originalCounts.get(group.title) ?? 0}`
@@ -255,25 +255,25 @@ export function RelatedTab({
                     )}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
-                    <span className="w-28 shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-tertiary" title={item.kind}>
+                    <span className="w-28 shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-tertiary" title={item.kind}>
                       {item.kind}
                     </span>
                     <span
-                      className="min-w-0 flex-1 truncate font-mono text-[calc(14px*var(--font-scale))] text-theme-text-primary"
+                      className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-body)] text-theme-text-primary"
                       title={item.name}
                     >
                       {item.name}
                     </span>
                     {item.namespace ? (
                       <span
-                        className="hidden max-w-[8rem] shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-disabled @[440px]:block"
+                        className="hidden max-w-[8rem] shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-disabled @[440px]:block"
                         title={item.namespace}
                       >
                         {item.namespace}
                       </span>
                     ) : null}
                     <span
-                      className="hidden w-36 shrink-0 truncate text-[calc(13px*var(--font-scale))] text-theme-text-tertiary @[720px]:block"
+                      className="hidden w-36 shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-tertiary @[720px]:block"
                       title={item.relationship}
                     >
                       {item.relationship}
@@ -289,7 +289,7 @@ export function RelatedTab({
         ))
       )}
       {warnings?.length ? (
-        <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="flex items-start gap-2">
             <span className="min-w-0 flex-1">
               Some relations could not be read ({warnings.length}).
@@ -306,7 +306,7 @@ export function RelatedTab({
             </button>
           </div>
           {warningsOpen ? (
-            <ul className="mt-1.5 space-y-1 border-t border-amber-500/20 pt-1.5 font-mono">
+            <ul className="mt-1.5 space-y-1 border-t border-status-warning-border pt-1.5 font-mono">
               {warnings.map((warning, index) => (
                 <li key={`${index}-${warning}`} className="break-words">
                   {warning}

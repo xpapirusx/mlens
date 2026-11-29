@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Copy, Check } from "lucide-react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
-import { toast } from "../../design-system/components/Toast";
+import { copyText } from "../../lib/clipboard";
 
 type Separator = "newline" | "," | ";";
 
@@ -37,15 +37,10 @@ export function CopyNamesDialog({
     return entries.join(joiner);
   }, [items, separator, withNamespace]);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      toast.success(`Copied ${items.length} name${items.length === 1 ? "" : "s"}`);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Cannot access the clipboard");
-    }
+  const copy = () => {
+    copyText(text, `Copied ${items.length} name${items.length === 1 ? "" : "s"}`);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -69,7 +64,7 @@ export function CopyNamesDialog({
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[calc(11px*var(--font-scale))] uppercase tracking-wide text-theme-text-tertiary">Separate by</span>
+          <span className="mr-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Separate by</span>
           {SEPARATORS.map((option) => (
             <button
               key={option.value}
@@ -78,14 +73,14 @@ export function CopyNamesDialog({
               onClick={() => setSeparator(option.value)}
               className={
                 separator === option.value
-                  ? "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-1 text-[calc(11px*var(--font-scale))] text-accent-text"
-                  : "rounded-md border border-theme-border bg-theme-elevated px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover"
+                  ? "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-1 text-[length:var(--type-meta)] text-accent-text"
+                  : "rounded-md border border-theme-border bg-theme-elevated px-2 py-1 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
               }
             >
               {option.label}
             </button>
           ))}
-          <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+          <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
             <input
               type="checkbox"
               checked={withNamespace}
@@ -99,7 +94,7 @@ export function CopyNamesDialog({
           readOnly
           value={text}
           onFocus={(event) => event.currentTarget.select()}
-          className="h-56 w-full resize-none rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none"
+          className="h-56 w-full resize-none rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none"
         />
       </div>
     </Modal>

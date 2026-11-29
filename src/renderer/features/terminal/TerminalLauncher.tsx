@@ -301,7 +301,7 @@ export function TerminalLauncher({
                   value={pod}
                   onChange={(event) => setPod(event.target.value)}
                   disabled={!namespace || loadingPods || pods.length === 0}
-                  className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none disabled:opacity-50"
+                  className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none disabled:opacity-50"
                 >
                   {pods.length === 0 ? <option value="">{namespace ? "No pods" : "Select a namespace"}</option> : null}
                   {pods.map((entry) => (
@@ -321,7 +321,7 @@ export function TerminalLauncher({
                   value={container}
                   onChange={(event) => setContainer(event.target.value)}
                   disabled={loadingContainers || containers.length === 0}
-                  className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none disabled:opacity-50"
+                  className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none disabled:opacity-50"
                 >
                   {containers.length === 0 ? <option value="">No containers</option> : null}
                   {containers.map((entry) => (
@@ -343,7 +343,7 @@ export function TerminalLauncher({
                 onChange={(event) => setShell(event.target.value)}
                 list="mlens-terminal-shells"
                 spellCheck={false}
-                className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none focus:border-skyhook-500"
+                className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:border-skyhook-500"
               />
               <datalist id="mlens-terminal-shells">
                 {SHELLS.map((entry) => (
@@ -355,7 +355,7 @@ export function TerminalLauncher({
         ) : null}
 
         {error ? (
-          <div className="rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-error">
+          <div className="rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[length:var(--type-meta)] text-status-error">
             {error}
           </div>
         ) : null}

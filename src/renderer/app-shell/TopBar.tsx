@@ -55,7 +55,7 @@ export function TopBar({
           aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
           title="Command palette (⌘K)"
-          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-ring"
+          className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-ring"
         >
           <Command className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="flex-1 truncate">Search clusters, resources and actions…</span>
@@ -107,7 +107,7 @@ export function TopBar({
           <div className="ml-1 flex items-center">
             <button
               type="button"
-              className="flex h-8 w-9 items-center justify-center text-theme-text-secondary hover:bg-theme-hover"
+              className="shell-icon-button h-8 w-9"
               onClick={() => void api.app.minimize()}
               aria-label="Minimize window"
             >
@@ -115,7 +115,7 @@ export function TopBar({
             </button>
             <button
               type="button"
-              className="flex h-8 w-9 items-center justify-center text-theme-text-secondary hover:bg-theme-hover"
+              className="shell-icon-button h-8 w-9"
               onClick={() => void api.app.maximize()}
               aria-label={maximized ? "Restore window" : "Maximize window"}
             >
@@ -123,7 +123,7 @@ export function TopBar({
             </button>
             <button
               type="button"
-              className="flex h-8 w-9 items-center justify-center text-theme-text-secondary hover:bg-red-600 hover:text-white"
+              className="shell-icon-button h-8 w-9 hover:bg-status-error hover:text-status-error-text"
               onClick={() => void api.app.close()}
               aria-label="Close window"
             >

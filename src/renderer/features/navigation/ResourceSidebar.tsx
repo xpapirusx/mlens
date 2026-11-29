@@ -26,11 +26,13 @@ import { kindColor, kindLabel, getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { CountBadge } from "../../design-system/components/Badge";
 import { SearchInput } from "../../design-system/components/SearchInput";
+import { Tooltip } from "../../design-system/components/Tooltip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { Spinner } from "../../design-system/components/Spinner";
 import { countFor, useResourceCounts } from "./useResourceCounts";
 import { CatalogCustomizeDialog } from "./CatalogCustomizeDialog";
 import { errorText } from "../../lib/api";
+import { copyText } from "../../lib/clipboard";
 import { clusterShortName } from "../../lib/short-name";
 import { resolveClusterColor } from "../../lib/cluster-color";
 import { contrastTextFor } from "../../lib/contrast";
@@ -455,7 +457,10 @@ export function ResourceSidebar({
     const active = selected?.apiVersion === resource.apiVersion && selected?.kind === resource.kind;
     const count = countFor(counts.counts, resource);
     const pinned = favoriteKeys.includes(keyFor(resource));
-    const indent = depth === 0 ? "pl-2" : depth === 1 ? "pl-6" : "pl-10";
+    // One step per nesting level: a top-level header/standalone row sits at
+    // pl-2, a kind inside a group at pl-6, and a CR inside a Custom Resources
+    // API-group folder at pl-8 — the same 16px step as every other group.
+    const indent = depth === 0 ? "pl-2" : depth === 1 ? "pl-6" : "pl-8";
     const itemKey = `${resource.apiVersion}|${resource.kind}`;
     const favoriteDrop =
       favoriteIndex === undefined
@@ -512,7 +517,7 @@ export function ResourceSidebar({
         }}
         {...favoriteDrop}
         className={cn(
-          "group relative flex w-full items-center rounded-md pr-1.5 text-[calc(14px*var(--font-scale))] transition-colors",
+          "group relative flex w-full items-center rounded-md pr-1.5 text-[length:var(--type-body)] transition-colors",
           indent,
           active
             ? "selection-strong selection-text shadow-[inset_2px_0_0_var(--accent)]"
@@ -541,7 +546,7 @@ export function ResourceSidebar({
             )}
           />
           {resource.isCrd ? (
-            <span className="min-w-0 flex-1 truncate text-[calc(14px*var(--font-scale))]">{resource.kind}</span>
+            <span className="min-w-0 flex-1 truncate text-[length:var(--type-body)]">{resource.kind}</span>
           ) : (
             <span className="min-w-0 flex-1 truncate">{kindLabel(resource.kind, resource.plural)}</span>
           )}
@@ -704,8 +709,8 @@ export function ResourceSidebar({
             // every top-level name starts at the same x; the chevron and the
             // drag grip live on the right instead of pushing the name inward.
             depth > 0
-              ? "pl-4 gap-1.5 text-[calc(12px*var(--font-scale))] normal-case tracking-normal"
-              : "pl-2 gap-2 text-[calc(11px*var(--font-scale))] uppercase tracking-wider",
+              ? "pl-4 gap-1.5 text-[length:var(--type-chrome)] normal-case tracking-normal"
+              : "pl-2 gap-2 text-[length:var(--type-meta)] uppercase tracking-wider",
           )}
         >
           {depth === 0 ? <GroupIcon className="h-4 w-4 shrink-0" /> : null}
@@ -753,7 +758,7 @@ export function ResourceSidebar({
       <div className="flex shrink-0 items-center gap-2 border-b border-theme-border px-2.5 py-2.5">
         <div className="relative">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[calc(11px*var(--font-scale))] font-semibold shadow-theme-sm"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold shadow-theme-sm"
             style={{
               background: avatarColor ?? "var(--color-brand)",
               color: avatarColor ? contrastTextFor(avatarColor) : "var(--brand-contrast)",
@@ -772,7 +777,7 @@ export function ResourceSidebar({
           className="min-w-0 flex-1"
           title={`${info?.namespaces.length ?? 0} namespaces${info?.server ? `\n${info.server}` : ""}`}
         >
-          <div className="truncate text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary" title={cluster?.name}>
+          <div className="truncate text-[length:var(--type-ui)] font-semibold text-theme-text-primary" title={cluster?.name}>
             {cluster?.name ?? "Cluster"}
           </div>
           <div className="flex items-center gap-1.5 truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -781,15 +786,24 @@ export function ResourceSidebar({
             <span className="truncate">{session?.info?.user ?? cluster?.context}</span> */}
           </div>
         </div>
-        <button
-          type="button"
-          className="shell-icon-button h-6 w-6"
-          title="Customize catalog"
-          aria-label="Customize catalog"
-          onClick={() => setCustomizeOpen(true)}
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">Customize catalog</div>
+              <div>Show, hide, reorder and pin resource kinds and CRD groups in the sidebar.</div>
+            </div>
+          }
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-6"
+            aria-label="Customize catalog"
+            onClick={() => setCustomizeOpen(true)}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
         <Menu
           width={230}
           align="end"
@@ -825,8 +839,7 @@ export function ResourceSidebar({
               <MenuItem
                 icon={<Copy className="h-3.5 w-3.5" />}
                 onClick={() => {
-                  void navigator.clipboard.writeText(cluster?.context ?? cluster?.name ?? "");
-                  toast.success("Context copied");
+                  copyText(cluster?.context ?? cluster?.name ?? "", "Context copied");
                   close();
                 }}
               >
@@ -888,7 +901,7 @@ export function ResourceSidebar({
             type="button"
             onClick={() => selectKind(clusterId, { apiVersion: "", kind: "__overview__" })}
             className={cn(
-              "mb-1 flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-[calc(13px*var(--font-scale))] transition-colors",
+              "mb-1 flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-[length:var(--type-ui)] transition-colors",
               selected?.kind === "__overview__"
                 ? "selection-strong selection-text"
                 : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",
@@ -908,7 +921,7 @@ export function ResourceSidebar({
                 rememberGroup("__favorites", !favoritesExpanded);
               }}
               aria-expanded={favoritesExpanded}
-              className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-theme-hover/100 hover:text-theme-text-secondary"
+              className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-theme-hover/100 hover:text-theme-text-secondary"
               title={
                 favoritesExpanded
                   ? "Collapse favorites · drag a favorite onto another to reorder"
@@ -929,7 +942,7 @@ export function ResourceSidebar({
             {favoritesExpanded ? (
               <div className="space-y-0.5">
                 {favoriteResources.map((resource) =>
-                  renderKindRow(resource, 0, favoriteKeys.indexOf(keyFor(resource))),
+                  renderKindRow(resource, 1, favoriteKeys.indexOf(keyFor(resource))),
                 )}
               </div>
             ) : null}
@@ -990,7 +1003,7 @@ function DiscoveryNotice({
 
   if (discovering) {
     return (
-      <div className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-theme-border bg-theme-elevated px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-theme-border bg-theme-elevated px-2 py-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
         <Spinner label="Discovering API resources…" />
       </div>
     );
@@ -998,7 +1011,7 @@ function DiscoveryNotice({
 
   if (error) {
     return (
-      <div className="mx-2 mb-2 rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-error">
+      <div className="mx-2 mb-2 rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[length:var(--type-meta)] text-status-error">
         <div className="flex items-center gap-1.5 font-medium">
           <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
           API discovery failed
@@ -1016,7 +1029,7 @@ function DiscoveryNotice({
   if (warnings.length === 0) return null;
 
   return (
-    <div className="mx-2 mb-2 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[calc(11px*var(--font-scale))] text-status-warning">
+    <div className="mx-2 mb-2 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[length:var(--type-meta)] text-status-warning">
       <div className="flex items-center gap-1.5 font-medium">
         <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
         API discovery is partial
@@ -1037,7 +1050,7 @@ function DiscoveryNotice({
         </button>
       </div>
       {detailsOpen ? (
-        <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto border-t border-amber-500/20 pt-1.5 font-mono text-[length:var(--type-meta)] leading-relaxed opacity-80">
+        <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto border-t border-status-warning-border pt-1.5 font-mono text-[length:var(--type-meta)] leading-relaxed opacity-80">
           {warnings.map((warning, index) => (
             <li key={`${index}-${warning}`} className="break-words">
               {warning}

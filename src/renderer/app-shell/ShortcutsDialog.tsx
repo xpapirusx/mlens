@@ -91,7 +91,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
                       </kbd>
                     ))}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">{row.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-[length:var(--type-meta)] text-theme-text-secondary">{row.label}</span>
                 </div>
               ))}
             </div>

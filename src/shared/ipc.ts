@@ -52,6 +52,8 @@ import type {
   RbacSubjectResponse,
   RbacRoleRequest,
   RbacRoleResponse,
+  SelfSubjectAccessRequest,
+  SelfSubjectAccessResponse,
   SelfSubjectRulesRequest,
   SelfSubjectRulesResponse,
   NodePodCounts,
@@ -117,6 +119,7 @@ export const IPC = {
   rbacSubject: "kube:rbac-subject",
   rbacRole: "kube:rbac-role",
   rbacSelfRules: "kube:rbac-self-rules",
+  rbacSelfAccess: "kube:rbac-self-access",
   policyResource: "kube:policy-resource",
   helmList: "kube:helm-list",
   helmGet: "kube:helm-get",
@@ -235,6 +238,8 @@ export interface MlensApi {
     role(request: RbacRoleRequest): Promise<RbacRoleResponse>;
     /** SelfSubjectRulesReview for the current kubeconfig identity. */
     selfRules(request: SelfSubjectRulesRequest): Promise<SelfSubjectRulesResponse>;
+    /** SelfSubjectAccessReview for one verb/resource/namespace. */
+    selfAccess(request: SelfSubjectAccessRequest): Promise<SelfSubjectAccessResponse>;
   };
   policy: {
     /** Policy-report findings for one resource; `not_installed` when no engine exists. */

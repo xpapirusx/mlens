@@ -228,7 +228,7 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
                     <button
                       type="button"
                       onClick={() => onNavigate("Pod", podName, podNamespace)}
-                      className="min-w-0 truncate text-left font-mono text-[calc(11px*var(--font-scale))] text-accent-text hover:underline"
+                      className="min-w-0 truncate text-left font-mono text-[length:var(--type-meta)] text-accent-text hover:underline"
                       title={`Open Pod ${podNamespace}/${podName}`}
                     >
                       {podName}
@@ -426,12 +426,12 @@ function Notice({ tone, title, children }: { tone: "info" | "warning" | "error";
   return (
     <div
       className={cn(
-        "rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))]",
+        "rounded-lg border px-3 py-2 text-[length:var(--type-chrome)]",
         tone === "error"
           ? "border-status-error-border bg-status-error-bg text-status-error"
           : tone === "warning"
             ? "border-status-warning-border bg-status-warning-bg text-status-warning"
-            : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+            : "border-status-info-border bg-status-info-bg text-status-info",
       )}
     >
       <div className="font-medium">{title}</div>

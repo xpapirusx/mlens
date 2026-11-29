@@ -95,6 +95,7 @@
   --color-status-orange: var(--status-orange-text);
   --color-status-orange-bg: var(--status-orange-bg);
   --color-status-orange-border: var(--status-orange-border);
+  --color-favorite: var(--favorite);
   --color-status-neutral: var(--status-neutral-text);
   --color-status-neutral-bg: var(--status-neutral-bg);
   --color-status-neutral-border: var(--status-neutral-border);

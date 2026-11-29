@@ -66,7 +66,7 @@ function Card({
   if (compact) {
     return (
       <div className="flex min-w-0 items-center justify-between gap-3 border-b border-theme-border-subtle py-1.5 last:border-0">
-        <div className="flex min-w-0 items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+        <div className="flex min-w-0 items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
           {icon}
           <span className="truncate">{title}</span>
           {hint ? <span className="truncate text-theme-text-tertiary">· {hint}</span> : null}
@@ -74,7 +74,7 @@ function Card({
         <div
           key={value}
           className={cn(
-            "motion-count shrink-0 font-mono text-[calc(14px*var(--font-scale))] font-semibold",
+            "motion-count shrink-0 font-mono text-[length:var(--type-body)] font-semibold",
             tone === "warning" ? "text-status-warning" : tone === "success" ? "text-status-success" : "text-theme-text-primary",
           )}
         >
@@ -92,7 +92,7 @@ function Card({
       <div
         key={value}
         className={cn(
-          "motion-count font-mono text-[calc(22px*var(--font-scale))] font-semibold leading-tight",
+          "motion-count font-mono text-[length:var(--type-title-lg)] font-semibold leading-tight",
           tone === "warning" ? "text-status-warning" : tone === "success" ? "text-status-success" : "text-theme-text-primary",
         )}
       >
@@ -289,8 +289,8 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-base">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-4">
         <Layers className="h-4 w-4 text-accent-text" />
-        <h1 className="text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">Cluster overview</h1>
-        <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+        <h1 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">Cluster overview</h1>
+        <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           {cluster?.name ?? ""} {info?.version ? `· ${info.version}` : ""}
         </span>
         <div className="ml-auto flex items-center gap-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -313,7 +313,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1400px] space-y-4 p-4">
           {error ? (
-            <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-error">
+            <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-error">
               {error}
             </div>
           ) : null}
@@ -358,7 +358,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
           </div>
 
           <div className="rounded-lg border border-theme-border bg-theme-surface">
-            <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+            <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
               <Activity className="h-3.5 w-3.5" />
               Usage
               <span className="ml-auto flex items-center gap-1 font-normal normal-case">
@@ -380,22 +380,22 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               </span>
             </div>
             {usageUnavailable ? (
-              <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+              <div className="px-3 py-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                 metrics.k8s.io is not available in this cluster. Usage history appears when
                 metrics-server (or a compatible metrics API) is installed.
               </div>
             ) : usage.error ? (
-              <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] text-status-warning">
+              <div className="px-3 py-4 text-[length:var(--type-meta)] text-status-warning">
                 Usage history unavailable: {usage.error}
               </div>
             ) : (
               <div className="grid gap-3 p-3 lg:grid-cols-2">
                 <div className="min-w-0">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
-                    <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+                    <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
                       CPU
                     </span>
-                    <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {latestUsage ? formatCpu(latestUsage.cpu) : "–"}
                       <span className="text-theme-text-tertiary">
                         {" "}
@@ -414,10 +414,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 </div>
                 <div className="min-w-0">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
-                    <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+                    <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
                       Memory
                     </span>
-                    <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {latestUsage ? formatBytes(latestUsage.memory) : "–"}
                       <span className="text-theme-text-tertiary">
                         {" "}
@@ -440,7 +440,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
 
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="rounded-lg border border-theme-border bg-theme-surface">
-              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <Cpu className="h-3.5 w-3.5" />
                 Capacity
               </div>
@@ -461,7 +461,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             </div>
 
             <div className="rounded-lg border border-theme-border bg-theme-surface">
-              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Workloads & config
               </div>
@@ -486,10 +486,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       title={`Open ${kind}`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
-                      <span className="min-w-0 flex-1 truncate text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+                      <span className="min-w-0 flex-1 truncate text-[length:var(--type-meta)] text-theme-text-secondary">
                         {kindLabel(kind)}
                       </span>
-                      <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{countText(kind)}</span>
+                      <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{countText(kind)}</span>
                     </button>
                   );
                 })}
@@ -499,7 +499,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
 
           <div className="grid gap-3 lg:grid-cols-2">
             <div className="rounded-lg border border-theme-border bg-theme-surface">
-              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <TriangleExclamationPoint className="h-3.5 w-3.5" />
                 Recent warnings
                 {warnings.length > 0 ? (
@@ -519,7 +519,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               </div>
               <div className="max-h-72 overflow-y-auto">
                 {warnings.length === 0 ? (
-                  <div className="px-3 py-4 text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+                  <div className="px-3 py-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                     {eventsError
                       ? `Warning events could not be read: ${eventsError}`
                       : `No warning events ${scopeLabel}.`}
@@ -553,7 +553,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                         <Activity className="mt-0.5 h-3 w-3 shrink-0 text-status-warning" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-[calc(11px*var(--font-scale))] font-medium text-theme-text-primary">
+                            <span className="truncate text-[length:var(--type-meta)] font-medium text-theme-text-primary">
                               {(event as any).reason ?? "Warning"}
                             </span>
                             <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -577,7 +577,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             </div>
 
             <div className="rounded-lg border border-theme-border bg-theme-surface">
-              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[calc(11px*var(--font-scale))] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+              <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <Network className="h-3.5 w-3.5" />
                 API surface
               </div>

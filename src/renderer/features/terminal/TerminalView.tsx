@@ -12,6 +12,7 @@ import { api, errorText } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { podCommandArgv } from "../../lib/command-line";
 import { toast } from "../../design-system/components/Toast";
+import { copyText } from "../../lib/clipboard";
 
 const RADAR_TERMINAL_THEME = {
   background: "#0b1322",
@@ -969,7 +970,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     terminal.onData(sendInput);
     terminal.onSelectionChange(() => {
       if (!copyOnSelectRef.current || !terminal.hasSelection()) return;
-      void navigator.clipboard.writeText(terminal.getSelection());
+      void navigator.clipboard.writeText(terminal.getSelection()).catch(() => undefined);
     });
 
     const offData = isExec
@@ -1006,7 +1007,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
       if (event.type !== "keydown") return true;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "c" && terminal.hasSelection()) {
-        void navigator.clipboard.writeText(terminal.getSelection());
+        copyText(terminal.getSelection());
         terminal.clearSelection();
         return false;
       }
@@ -1153,7 +1154,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
               : status === "error"
                 ? "bg-status-error-fill"
                 : status === "closed"
-                  ? "bg-slate-500"
+                  ? "bg-theme-text-disabled"
                   : "animate-pulse bg-status-warning-fill",
           )}
         />
@@ -1201,7 +1202,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
               }}
               placeholder="Find…"
               aria-label="Find in terminal"
-              className="h-5 w-40 bg-transparent px-1 text-[calc(11px*var(--font-scale))] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
+              className="h-5 w-40 bg-transparent px-1 text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
             />
             <button
               type="button"

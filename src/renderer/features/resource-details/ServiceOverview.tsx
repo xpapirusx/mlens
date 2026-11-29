@@ -135,13 +135,13 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
       <DetailSection title="Service" icon={<Network />}>
         <PropertyList>
           <Property label="Type" value={type} />
-          <Property label={isExternalName ? "External name" : "Cluster IP"} value={isExternalName ? spec.externalName : spec.clusterIP} mono copyable />
-          <Property label="Cluster IPs" value={(spec.clusterIPs ?? []).join(", ")} mono />
-          <Property label="External IPs" value={(spec.externalIPs ?? []).join(", ")} mono />
+          {/* Addresses read in the UI font; only identifiers stay monospace. */}
+          <Property label={isExternalName ? "External name" : "Cluster IP"} value={isExternalName ? spec.externalName : spec.clusterIP} copyable />
+          <Property label="Cluster IPs" value={(spec.clusterIPs ?? []).join(", ")} />
+          <Property label="External IPs" value={(spec.externalIPs ?? []).join(", ")} />
           <Property
             label="Load balancer"
             value={lbIngress.map((entry) => entry.ip ?? entry.hostname).filter(Boolean).join(", ")}
-            mono
             copyable
           />
           <Property label="Session affinity" value={spec.sessionAffinity ?? "None"} />
@@ -166,11 +166,11 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                 <div key={`${port.name ?? index}-${port.port}-${protocol}`} className="card-inner">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">
+                      <span className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                         {port.name || `port-${index + 1}`}
                       </span>
                       <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{protocol}</span>
-                      <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+                      <span className="font-mono text-[length:var(--type-meta)] text-theme-text-secondary">
                         {port.port}
                         {port.targetPort != null && port.targetPort !== port.port ? ` → ${port.targetPort}` : ""}
                         {port.nodePort ? ` (NodePort: ${port.nodePort})` : ""}
@@ -227,7 +227,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
           ) : (
             <button
               type="button"
-              className="ml-2 text-[calc(11px*var(--font-scale))] text-accent-text hover:underline"
+              className="ml-2 text-[length:var(--type-meta)] text-accent-text hover:underline"
               onClick={() => onNavigate("Pod", "", namespace)}
             >
               View pods in Related
@@ -261,7 +261,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="truncate text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">
+                      <div className="truncate text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                         {slice.name}
                       </div>
                       <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -297,17 +297,17 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                 <>
                   <div className="flex flex-wrap gap-1">
                     {endpoints.ready.map((ip) => (
-                      <span key={`ready-${ip}`} className="badge-sm status-healthy font-mono">
+                      <span key={`ready-${ip}`} className="badge-sm status-healthy">
                         {ip}
                       </span>
                     ))}
                     {endpoints.notReady.map((ip) => (
-                      <span key={`notready-${ip}`} className="badge-sm status-degraded font-mono">
+                      <span key={`notready-${ip}`} className="badge-sm status-degraded">
                         {ip}
                       </span>
                     ))}
                   </div>
-                  <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                  <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                     {endpoints.ready.length} ready
                     {endpoints.notReady.length > 0 ? ` · ${endpoints.notReady.length} not ready` : ""}
                   </div>
@@ -343,8 +343,8 @@ function Notice({ tone, title, children }: { tone: "info" | "warning"; title: st
     <div
       className={
         tone === "warning"
-          ? "rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning"
-          : "rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[calc(12px*var(--font-scale))] text-sky-700 dark:text-sky-300"
+          ? "rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning"
+          : "rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info"
       }
     >
       <div className="font-medium">{title}</div>

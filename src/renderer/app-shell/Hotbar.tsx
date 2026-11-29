@@ -104,7 +104,7 @@ function HotbarTooltip({
       {open &&
         createPortal(
           <div
-            className="pointer-events-none fixed z-50 max-w-[240px] rounded-md border border-theme-border bg-theme-surface px-3 py-2 text-[calc(11px*var(--font-scale))] shadow-lg"
+            className="pointer-events-none fixed z-50 max-w-[240px] rounded-md border border-theme-border bg-theme-surface px-3 py-2 text-[length:var(--type-meta)] shadow-lg"
             style={{
               left: coords.x,
               top: coords.y,
@@ -668,9 +668,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
               ? "bg-status-success-fill shadow-[0_0_5px_rgba(16,185,129,0.9)]"
               : state === "error"
                 ? "bg-status-error-fill shadow-[0_0_5px_rgba(239,68,68,0.8)]"
-                : state === "disconnected"
-                  ? "bg-slate-500"
-                  : "bg-theme-text-disabled";
+                : "bg-theme-text-disabled";
 
           return (
             <div
@@ -870,7 +868,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         >
           <button
             type="button"
-            className="mt-1 flex h-6 items-center justify-center rounded border border-amber-500/40 bg-status-warning-fill/10 px-1.5 font-mono text-[length:var(--type-meta)] text-status-warning"
+            className="mt-1 flex h-6 items-center justify-center rounded border border-status-warning-border bg-status-warning-bg px-1.5 font-mono text-[length:var(--type-meta)] text-status-warning"
             onClick={() => setActiveCluster(null)}
           >
             +{overflowFavorites}
@@ -893,7 +891,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                   type="button"
                   onClick={toggle}
                   aria-label="Hotbar pages"
-                  className="flex h-6 w-6 items-center justify-center rounded border border-theme-border bg-theme-surface font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+                  className="flex h-6 w-6 items-center justify-center rounded border border-theme-border bg-theme-surface font-mono text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
                 >
                   {pageIndex + 1}
                 </button>
@@ -926,7 +924,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 type="button"
                 onClick={toggle}
                 title={`Hotbar page ${pageIndex + 1} of ${pageCount} — click to switch or add a page`}
-                className="min-w-[3ch] rounded border border-theme-border bg-theme-surface px-1.5 py-0.5 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+                className="min-w-[3ch] rounded border border-theme-border bg-theme-surface px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
               >
                 {pageIndex + 1}
               </button>
@@ -1216,7 +1214,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           </>
         }
       >
-        <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+        <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
           {nameDialog?.kind === "cluster" ? "Tile name" : "Folder name"}
           <input
             autoFocus

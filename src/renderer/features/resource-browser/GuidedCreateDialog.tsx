@@ -378,7 +378,7 @@ export function GuidedCreateDialog({
             <select
               value={kindId}
               onChange={(event) => setKindId(event.target.value as CreateKindId)}
-              className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-[calc(12px*var(--font-scale))] text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
+              className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
             >
               {KINDS.map((entry) => (
                 <option key={entry.id} value={entry.id}>
@@ -572,7 +572,7 @@ export function GuidedCreateDialog({
                 />
               </Field>
             </div>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
               <input
                 type="checkbox"
                 checked={suspend}
@@ -652,7 +652,7 @@ export function GuidedCreateDialog({
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="block text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">
+    <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
       {label}
       <div className="mt-1">{children}</div>
       {hint ? (
@@ -683,7 +683,7 @@ function KeyValueEditor({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">{label}</span>
+        <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">{label}</span>
         <button
           type="button"
           onClick={() => onChange([...rows, { key: "", value: "" }])}
@@ -735,7 +735,7 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary">Ports</span>
+        <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">Ports</span>
         <button
           type="button"
           onClick={() =>

@@ -1,6 +1,7 @@
 import { forwardRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { Regex, Search, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { Tooltip } from "./Tooltip";
 
 interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value" | "size"> {
   value: string;
@@ -29,31 +30,45 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         onChange={(event) => onChange(event.target.value)}
         spellCheck={false}
         className={cn(
-          "w-full rounded-lg border bg-theme-elevated pl-8 text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60",
+          "w-full rounded-md border bg-theme-elevated pl-8 text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus-ring",
           size === "md"
-            ? cn("h-8 text-[calc(14px*var(--font-scale))]", trailing ? "pr-28" : "pr-16")
-            : cn("h-7 text-xs", trailing ? "pr-24" : "pr-14"),
+            ? cn("h-8 text-[length:var(--type-body)]", trailing ? "pr-28" : "pr-16")
+            : cn("h-7 text-[length:var(--type-chrome)]", trailing ? "pr-24" : "pr-14"),
           regexError ? "border-status-error ring-1 ring-status-error-border" : "border-theme-border",
         )}
       />
       <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
         {trailing}
         {onRegexChange ? (
-          <button
-            type="button"
-            title={regex ? "Regex search enabled" : "Enable regex search"}
-            aria-label={regex ? "Disable regex search" : "Enable regex search"}
-            aria-pressed={Boolean(regex)}
-            onClick={() => onRegexChange(!regex)}
-            className={cn(
-              "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
-              regex
-                ? "bg-skyhook-500/20 text-accent-text"
-                : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
-            )}
+          <Tooltip
+            side="bottom"
+            content={
+              <div className="space-y-0.5">
+                <div className="font-medium text-theme-text-primary">Regex search</div>
+                <div>
+                  {regex
+                    ? "Regular expressions are on. Click to match plain text."
+                    : "Treat the search text as a regular expression. Invalid patterns are highlighted."}
+                </div>
+              </div>
+            }
           >
-            <Regex className="h-3.5 w-3.5" />
-          </button>
+            <button
+              type="button"
+              title={regex ? "Regex search enabled" : "Enable regex search"}
+              aria-label={regex ? "Disable regex search" : "Enable regex search"}
+              aria-pressed={Boolean(regex)}
+              onClick={() => onRegexChange(!regex)}
+              className={cn(
+                "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
+                regex
+                  ? "bg-skyhook-500/20 text-accent-text"
+                  : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+              )}
+            >
+              <Regex className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
         ) : null}
         {value ? (
           <button

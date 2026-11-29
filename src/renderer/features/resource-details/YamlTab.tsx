@@ -61,7 +61,9 @@ export function YamlTab({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false);
   const editorRef = useRef<YamlEditorHandle>(null);
-  const dirty = editing && value !== baseline;
+  const draftState = useRef({ value, baseline, editing, ignoreServerMetadata });
+  draftState.current = { value, baseline, editing, ignoreServerMetadata };
+  const dirty = editing && value.trimEnd() !== baseline.trimEnd();
 
   useEffect(() => {
     if (!editing) setValue(source);
@@ -92,10 +94,20 @@ export function YamlTab({
   // Keep the unsaved buffer outside the component. Switching the inner details
   // tab or another resource unmounts this editor; without the draft the next
   // mount starts from the freshly fetched object and the edits disappear.
+  // Writing is debounced so a large manifest does not hit storage on every
+  // keystroke; the cleanup below flushes the latest buffer on unmount.
   useEffect(() => {
     if (!draftKey) return;
-    writeYamlDraft(draftKey, { value, baseline, editing, ignoreServerMetadata });
+    const timer = window.setTimeout(() => {
+      writeYamlDraft(draftKey, draftState.current);
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [draftKey, value, baseline, editing, ignoreServerMetadata]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    return () => writeYamlDraft(draftKey, draftState.current);
+  }, [draftKey]);
 
   /** Leaving edit mode for good: the next open starts from the live object. */
   const dropDraft = () => {
@@ -152,7 +164,7 @@ export function YamlTab({
         </span>
         <label
           className={cn(
-            "flex min-w-0 items-center gap-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary",
+            "flex min-w-0 items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary",
             editing ? "cursor-not-allowed opacity-50" : "cursor-pointer",
           )}
           title={

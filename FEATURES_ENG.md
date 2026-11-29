@@ -93,6 +93,9 @@ a kubeconfig, open a cluster from the catalog, and work from one window.
 - Cordon/uncordon, drain and a debug shell for Nodes.
 - My permissions: a SelfSubjectRulesReview for the current identity and
   namespace, with wildcard/incomplete warnings.
+- Resource actions respect permissions: actions the identity cannot perform
+  (Delete, Scale, Restart, Labels, …) are disabled with an explanation instead
+  of failing after the click.
 - Resource quotas, limit ranges, leases, webhooks and admission policies are
   first-class catalog resources.
 

@@ -38,9 +38,11 @@ import { findResource, HELM_RELEASES_RESOURCE } from "../../lib/catalog";
 import { cachedResourceStatus } from "../../lib/status";
 import { createResourceSearchMatcher, searchPatternError, type ResourceSearchField } from "../../lib/resource-search";
 import { deleteModesFor, type DeleteMode } from "../../lib/delete-modes";
+import { useResourceAccess } from "../../lib/use-resource-access";
 import { getColumnsForKind, sortObjects, WARNING_KINDS, type CellContext, type ColumnDef } from "../../lib/columns";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
+import { copyText } from "../../lib/clipboard";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { Tooltip } from "../../design-system/components/Tooltip";
@@ -210,6 +212,19 @@ export function ResourceBrowser({
     }
     return undefined;
   }, [resources, selectedKind]);
+
+  const accessNamespace =
+    resource?.namespaced && selectedNamespaces.length === 1 ? selectedNamespaces[0] : undefined;
+  const access = useResourceAccess({
+    clusterId,
+    group: resource?.group ?? "",
+    resource: resource?.plural ?? "",
+    namespace: accessNamespace,
+    enabled: Boolean(resource && resource.kind !== "HelmRelease"),
+  });
+  const canDelete = access.delete !== false;
+  const canPatch = access.patch !== false;
+  const canCreate = access.create !== false;
 
   const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 30;
   const lowApiLoad = settings?.reduceApiLoad ?? false;
@@ -393,7 +408,7 @@ export function ResourceBrowser({
   // but the inventory scan runs only after typing pauses.
   const debouncedSearch = useDebouncedValue(kindState.search, 200);
 
-  const [problemsOnly, setProblemsOnly] = useState(false);
+  const problemsOnly = kindState.problemsOnly ?? false;
 
   // A20: which columns can be filtered is a property of the columns. The
   // option lists used to be built for every filterable column over the whole
@@ -622,7 +637,6 @@ export function ResourceBrowser({
 
   useEffect(() => {
     setSelectedKeys(new Set());
-    setProblemsOnly(false);
   }, [kindStateKey, selectedNamespaces.join(",")]);
 
   useEffect(() => {
@@ -645,6 +659,7 @@ export function ResourceBrowser({
     if (!resource) return;
     updateKindState(clusterId, resource.apiVersion, resource.kind, patch);
   };
+  const setProblemsOnly = (value: boolean) => setKindPatch({ problemsOnly: value });
 
   const onSort = (key: string) => {
     // Explicit sorts are two-state and are persisted per kind; the first click
@@ -1067,7 +1082,7 @@ export function ResourceBrowser({
       <div
         role="toolbar"
         aria-label="Resource browser toolbar"
-        className="flex h-[var(--shell-toolbar-height)] min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
+        className="sticky top-0 z-10 flex h-[var(--shell-toolbar-height)] min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-theme-border bg-theme-base px-3"
         style={{ "--font-scale": String(toolbarScale) } as CSSProperties}
       >
         {selectedKeys.size > 0 ? (
@@ -1089,6 +1104,8 @@ export function ResourceBrowser({
               })
             }
             onDelete={() => setDialog({ type: "bulk-delete" })}
+            canDelete={canDelete}
+            canPatch={canPatch}
             diffEnabled={diffPair.length === 2}
             showDiff={resource?.kind !== "HelmRelease"}
             diffTitle={
@@ -1101,10 +1118,10 @@ export function ResourceBrowser({
           <>
         <Icon className="h-4 w-4 shrink-0 text-accent-text" />
         <div className="flex min-w-0 items-baseline gap-2">
-          <h1 className="truncate text-[calc(14px*var(--font-scale))] font-semibold text-theme-text-primary">
+          <h1 className="truncate text-[length:var(--type-body)] font-semibold text-theme-text-primary">
             {kindLabel(resource.kind, resource.plural)}
           </h1>
-          <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary tabular-nums">
+          <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary tabular-nums">
             {filtered.length !== list.items.length ? `${filtered.length} / ` : ""}
             {list.total ?? list.items.length}
           </span>
@@ -1231,7 +1248,7 @@ export function ResourceBrowser({
                       type="button"
                       onClick={(event) => openFilter(column, event)}
                       className={cn(
-                        "hidden h-8 items-center gap-1 rounded-lg border px-2 text-[calc(11px*var(--font-scale))] transition-colors lg:flex",
+                        "hidden h-8 items-center gap-1 rounded-lg border px-2 text-[length:var(--type-meta)] transition-colors lg:flex",
                         count > 0
                           ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
                           : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover",
@@ -1249,34 +1266,47 @@ export function ResourceBrowser({
             width={250}
             align="end"
             trigger={({ open, toggle }) => (
-              <button
-                ref={filtersButtonRef}
-                type="button"
-                onClick={toggle}
-                aria-label="Filters"
-                title="Filters and problems"
-                aria-haspopup="menu"
-                aria-expanded={open}
-                className={cn(
-                  "flex h-7 items-center gap-1.5 rounded-md border px-2 text-[calc(11px*var(--font-scale))] font-medium transition-colors focus-ring",
-                  filterCount > 0 || problemsOnly
-                    ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
-                    : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
-                  open && "bg-theme-hover",
-                )}
+              <Tooltip
+                side="bottom"
+                disabled={open}
+                content={
+                  <div className="space-y-0.5">
+                    <div className="font-medium text-theme-text-primary">Quick filters</div>
+                    <div>
+                      Filter the table by status and column values, or show only resources
+                      with warnings and errors. Active filters stay highlighted.
+                    </div>
+                  </div>
+                }
               >
-                <ListFilter className="h-3.5 w-3.5" />
-                {filterCount > 0 ? (
-                  <span className="rounded bg-skyhook-500/20 px-1 font-mono text-[length:var(--type-meta)]">
-                    {filterCount}
-                  </span>
-                ) : null}
-                {problemsOnly ? (
-                  <span className="rounded bg-status-warning-bg px-1 font-mono text-[length:var(--type-meta)] text-status-warning">
-                    !
-                  </span>
-                ) : null}
-              </button>
+                <button
+                  ref={filtersButtonRef}
+                  type="button"
+                  onClick={toggle}
+                  aria-label="Filters"
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  className={cn(
+                    "flex h-8 items-center gap-1.5 rounded-md border px-2 text-[length:var(--type-meta)] font-medium transition-colors focus-ring",
+                    filterCount > 0 || problemsOnly
+                      ? "border-skyhook-500/40 bg-skyhook-500/10 text-accent-text"
+                      : "border-theme-border bg-theme-surface text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
+                    open && "bg-theme-hover",
+                  )}
+                >
+                  <ListFilter className="h-3.5 w-3.5" />
+                  {filterCount > 0 ? (
+                    <span className="rounded bg-skyhook-500/20 px-1 font-mono text-[length:var(--type-meta)]">
+                      {filterCount}
+                    </span>
+                  ) : null}
+                  {problemsOnly ? (
+                    <span className="rounded bg-status-warning-bg px-1 font-mono text-[length:var(--type-meta)] text-status-warning">
+                      !
+                    </span>
+                  ) : null}
+                </button>
+              </Tooltip>
             )}
           >
             {({ close }) => (
@@ -1286,7 +1316,7 @@ export function ResourceBrowser({
                   icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
                   shortcut={problemsOnly ? "✓" : undefined}
                   onClick={() => {
-                    setProblemsOnly((value) => !value);
+                    setProblemsOnly(!problemsOnly);
                     close();
                   }}
                 >
@@ -1389,7 +1419,7 @@ export function ResourceBrowser({
                   void list.refresh(false, true);
                   if (list.watchState === "error") list.restartWatch();
                 }}
-                className="shell-icon-button"
+                className="shell-icon-button h-8 w-8"
                 aria-label="Reload data"
                 disabled={list.loading}
               >
@@ -1405,7 +1435,7 @@ export function ResourceBrowser({
               <button
                 type="button"
                 onClick={toggle}
-                className={cn("shell-icon-button lg:hidden", open && "bg-theme-hover text-theme-text-primary")}
+                className={cn("shell-icon-button h-8 w-8 lg:hidden", open && "bg-theme-hover text-theme-text-primary")}
                 title="More table actions"
                 aria-label="More table actions"
                 aria-haspopup="menu"
@@ -1433,24 +1463,38 @@ export function ResourceBrowser({
           </Menu>
 
           {resource?.kind === "HelmRelease" ? null : (
-            <Button
-              variant="primary"
-              size="sm"
-              className="w-[98px] justify-center"
-              title={
-                settings?.guidedCreate
-                  ? "Create a resource with a guided form"
-                  : "Create resources from YAML in the bottom dock"
+            <Tooltip
+              side="bottom"
+              content={
+                <div className="space-y-0.5">
+                  <div className="font-medium text-theme-text-primary">
+                    {canCreate ? "Create resource" : "Not permitted"}
+                  </div>
+                  <div>
+                    {!canCreate
+                      ? "You do not have permission to create resources in this scope."
+                      : settings?.guidedCreate
+                        ? "Open a guided form for the common resource kinds."
+                        : "Open the YAML editor in the bottom dock to create or apply resources."}
+                  </div>
+                </div>
               }
-              onClick={() => {
-                if (settings?.guidedCreate) setCreateOpen(true);
-                else openYamlTab(clusterId);
-              }}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Create</span>
-              <span className="lg:hidden">New</span>
-            </Button>
+              <Button
+                variant="primary"
+                size="md"
+                className="w-[98px] justify-center"
+                disabled={!canCreate}
+                onClick={() => {
+                  if (settings?.guidedCreate) setCreateOpen(true);
+                  else openYamlTab(clusterId);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Create</span>
+                <span className="lg:hidden">New</span>
+              </Button>
+            </Tooltip>
           )}
         </div>
           </>
@@ -1462,7 +1506,7 @@ export function ResourceBrowser({
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {list.watchState === "error" ? (
-        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[calc(11px*var(--font-scale))] text-status-warning">
+        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[length:var(--type-meta)] text-status-warning">
           <Pause className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0 truncate">
             Live updates stopped
@@ -1480,10 +1524,10 @@ export function ResourceBrowser({
       ) : null}
 
       {compareSelection ? (
-        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-skyhook-500/10 px-3 text-[calc(11px*var(--font-scale))]">
+        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-skyhook-500/10 px-3 text-[length:var(--type-meta)]">
           <ArrowLeftRight className="h-3 w-3 shrink-0 text-accent-text" />
           <span className="shrink-0 text-accent-text">For comparison</span>
-          <span className="min-w-0 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+          <span className="min-w-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
             {compareSelection.kind}/{compareSelection.namespace ? `${compareSelection.namespace}/` : ""}
             {compareSelection.name}
           </span>
@@ -1504,7 +1548,7 @@ export function ResourceBrowser({
       ) : null}
 
       {problemsOnly ? (
-        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[calc(11px*var(--font-scale))] text-status-warning">
+        <div role="status" className="flex h-7 shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 text-[length:var(--type-meta)] text-status-warning">
           <TriangleExclamationPoint className="h-3 w-3" aria-hidden="true" />
           Showing {problemCount} resource{problemCount === 1 ? "" : "s"} with warning/error status
           <button type="button" className="ml-auto underline" onClick={() => setProblemsOnly(false)}>
@@ -1519,7 +1563,7 @@ export function ResourceBrowser({
           {activeFilterChips.map((chip) => (
             <span
               key={chip.key}
-              className="flex items-center gap-1 rounded-md border border-skyhook-500/30 bg-skyhook-500/10 px-1.5 py-0.5 text-[calc(11px*var(--font-scale))] text-accent-text"
+              className="flex items-center gap-1 rounded-md border border-skyhook-500/30 bg-skyhook-500/10 px-1.5 py-0.5 text-[length:var(--type-meta)] text-accent-text"
             >
               <span className="text-theme-text-tertiary">{chip.label}:</span>
               <span className="max-w-[16rem] truncate">{chip.values.join(", ")}</span>
@@ -1540,7 +1584,7 @@ export function ResourceBrowser({
           ))}
           <button
             type="button"
-            className="ml-auto shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+            className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
             onClick={clearFilters}
           >
             Clear all
@@ -1793,6 +1837,7 @@ export function ResourceBrowser({
         ) : null}
         <MenuItem
           icon={<Tags className="h-3.5 w-3.5" />}
+          disabled={!canPatch}
           onClick={() => {
             setDialog({ type: "labels", object: contextObject });
             setMenu(null);
@@ -1835,6 +1880,7 @@ export function ResourceBrowser({
         {isNode ? (
           <MenuItem
             icon={<Ban className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               if (!contextObject) return;
               setDialog({ type: "cordon", object: contextObject });
@@ -1847,6 +1893,7 @@ export function ResourceBrowser({
         {canScale ? (
           <MenuItem
             icon={<Scale className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               setDialog({ type: "scale", object: contextObject });
               setMenu(null);
@@ -1858,6 +1905,7 @@ export function ResourceBrowser({
         {canRestart ? (
           <MenuItem
             icon={<RotateCcw className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               if (isDeploymentPaused(contextObject)) {
                 toast.error("Rollout is paused", "Resume the rollout before restarting it.");
@@ -1874,6 +1922,7 @@ export function ResourceBrowser({
         {canPause ? (
           <MenuItem
             icon={isDeploymentPaused(contextObject) ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               if (contextObject) void togglePause(contextObject);
               setMenu(null);
@@ -1885,6 +1934,7 @@ export function ResourceBrowser({
         {canSuspend ? (
           <MenuItem
             icon={isSuspended(contextObject) ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               if (contextObject) void toggleSuspend(contextObject);
               setMenu(null);
@@ -1896,6 +1946,7 @@ export function ResourceBrowser({
         {caps.imageEditable ? (
           <MenuItem
             icon={<Box className="h-3.5 w-3.5" />}
+            disabled={!canPatch}
             onClick={() => {
               setDialog({ type: "set-image", object: contextObject });
               setMenu(null);
@@ -1947,12 +1998,12 @@ export function ResourceBrowser({
               const namespaceFlag = contextObject.metadata?.namespace
                 ? ` -n ${shellArg(contextObject.metadata.namespace)}`
                 : "";
-              void navigator.clipboard.writeText(
+              copyText(
                 `kubectl get ${target} ${shellArg(contextObject.metadata?.name ?? "")}${namespaceFlag} --context ${shellArg(
                   sessionInfo?.context ?? "",
                 )}`,
+                "kubectl command copied",
               );
-              toast.success("kubectl command copied");
             }
             setMenu(null);
           }}
@@ -1965,6 +2016,7 @@ export function ResourceBrowser({
               <MenuItem
                 key={mode}
                 danger
+                disabled={!canDelete}
                 icon={
                   mode === "force_finalize" ? (
                     <Eraser className="h-3.5 w-3.5" />
@@ -2145,7 +2197,7 @@ export function ResourceBrowser({
               Permanently delete <span className="font-medium text-theme-text-primary">{selectedObjects.length}</span>{" "}
               resource{selectedObjects.length === 1 ? "" : "s"}? This cannot be undone.
             </p>
-            <ul className="mt-2 max-h-40 overflow-y-auto rounded border border-theme-border bg-theme-base p-2 font-mono text-[calc(11px*var(--font-scale))]">
+            <ul className="mt-2 max-h-40 overflow-y-auto rounded border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)]">
               {selectedObjects.slice(0, 50).map((object) => (
                 <li key={rowKey(object)} className="truncate">
                   {object.metadata?.namespace ? `${object.metadata.namespace}/` : ""}
@@ -2264,6 +2316,8 @@ function BulkToolbar({
   onCopy,
   onDiff,
   onDelete,
+  canDelete,
+  canPatch,
   diffEnabled,
   showDiff,
   diffTitle,
@@ -2277,12 +2331,14 @@ function BulkToolbar({
   onCopy: () => void;
   onDiff: () => void;
   onDelete: () => void;
+  canDelete: boolean;
+  canPatch: boolean;
   diffEnabled: boolean;
   showDiff: boolean;
   diffTitle: string;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 text-[calc(11px*var(--font-scale))]">
+    <div className="flex min-w-0 flex-1 items-center gap-2 text-[length:var(--type-meta)]">
       <span className="flex items-center gap-1.5 font-medium text-accent-text" aria-live="polite">
         <Check className="h-3.5 w-3.5" />
         {count} selected
@@ -2302,34 +2358,107 @@ function BulkToolbar({
         Clear
       </button>
       <div className="ml-auto flex items-center gap-1.5">
-        <Button variant="secondary" size="xs" title="Apply saved labels to the selected resources" onClick={onLabels}>
-          <Tags className="h-3 w-3" />
-          Labels
-        </Button>
-        <Button variant="secondary" size="xs" title="Apply saved annotations to the selected resources" onClick={onAnnotate}>
-          <Tags className="h-3 w-3" />
-          Annotate
-        </Button>
-        <Button variant="secondary" size="xs" title="Copy the selected resource names" onClick={onCopy}>
-          <Copy className="h-3 w-3" />
-          Copy names
-        </Button>
-        {showDiff ? (
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={!diffEnabled}
-            title={diffTitle}
-            onClick={onDiff}
-          >
-            <Diff className="h-3 w-3" />
-            Diff
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">
+                {canPatch ? "Apply saved labels" : "Not permitted"}
+              </div>
+              <div>
+                {canPatch
+                  ? "Open a picker with your saved label presets. Nothing is written until you confirm."
+                  : "You do not have permission to patch these resources."}
+              </div>
+            </div>
+          }
+        >
+          <Button variant="secondary" size="xs" disabled={!canPatch} onClick={onLabels}>
+            <Tags className="h-3 w-3" />
+            Labels
           </Button>
+        </Tooltip>
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">
+                {canPatch ? "Apply saved annotations" : "Not permitted"}
+              </div>
+              <div>
+                {canPatch
+                  ? "Open a picker with your saved annotation presets. Nothing is written until you confirm."
+                  : "You do not have permission to patch these resources."}
+              </div>
+            </div>
+          }
+        >
+          <Button variant="secondary" size="xs" disabled={!canPatch} onClick={onAnnotate}>
+            <Tags className="h-3 w-3" />
+            Annotate
+          </Button>
+        </Tooltip>
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">Copy resource names</div>
+              <div>Copy the selected names to the clipboard. Choose line breaks, commas or semicolons in the dialog.</div>
+            </div>
+          }
+        >
+          <Button variant="secondary" size="xs" onClick={onCopy}>
+            <Copy className="h-3 w-3" />
+            Copy names
+          </Button>
+        </Tooltip>
+        {showDiff ? (
+          <Tooltip
+            side="bottom"
+            content={
+              <div className="space-y-0.5">
+                <div className="font-medium text-theme-text-primary">
+                  {diffEnabled ? "Compare YAML" : "Select exactly two"}
+                </div>
+                <div>
+                  {diffEnabled
+                    ? "Open the two selected resources side by side and compare their YAML."
+                    : `${diffTitle} Currently ${count} selected.`}
+                </div>
+              </div>
+            }
+          >
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={!diffEnabled}
+              onClick={onDiff}
+            >
+              <Diff className="h-3 w-3" />
+              Diff
+            </Button>
+          </Tooltip>
         ) : null}
-        <Button variant="danger" size="xs" onClick={onDelete}>
-          <Trash2 className="h-3 w-3" />
-          Delete selected
-        </Button>
+        <Tooltip
+          side="bottom"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">
+                {canDelete ? "Delete selected" : "Not permitted"}
+              </div>
+              <div>
+                {canDelete
+                  ? "Permanently delete the selected resources. You will be asked to confirm; this cannot be undone."
+                  : "You do not have permission to delete these resources."}
+              </div>
+            </div>
+          }
+        >
+          <Button variant="danger" size="xs" disabled={!canDelete} onClick={onDelete}>
+            <Trash2 className="h-3 w-3" />
+            Delete selected
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

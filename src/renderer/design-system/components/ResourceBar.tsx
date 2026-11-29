@@ -6,7 +6,7 @@ type Scheme = "utilization" | "count" | "quiet";
 
 function barColor(percent: number, scheme: Scheme): string {
   // "count" is Radar's pod-count bar: neutral blue, amber only at the edge.
-  if (scheme === "count") return percent > 90 ? "bg-status-warning-fill" : "bg-sky-500";
+  if (scheme === "count") return percent > 90 ? "bg-status-warning-fill" : "bg-status-info-fill";
   if (scheme === "quiet") return percent >= 90 ? "bg-status-warning-fill" : "bg-status-success-fill";
   if (percent > 85) return "bg-status-error-fill";
   if (percent > 60) return "bg-status-warning-fill";
@@ -62,7 +62,7 @@ export function ResourceBar({
 
   const numbers = (
     <div className="flex min-w-0 items-baseline justify-between gap-1">
-      <span className="min-w-0 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+      <span className="min-w-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-secondary">
         {used}
         <span className="text-theme-text-tertiary"> / {total}</span>
       </span>
@@ -77,7 +77,7 @@ export function ResourceBar({
   const body =
     layout === "inline" ? (
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="shrink-0 whitespace-nowrap font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+        <span className="shrink-0 whitespace-nowrap font-mono text-[length:var(--type-meta)] text-theme-text-secondary">
           {used}
           <span className="text-theme-text-tertiary"> / {total}</span>
         </span>

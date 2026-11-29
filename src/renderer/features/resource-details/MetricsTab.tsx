@@ -122,11 +122,11 @@ function MetricCard({
   return (
     <div className="card-inner-lg min-w-0">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[calc(12px*var(--font-scale))] font-medium text-theme-text-secondary">
+        <span className="flex items-center gap-1.5 text-[length:var(--type-chrome)] font-medium text-theme-text-secondary">
           {icon}
           {label}
         </span>
-        <span className="font-mono text-[calc(16px*var(--font-scale))] font-semibold tabular-nums text-theme-text-primary">
+        <span className="font-mono text-[length:var(--type-title)] font-semibold tabular-nums text-theme-text-primary">
           {current === undefined ? "–" : format(current)}
         </span>
       </div>
@@ -267,14 +267,14 @@ export function MetricsTab({
     <div className="space-y-3 p-3">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <Cpu className="h-4 w-4 shrink-0 text-accent-text" />
-        <span className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">Live resource usage</span>
+        <span className="text-[length:var(--type-ui)] font-medium text-theme-text-primary">Live resource usage</span>
         <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
           {formatTimestamp(sampleTime)} · sampled every {history?.intervalSeconds ?? 30}s · kept {keptLabel}
         </span>
       </div>
 
       {history?.collectionError ? (
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(11px*var(--font-scale))] leading-relaxed text-status-warning">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
           <span className="font-medium">Metrics collection error:</span>{" "}
           <span className="break-all">{history.collectionError}</span>
         </div>
@@ -287,7 +287,7 @@ export function MetricsTab({
       ) : null}
 
       {!latest ? (
-        <div className="card-inner-lg text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-tertiary">
+        <div className="card-inner-lg text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
           No sample has been collected for this {isPod ? "Pod" : "Node"} yet. mLens reads metrics.k8s.io every 30
           seconds while this tab is open; a Pod that has not started, or a kubelet metrics-server cannot reach,
           produces no sample at all.
@@ -337,7 +337,7 @@ export function MetricsTab({
             Containers
           </div>
           {containerNames.length === 0 ? (
-            <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
               metrics-server has not reported a container for this Pod yet.
             </div>
           ) : (
@@ -353,7 +353,7 @@ export function MetricsTab({
               return (
                 <div key={containerName} className="card-inner-lg min-w-0">
                   <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                    <span className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {containerName}
                     </span>
                     <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">

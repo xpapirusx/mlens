@@ -5,9 +5,8 @@ renderer utilities. P0 and P1 both run against a **real minikube cluster**;
 there are no Kubernetes API mocks. Local tests use a real temporary kubeconfig
 pointing at an unreachable endpoint.
 
-Open gaps are tracked in [`TEST_BACKLOG.md`](./TEST_BACKLOG.md). The P2 manual
-checklist is [`P1_P2.md`](./P1_P2.md). The Freelens test-parity plan (what to
-port and why) is [`TEST_PLAN_FREELENS.md`](./TEST_PLAN_FREELENS.md).
+What is automated, what remains manual and the open infrastructure gaps are
+listed below.
 
 ## Commands
 

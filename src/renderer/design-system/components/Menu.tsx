@@ -101,7 +101,7 @@ export function Menu({
             tabIndex={-1}
             aria-hidden={closing || undefined}
             className={cn(
-              "menu-surface fixed z-[90] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none",
+              "menu-surface fixed z-[var(--z-dropdown)] max-h-[min(70vh,36rem)] overflow-y-auto p-1 outline-none",
               closing ? "motion-menu-out pointer-events-none" : "motion-menu",
               className,
             )}

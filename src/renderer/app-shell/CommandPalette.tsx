@@ -363,7 +363,7 @@ export function CommandPalette({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[96] flex items-start justify-center bg-black/35 px-6 pt-[12vh] backdrop-blur-[1px]"
+      className="fixed inset-0 z-[var(--z-palette)] flex items-start justify-center bg-black/35 px-6 pt-[12vh] backdrop-blur-[1px]"
       onPointerDown={onClose}
     >
       <div
@@ -439,7 +439,7 @@ export function CommandPalette({
                     onMouseEnter={() => setIndex(commandIndex)}
                     onClick={() => run(command)}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[calc(12px*var(--font-scale))] focus-ring",
+                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[length:var(--type-chrome)] focus-ring",
                       commandIndex === index
                         ? "selection-strong text-theme-text-primary"
                         : "text-theme-text-secondary",

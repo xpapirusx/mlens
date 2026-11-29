@@ -88,7 +88,7 @@ export function YamlDraftDiffDialog({
     >
       <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
             Left: baseline · Right: draft
           </span>
           <div className="ml-auto flex items-center gap-1.5">

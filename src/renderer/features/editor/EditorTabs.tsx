@@ -138,7 +138,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             }}
             title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
             className={cn(
-              "group/tab relative flex h-7 min-w-[6.5rem] max-w-[14rem] flex-1 items-center gap-1 rounded-t border border-b-0 px-2 text-[calc(11px*var(--font-scale))] transition-colors",
+              "group/tab relative flex h-7 min-w-[6.5rem] max-w-[14rem] flex-1 items-center gap-1 rounded-t border border-b-0 px-2 text-[length:var(--type-meta)] transition-colors",
               isActive
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
                 : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",

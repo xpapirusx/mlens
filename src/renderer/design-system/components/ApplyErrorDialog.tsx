@@ -55,7 +55,7 @@ export function ApplyErrorDialog({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-black/45 p-8 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-[var(--z-error)] flex items-start justify-center overflow-y-auto bg-black/45 p-8 backdrop-blur-[1px]">
       <div
         ref={panelRef}
         role="dialog"
@@ -68,10 +68,10 @@ export function ApplyErrorDialog({
         <div className="flex shrink-0 items-start gap-3 border-b border-theme-border px-5 py-4">
           <CircleExclamationPoint className="mt-0.5 h-4 w-4 shrink-0 text-status-error" />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
+            <h2 className="truncate text-[length:var(--type-title)] font-semibold text-theme-text-primary">
               {error.title}
             </h2>
-            <p className="mt-0.5 text-xs text-theme-text-tertiary">{error.hint ?? DEFAULT_HINT}</p>
+            <p className="mt-0.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">{error.hint ?? DEFAULT_HINT}</p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close error dialog">
             <X className="h-4 w-4" />
@@ -79,7 +79,7 @@ export function ApplyErrorDialog({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <pre className="max-h-[52vh] select-text overflow-auto whitespace-pre-wrap break-words rounded-lg border border-theme-border bg-theme-elevated p-3 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary">
+          <pre className="max-h-[52vh] select-text overflow-auto whitespace-pre-wrap break-words rounded-lg border border-theme-border bg-theme-elevated p-3 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary">
             {error.message}
           </pre>
         </div>

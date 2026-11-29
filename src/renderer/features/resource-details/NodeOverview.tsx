@@ -58,9 +58,9 @@ function Banner({
       ? "border-status-error-border bg-status-error-bg text-status-error"
       : tone === "warning"
         ? "border-status-warning-border bg-status-warning-bg text-status-warning"
-        : "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+        : "border-status-info-border bg-status-info-bg text-status-info";
   return (
-    <div className={`rounded-lg border px-3 py-2 text-[calc(12px*var(--font-scale))] leading-relaxed ${palette}`}>
+    <div className={`rounded-lg border px-3 py-2 text-[length:var(--type-chrome)] leading-relaxed ${palette}`}>
       <div className="font-medium">{title}</div>
       {children ? <div className="mt-1 space-y-0.5">{children}</div> : null}
     </div>
@@ -219,7 +219,7 @@ function NodePodsSection({
           <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
             <Box />
           </span>
-          <span className="truncate text-[calc(13px*var(--font-scale))] font-medium">
+          <span className="truncate text-[length:var(--type-ui)] font-medium">
             Pods on this node
           </span>
           <span className="ml-1 rounded bg-theme-elevated px-1 py-px font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -262,24 +262,24 @@ function NodePodsSection({
                     title={`Open Pod ${key}`}
                   >
                     <span className={`badge-sm shrink-0 ${toneClass(status.tone)}`}>{status.text}</span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {pod.metadata?.name}
                     </span>
-                    <span className="shrink-0 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
+                    <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-tertiary">{pod.metadata?.namespace}</span>
                   </button>
                 );
               })}
               {matching.length > visible.length ? (
                 <button
                   type="button"
-                  className="mt-1 w-full rounded-md border border-theme-border-subtle px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover"
+                  className="mt-1 w-full rounded-md border border-theme-border-subtle px-2 py-1 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover"
                   onClick={() => setExpanded(true)}
                 >
                   Show all {matching.length} {term ? "matching " : ""}pods
                 </button>
               ) : null}
               {truncated ? (
-                <div className="pt-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+                <div className="pt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
                   The API truncated this list at {PODS_LIMIT} pods.
                 </div>
               ) : null}
@@ -391,7 +391,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
           <div className="mt-3 flex items-center gap-2 border-t border-theme-border-subtle pt-2.5">
             <button
               type="button"
-              className="flex h-7 items-center gap-1.5 rounded-lg border border-theme-border-light bg-theme-elevated px-2.5 text-[calc(11px*var(--font-scale))] font-medium text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+              className="flex h-7 items-center gap-1.5 rounded-lg border border-theme-border-light bg-theme-elevated px-2.5 text-[length:var(--type-meta)] font-medium text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
               onClick={onToggleCordon}
             >
               <Ban className="h-3 w-3" />
@@ -420,7 +420,6 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                 key={`${address.type}-${address.address}`}
                 label={address.type}
                 value={address.address}
-                mono
                 copyable
               />
             ))}
@@ -464,7 +463,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
               );
             })}
             {metrics.timestamp ? (
-              <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+              <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
                 Last updated {formatTimestamp(metrics.timestamp)}
               </div>
             ) : null}

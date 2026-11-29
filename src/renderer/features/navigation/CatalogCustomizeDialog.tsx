@@ -260,7 +260,7 @@ export function CatalogCustomizeDialog({
               )}
               style={{ paddingLeft: 8 + row.level * 18 }}
             >
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[calc(12px*var(--font-scale))] text-theme-text-secondary">
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[length:var(--type-chrome)] text-theme-text-secondary">
                 <input
                   type="checkbox"
                   checked={checked}
@@ -314,7 +314,7 @@ export function CatalogCustomizeDialog({
                   type="button"
                   className={cn(
                     "flex h-6 w-6 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
-                    pinned.includes(row.groupId) && "text-amber-500",
+                    pinned.includes(row.groupId) && "text-favorite",
                   )}
                   title={pinned.includes(row.groupId) ? "Unpin group" : "Pin group to the top"}
                   onClick={() => togglePin(row.groupId)}
@@ -326,7 +326,7 @@ export function CatalogCustomizeDialog({
           );
         })}
         {visible.length === 0 ? (
-          <div className="px-3 py-6 text-center text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div className="px-3 py-6 text-center text-[length:var(--type-meta)] text-theme-text-tertiary">
             Nothing matches “{search}”.
           </div>
         ) : null}

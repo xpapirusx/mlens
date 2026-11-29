@@ -49,7 +49,7 @@ export function Field({
     <FieldLabelContext.Provider value={label}>
       <label className={cn("flex items-start justify-between gap-6 px-4 py-3", className)}>
         <div className="min-w-0">
-          <div className="text-[calc(12px*var(--font-scale))] font-medium text-theme-text-primary">
+          <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
             {label}
           </div>
           {hint ? (
@@ -65,7 +65,7 @@ export function Field({
 }
 
 const CONTROL_CLASS =
-  "h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary transition-colors hover:border-theme-border-light focus:outline-none focus-ring disabled:cursor-default disabled:opacity-50";
+  "h-8 rounded-md border border-theme-border bg-theme-elevated px-2 text-[length:var(--type-chrome)] text-theme-text-primary transition-colors hover:border-theme-border-light focus:outline-none focus-ring disabled:cursor-default disabled:opacity-50";
 
 export function Select({
   className,
@@ -90,7 +90,7 @@ export function TextArea({
       {...props}
       className={cn(
         CONTROL_CLASS,
-        "h-24 w-[min(30rem,52vw)] resize-y py-1.5 font-mono text-[calc(11px*var(--font-scale))] leading-relaxed",
+        "h-24 w-[min(30rem,52vw)] resize-y py-1.5 font-mono text-[length:var(--type-meta)] leading-relaxed",
         className,
       )}
     />
@@ -159,13 +159,13 @@ export function Switch({
       aria-label={accessibleLabel}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative h-5 w-9 rounded-full transition-colors focus-ring",
+        "relative h-6 w-10 rounded-full transition-colors focus-ring",
         checked ? "bg-skyhook-500" : "bg-theme-active",
       )}
     >
       <span
         className={cn(
-          "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all",
+          "absolute top-0.5 h-5 w-5 rounded-full bg-[var(--text-primary)] shadow-sm transition-all",
           checked ? "left-[18px]" : "left-0.5",
         )}
       />

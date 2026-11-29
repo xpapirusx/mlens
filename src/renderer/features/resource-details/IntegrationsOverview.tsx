@@ -595,7 +595,7 @@ function rowsSection(
           {rows.map((row, index) => (
             <div
               key={`${row.title}-${index}`}
-              className="border-b-subtle px-2.5 py-1.5 text-[calc(11px*var(--font-scale))] last:border-0"
+              className="border-b-subtle px-2.5 py-1.5 text-[length:var(--type-meta)] last:border-0"
             >
               <div className="truncate font-mono text-theme-text-primary" title={row.title}>
                 {row.title}

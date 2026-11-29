@@ -129,10 +129,10 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </div>
           </div>
           <div className="text-center">
-            <div className="text-[calc(16px*var(--font-scale))] font-semibold text-theme-text-primary">
+            <div className="text-[length:var(--type-title)] font-semibold text-theme-text-primary">
               Connecting to {cluster?.name ?? "cluster"}
             </div>
-            <div className="mt-0.5 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{cluster?.context}</div>
+            <div className="mt-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{cluster?.context}</div>
             {cluster?.server ? (
               <div className="mt-0.5 w-full break-all text-center font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
                 {cluster.server}
@@ -155,7 +155,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           >
             {percent}%
           </div>
-          <div aria-live="polite" className="w-full space-y-1.5 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+          <div aria-live="polite" className="w-full space-y-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
             {CONNECT_STEPS.map((step, index) => {
               const done = index < stepIndex;
               const current = index === stepIndex && stage !== "done";
@@ -191,7 +191,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             })}
           </div>
           <div className="flex w-full items-center justify-between">
-            <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{percent}%</span>
+            <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{percent}%</span>
             <Button variant="ghost" size="sm" onClick={cancelConnection}>
               Cancel
             </Button>
@@ -220,7 +220,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
               <ServerCrash className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[calc(15px*var(--font-scale))] font-semibold text-theme-text-primary">
+              <div className="text-[length:var(--type-title)] font-semibold text-theme-text-primary">
                 Cannot connect to {cluster?.name ?? "cluster"}
               </div>
               <div className="mt-0.5 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -230,7 +230,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </div>
           </div>
           <div className="px-5 py-4">
-            <pre className="max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg border border-theme-border bg-theme-elevated p-3 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary">
+            <pre className="max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded-lg border border-theme-border bg-theme-elevated p-3 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary">
               {message}
             </pre>
           </div>

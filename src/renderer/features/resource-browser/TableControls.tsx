@@ -79,7 +79,7 @@ export function NamespacePicker({
           aria-expanded={open}
           aria-label={`Namespace scope: ${label}`}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-elevated px-[25px] text-[calc(14px*var(--font-scale))] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
+            "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-2.5 text-[length:var(--type-body)] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
             "max-w-[16rem]",
             open && "ring-1 ring-skyhook-500/50",
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
@@ -112,7 +112,7 @@ export function NamespacePicker({
                 if (!target || selected.has(target)) return;
                 onChange([...value, target]);
               }}
-              className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated pl-8 pr-2 text-xs text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+              className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated pl-8 pr-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
             />
           </div>
           <button
@@ -152,7 +152,7 @@ export function NamespacePicker({
           <div className="mt-1 flex items-center justify-between border-t border-theme-border pt-1">
             <button
               type="button"
-              className="rounded px-2 py-1 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+              className="rounded px-2 py-1 text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
               aria-pressed={showSystemNamespaces}
               onClick={() => onShowSystemNamespacesChange(!showSystemNamespaces)}
             >
@@ -160,7 +160,7 @@ export function NamespacePicker({
             </button>
             <button
               type="button"
-              className="rounded px-2 py-1 text-[calc(11px*var(--font-scale))] font-medium text-accent-text hover:underline"
+              className="rounded px-2 py-1 text-[length:var(--type-meta)] font-medium text-accent-text hover:underline"
               onClick={close}
             >
               Done
@@ -213,7 +213,7 @@ export function ColumnPicker({
           <button
             type="button"
             onClick={toggle}
-            className={cn("shell-icon-button", open && "bg-theme-hover text-theme-text-primary")}
+            className={cn("shell-icon-button h-8 w-8", open && "bg-theme-hover text-theme-text-primary")}
             aria-label="Choose columns"
             aria-haspopup="menu"
             aria-expanded={open}
@@ -246,7 +246,7 @@ export function ColumnPicker({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Filter columns…"
                 aria-label="Filter columns"
-                className="h-6 w-full rounded border border-theme-border bg-theme-elevated pl-7 pr-2 text-xs text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+                className="h-6 w-full rounded-md border border-theme-border bg-theme-elevated pl-7 pr-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
               />
             </div>
           ) : null}
@@ -282,9 +282,10 @@ export function ColumnPicker({
                     <button
                       type="button"
                       title={pinned?.has(column.key) ? "Unpin column" : "Pin column to the left"}
+                      aria-label={pinned?.has(column.key) ? "Unpin column" : "Pin column to the left"}
                       className={cn(
                         "shrink-0 rounded p-0.5 hover:bg-theme-hover hover:text-theme-text-primary",
-                        pinned?.has(column.key) ? "text-amber-500" : "text-theme-text-tertiary",
+                        pinned?.has(column.key) ? "text-favorite" : "text-theme-text-tertiary",
                       )}
                       onClick={() => onTogglePin(column.key)}
                     >
@@ -296,6 +297,7 @@ export function ColumnPicker({
                       <button
                         type="button"
                         title="Move column up"
+                        aria-label="Move column up"
                         className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
                         onClick={() => onMove(column.key, "up")}
                       >
@@ -304,6 +306,7 @@ export function ColumnPicker({
                       <button
                         type="button"
                         title="Move column down"
+                        aria-label="Move column down"
                         className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
                         onClick={() => onMove(column.key, "down")}
                       >
@@ -321,7 +324,7 @@ export function ColumnPicker({
           <div className="mt-1 border-t border-theme-border pt-1">
             <button
               type="button"
-              className="w-full rounded px-2 py-1.5 text-left text-[calc(11px*var(--font-scale))] text-theme-text-tertiary hover:bg-theme-elevated hover:text-theme-text-primary"
+              className="w-full rounded px-2 py-1.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary hover:bg-theme-elevated hover:text-theme-text-primary"
               onClick={close}
             >
               Close

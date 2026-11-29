@@ -13,9 +13,9 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  xs: "h-6 px-2 text-[calc(11px*var(--font-scale))] gap-1",
-  sm: "h-7 px-2.5 text-xs gap-1.5",
-  md: "h-8 px-3 text-[calc(13px*var(--font-scale))] gap-1.5",
+  xs: "h-6 px-2 text-[length:var(--type-meta)] gap-1",
+  sm: "h-7 px-2.5 text-[length:var(--type-chrome)] gap-1.5",
+  md: "h-8 px-3 text-[length:var(--type-ui)] gap-1.5",
   icon: "h-7 w-7 justify-center",
 };
 
@@ -30,7 +30,7 @@ export function Button({ variant = "secondary", size = "md", className, children
     <button
       type="button"
       className={cn(
-        "inline-flex items-center whitespace-nowrap font-medium transition-colors disabled:opacity-50",
+        "inline-flex items-center whitespace-nowrap font-medium transition-colors duration-[var(--duration-hover)] disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
         className,

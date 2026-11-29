@@ -370,7 +370,7 @@ export function ResourceMapTab({
             action={
               <button
                 type="button"
-                className="rounded border border-theme-border px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary hover:bg-theme-hover"
+                className="rounded border border-theme-border px-2 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
                 onClick={onRetry}
               >
                 Retry
@@ -512,7 +512,7 @@ export function ResourceMapTab({
                     </span>
                   </span>
                 </div>
-                <div className="truncate font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">
+                <div className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                   {node.name}
                 </div>
               </button>

@@ -79,10 +79,10 @@ export function Tabs<T extends string>({
             className={cn(
               "flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-colors focus-ring",
               underline
-                ? "border-b-2 border-transparent px-2 py-1.5 text-[calc(13px*var(--font-scale))]"
+                ? "border-b-2 border-transparent px-2 py-1.5 text-[length:var(--type-ui)]"
                 : compact
-                  ? "px-2 py-1.5 text-[calc(11px*var(--font-scale))]"
-                  : "px-2.5 py-2 text-[calc(13px*var(--font-scale))]",
+                  ? "px-2 py-1.5 text-[length:var(--type-meta)]"
+                  : "px-2.5 py-2 text-[length:var(--type-ui)]",
               underline
                 ? active
                   ? "border-skyhook-500 text-theme-text-primary"

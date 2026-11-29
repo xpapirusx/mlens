@@ -70,7 +70,7 @@ function StatusCell({ object, kind }: { object: AnyObject; kind: string }) {
       <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", toneDotClass(status.tone))} />
       <span
         className={cn(
-          "inline-block max-w-full truncate text-[calc(12px*var(--font-scale))] font-medium",
+          "inline-block max-w-full truncate text-[length:var(--type-body)] font-medium",
           toneTextClass(status.tone),
         )}
       >
@@ -114,7 +114,7 @@ function AgeCell({ object }: { object: AnyObject }) {
       content={
         <div className="space-y-0.5">
           <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
-          <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{formatTimestamp(timestamp)}</div>
+          <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{formatTimestamp(timestamp)}</div>
         </div>
       }
     >
@@ -426,7 +426,7 @@ function PodSecurityTooltip({ posture }: { posture: PodSecurityPosture }) {
         <div className="space-y-1.5">
           {containers.map((container) => (
             <div key={`${container.init ? "init-" : ""}${container.name}`}>
-              <div className="break-all text-[calc(11px*var(--font-scale))] text-theme-text-secondary">
+              <div className="break-all text-[length:var(--type-meta)] text-theme-text-secondary">
                 {container.init ? <span className="text-theme-text-tertiary">init · </span> : null}
                 {container.name}
               </div>
@@ -436,7 +436,7 @@ function PodSecurityTooltip({ posture }: { posture: PodSecurityPosture }) {
         </div>
       ) : null}
       {!posture.configured ? (
-        <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+        <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
           No securityContext on the pod or its containers; the runtime and image defaults apply.
         </div>
       ) : null}
@@ -456,7 +456,7 @@ function PodSecurityCell({ object }: { object: AnyObject }) {
     <Tooltip content={<PodSecurityTooltip posture={posture} />} side="bottom" delay={140} wrapperClassName="min-w-0">
       <span
         className={cn(
-          "block truncate text-[calc(12px*var(--font-scale))] font-medium",
+          "block truncate text-[length:var(--type-body)] font-medium",
           toneTextClass(posture.tone),
         )}
       >
@@ -561,8 +561,8 @@ function PodUsageCell({
       <div className="space-y-1.5">
         {shown.map((row) => (
           <div key={row.name} className="space-y-0.5">
-            <div className="truncate text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">{row.name}</div>
-            <div className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary">{row.detail}</div>
+            <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{row.name}</div>
+            <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{row.detail}</div>
           </div>
         ))}
         {remaining > 0 ? (
@@ -573,18 +573,18 @@ function PodUsageCell({
       </div>
       {nodeName ? (
         <div className="space-y-0.5 border-t border-theme-border/50 pt-1">
-          <div className="truncate text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">Node {nodeName}</div>
+          <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">Node {nodeName}</div>
           {nodeUsedPct !== undefined && podSharePct !== undefined && (nodeUsage ?? 0) > 0 ? (
             <div
               className={cn(
-                "font-mono text-[calc(11px*var(--font-scale))]",
+                "font-mono text-[length:var(--type-meta)]",
                 nodeUsedPct >= 90 ? "text-status-warning" : "text-theme-text-secondary",
               )}
             >
               {formatPercent(nodeUsedPct)} used · this pod {formatPercent(podSharePct)}
             </div>
           ) : (
-            <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">node metrics unavailable</div>
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">node metrics unavailable</div>
           )}
         </div>
       ) : null}
@@ -594,7 +594,7 @@ function PodUsageCell({
   if (mode === "none") {
     return (
       <Tooltip content={tooltip} wrapperClassName="min-w-0" delay={200}>
-        <span className="font-mono text-[calc(11px*var(--font-scale))] text-theme-text-secondary">{formats(usage)}</span>
+        <span className="font-mono text-[length:var(--type-chrome)] text-theme-text-secondary">{formats(usage)}</span>
       </Tooltip>
     );
   }
@@ -990,7 +990,7 @@ function WarningsCell({ object, context }: { object: AnyObject; context?: CellCo
     >
       <span className="inline-flex items-center gap-1 text-status-warning">
         <TriangleExclamationPoint className="h-3.5 w-3.5" />
-        <span className="font-mono text-[calc(11px*var(--font-scale))]">{entry.count}</span>
+        <span className="font-mono text-[length:var(--type-meta)]">{entry.count}</span>
       </span>
     </Tooltip>
   );
@@ -2465,7 +2465,7 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
 function taintEffectDot(effect: string): string {
   if (effect === "NoExecute") return "bg-status-error-fill";
   if (effect === "NoSchedule") return "bg-status-warning-fill";
-  return "bg-sky-500";
+  return "bg-status-info-fill";
 }
 
 /** Hover card for a node's taints: colour dot + `key=value:effect`, wrapping. */
@@ -2475,7 +2475,7 @@ export function NodeTaintsTooltip({ taints }: { taints: NodeTaint[] }) {
       {taints.map((taint, index) => (
         <div
           key={`${taint.text}-${index}`}
-          className="flex items-start gap-1.5 font-mono text-[calc(11px*var(--font-scale))] leading-snug"
+          className="flex items-start gap-1.5 font-mono text-[length:var(--type-meta)] leading-snug"
         >
           <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${taintEffectDot(taint.effect)}`} />
           <span className="min-w-0 break-all text-theme-text-secondary">{taint.text}</span>

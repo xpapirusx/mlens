@@ -31,6 +31,8 @@ import { resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { formatAge, formatTimestamp } from "../../lib/format";
+import { copyText } from "../../lib/clipboard";
+import { useResourceAccess } from "../../lib/use-resource-access";
 import { cn } from "../../lib/cn";
 import { Spinner } from "../../design-system/components/Spinner";
 import { InlineError } from "../../design-system/components/EmptyState";
@@ -164,6 +166,18 @@ export function ResourceDetails({
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
+  const apiResource = resources.find(
+    (entry) => entry.apiVersion === refKey.apiVersion && entry.kind === refKey.kind,
+  );
+  const access = useResourceAccess({
+    clusterId,
+    group: apiResource?.group ?? "",
+    resource: apiResource?.plural ?? "",
+    namespace: refKey.namespace,
+    enabled: Boolean(apiResource),
+  });
+  const canDelete = access.delete !== false;
+  const canPatch = access.patch !== false;
   // Unmounting the YAML tab (inner tab or another resource) must not lose the
   // buffer; the key also keeps one resource's draft out of the next resource.
   const yamlDraftKey = paneYamlDraftKey(clusterId, details.ref);
@@ -418,6 +432,52 @@ export function ResourceDetails({
     caps.imageEditable;
   const fullHeightTab = tab === "yaml" || tab === "logs" || tab === "files" || tab === "map";
 
+  const detailTabs = useMemo(() => {
+    if (isHelmRelease) return [{ id: "overview" as const, label: "Overview" }];
+    return [
+      { id: "overview" as const, label: "Overview" },
+      { id: "details" as const, label: "Details" },
+      ...(showEventsTab
+        ? [{
+            id: "events" as const,
+            label: "Events",
+            badge: eventCount > 0 ? (
+              <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                {eventCount}
+              </span>
+            ) : null,
+          }]
+        : []),
+      ...(showRelatedTab
+        ? [{
+            id: "related" as const,
+            label: "Related",
+            badge: relatedCount > 0 ? (
+              <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                {relatedCount}
+              </span>
+            ) : null,
+          }]
+        : []),
+      ...(mapTabEnabled ? [{ id: "map" as const, label: "Map" }] : []),
+      ...(isPod && !logsInDock ? [{ id: "logs" as const, label: "Logs" }] : []),
+      ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
+      { id: "yaml" as const, label: "YAML" },
+      ...(filesAvailable ? [{ id: "files" as const, label: "Files" }] : []),
+    ] as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>;
+  }, [
+    isHelmRelease,
+    showEventsTab,
+    eventCount,
+    showRelatedTab,
+    relatedCount,
+    mapTabEnabled,
+    isPod,
+    isNode,
+    logsInDock,
+    filesAvailable,
+  ]);
+
   const actionTarget = () => ({
     clusterId,
     apiVersion: details.ref.apiVersion,
@@ -606,8 +666,9 @@ export function ResourceDetails({
             {isHelmRelease ? null : (
               <DetailIcon
                 icon={<Trash2 />}
-                title="Delete resource"
+                title={canDelete ? "Delete resource" : "You do not have permission to delete this resource"}
                 danger
+                disabled={!canDelete}
                 onClick={() => {
                   setDialogError(null);
                   setConfirmDelete(true);
@@ -638,7 +699,7 @@ export function ResourceDetails({
         <div className="flex items-center gap-2 px-3 pb-2 pt-1">
           <div className="group/name flex min-w-0 items-center gap-0.5">
             <h2
-              className="min-w-0 truncate text-[calc(16px*var(--font-scale))] font-semibold text-theme-text-primary"
+              className="min-w-0 truncate text-[length:var(--type-title)] font-semibold text-theme-text-primary"
               title={details.ref.name}
             >
               {details.ref.name}
@@ -648,12 +709,7 @@ export function ResourceDetails({
               title="Copy name"
               aria-label="Copy resource name"
               className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/name:opacity-100"
-              onClick={() =>
-                void navigator.clipboard.writeText(details.ref.name).then(
-                  () => toast.success("Name copied", details.ref.name),
-                  () => toast.error("Cannot access the clipboard"),
-                )
-              }
+              onClick={() => copyText(details.ref.name, "Name copied")}
             >
               <Copy className="h-3 w-3" />
             </button>
@@ -686,41 +742,7 @@ export function ResourceDetails({
             )}
             value={tab}
             onChange={(next) => setPaneTab(clusterId, paneId, next)}
-            tabs={((isHelmRelease ? [
-              { id: "overview", label: "Overview" },
-            ] : [
-              { id: "overview", label: "Overview" },
-              { id: "details", label: "Details" },
-              ...(showEventsTab
-                ? [{
-                    id: "events" as const,
-                    label: "Events",
-                    badge: eventCount > 0 ? (
-                      <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
-                        {eventCount}
-                      </span>
-                    ) : null,
-                  }]
-                : []),
-              ...(showRelatedTab
-                ? [{
-                    id: "related" as const,
-                    label: "Related",
-                    badge: relatedCount > 0 ? (
-                      <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
-                        {relatedCount}
-                      </span>
-                    ) : null,
-                  }]
-                : []),
-              ...(mapTabEnabled ? [{ id: "map" as const, label: "Map" }] : []),
-              ...(isPod && !logsInDock
-                ? [{ id: "logs" as const, label: "Logs" }]
-                : []),
-              ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
-              { id: "yaml", label: "YAML" },
-              ...(filesAvailable ? [{ id: "files" as const, label: "Files" }] : []),
-            ]) as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>)}
+            tabs={detailTabs}
           />
 
           {hasActions ? (
@@ -782,6 +804,7 @@ export function ResourceDetails({
                   icon={<Ban />}
                   label={object?.spec?.unschedulable ? "Uncordon" : "Cordon"}
                   busy={actionBusy === "cordon"}
+                  disabled={!canPatch}
                   onClick={() => {
                     setDialogError(null);
                     setCordonConfirm(true);
@@ -803,6 +826,7 @@ export function ResourceDetails({
                     icon={<Scale />}
                     label="Scale"
                     busy={actionBusy === "scale"}
+                    disabled={!canPatch}
                     onClick={() => void openScaleDialog()}
                   />
                 ) : null}
@@ -812,6 +836,7 @@ export function ResourceDetails({
                     icon={<RotateCcw />}
                     label="Restart"
                     busy={actionBusy === "restart"}
+                    disabled={!canPatch}
                     onClick={() => {
                       if (isDeploymentPaused(object)) {
                         toast.error("Rollout is paused", "Resume the rollout before restarting it.");
@@ -828,6 +853,7 @@ export function ResourceDetails({
                     icon={isDeploymentPaused(object) ? <Play /> : <Pause />}
                     label={isDeploymentPaused(object) ? "Resume rollout" : "Pause rollout"}
                     busy={actionBusy === "pause"}
+                    disabled={!canPatch}
                     onClick={() => void togglePause()}
                   />
                 ) : null}
@@ -837,6 +863,7 @@ export function ResourceDetails({
                     icon={isSuspended(object) ? <Play /> : <Pause />}
                     label={isSuspended(object) ? "Resume" : "Suspend"}
                     busy={actionBusy === "suspend"}
+                    disabled={!canPatch}
                     onClick={() => void toggleSuspend()}
                   />
                 ) : null}
@@ -846,6 +873,7 @@ export function ResourceDetails({
                     icon={<Play />}
                     label="Trigger"
                     busy={actionBusy === "trigger"}
+                    disabled={!canPatch}
                     onClick={() => void trigger()}
                   />
                 ) : null}
@@ -854,6 +882,7 @@ export function ResourceDetails({
                   <DetailAction
                     icon={<Box />}
                     label="Set image"
+                    disabled={!canPatch}
                     onClick={() => setSetImageOpen(true)}
                   />
                 ) : null}
@@ -1205,7 +1234,7 @@ function LogsAction({
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
-            "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
+            "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[length:var(--type-meta)] font-medium transition-colors [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
             actionToneFor("Logs"),
             open && "bg-status-info-bg",
           )}
@@ -1326,22 +1355,26 @@ function DetailAction({
   label,
   onClick,
   busy,
+  disabled,
+  disabledReason,
   title,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
   busy?: boolean;
+  disabled?: boolean;
+  disabledReason?: string;
   title?: string;
 }) {
-  return (
+  const button = (
     <button
       type="button"
-      disabled={busy}
+      disabled={busy || disabled}
       onClick={onClick}
       title={title}
       className={cn(
-        "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[calc(11px*var(--font-scale))] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
+        "flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[length:var(--type-meta)] font-medium transition-colors disabled:opacity-40 [&>svg]:h-3.5 [&>svg]:w-3.5 focus-ring",
         actionToneFor(label),
       )}
     >
@@ -1349,6 +1382,9 @@ function DetailAction({
       {label}
     </button>
   );
+  const blockedReason =
+    disabledReason ?? (disabled ? "You do not have permission to perform this action." : undefined);
+  return blockedReason ? <Tooltip content={blockedReason}>{button}</Tooltip> : button;
 }
 
 /** Quiet action row: the tone lives in the icon/label, not in a filled pill. */

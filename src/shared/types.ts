@@ -823,6 +823,8 @@ export interface AppSettings {
   /** Kind order inside a group: group id → ordered `kind:<apiVersion>|<kind>` keys. */
   catalogKindOrder: Record<string, string[]>;
   sidebarGroupOrder: string[];
+  /** Catalog cluster-table column widths, keyed by column id. */
+  catalogColumnWidths: Record<string, number>;
   tableColumnWidths: Record<string, number>;
   tableColumnOrder: Record<string, string[]>;
   /** Last explicit sort per `<apiVersion>|<kind>`; absent = newest first. */
@@ -990,6 +992,23 @@ export interface SelfSubjectRulesResponse {
   resourceRules: RbacPolicyRule[];
   nonResourceRules: RbacPolicyRule[];
   incomplete: boolean;
+  evaluationError?: string;
+}
+
+/** SelfSubjectAccessReview for the current kubeconfig user. */
+export interface SelfSubjectAccessRequest {
+  clusterId: ClusterId;
+  verb: string;
+  resource: string;
+  /** API group; empty string for core. */
+  group?: string;
+  namespace?: string;
+}
+
+export interface SelfSubjectAccessResponse {
+  allowed: boolean;
+  denied?: boolean;
+  reason?: string;
   evaluationError?: string;
 }
 

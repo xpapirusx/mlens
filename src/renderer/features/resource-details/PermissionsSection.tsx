@@ -27,7 +27,7 @@ export function RulePreviewLine({ rule }: { rule: RbacPolicyRule }) {
   const showGroups = !isNonResource && groups.length > 0 && groups.some((group) => group !== "");
 
   return (
-    <div className="flex flex-wrap items-center gap-1 text-[calc(11px*var(--font-scale))]">
+    <div className="flex flex-wrap items-center gap-1 text-[length:var(--type-meta)]">
       {verbs.map((verb) => (
         <span key={verb} className={`badge-sm ${rbacVerbClass(verb)}`}>
           {verb}
@@ -114,7 +114,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
   return (
     <DetailSection title={title} icon={<Shield />} defaultOpen={blast.length > 0}>
       {blast.length > 0 ? (
-        <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[calc(12px*var(--font-scale))] text-status-warning">
+        <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">Blast radius</div>
           <div className="mt-1 text-xs">
             {variant === "pod"
@@ -135,7 +135,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
         </div>
       ) : null}
 
-      <div className="mb-3 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+      <div className="mb-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
         {directCount} direct binding{directCount === 1 ? "" : "s"} · {inheritedCount} inherited via group
         {inheritedCount === 1 ? "" : "s"} · {ruleCount} distinct rule{ruleCount === 1 ? "" : "s"}
         {data.truncated ? <span className="text-status-orange"> (truncated)</span> : null}
@@ -151,7 +151,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
             <RulePreviewLine key={index} rule={rule} />
           ))}
           {more > 0 ? (
-            <div className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
               +{more} more rule{more === 1 ? "" : "s"} — open the ServiceAccount to see the full grant.
             </div>
           ) : null}

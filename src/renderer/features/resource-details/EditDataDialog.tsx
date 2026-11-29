@@ -141,14 +141,14 @@ export function EditDataDialog({
               value={row.key}
               onChange={(event) => update(row.id, { key: event.target.value })}
               spellCheck={false}
-              className="h-8 w-full rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[calc(11px*var(--font-scale))] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500"
+              className="h-8 w-full rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500"
             />
             <textarea
               value={row.value}
               onChange={(event) => update(row.id, { value: event.target.value })}
               spellCheck={false}
               rows={2}
-              className="min-h-8 w-full resize-y rounded border border-theme-border bg-theme-elevated px-2 py-1 font-mono text-[calc(11px*var(--font-scale))] leading-relaxed text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500"
+              className="min-h-8 w-full resize-y rounded border border-theme-border bg-theme-elevated px-2 py-1 font-mono text-[length:var(--type-meta)] leading-relaxed text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500"
             />
             <button
               type="button"

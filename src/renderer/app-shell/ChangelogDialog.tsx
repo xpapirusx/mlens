@@ -138,7 +138,7 @@ export function ChangelogDialog({
       </div>
       <div
         ref={contentRef}
-        className="min-h-0 flex-1 space-y-1 overflow-y-auto px-5 py-4 text-[calc(12px*var(--font-scale))] leading-relaxed text-theme-text-secondary"
+        className="min-h-0 flex-1 space-y-1 overflow-y-auto px-5 py-4 text-[length:var(--type-chrome)] leading-relaxed text-theme-text-secondary"
       >
         {blocks.map((block, index) => {
           if (block.type === "version") {
@@ -151,7 +151,7 @@ export function ChangelogDialog({
                 key={index}
                 className="flex flex-wrap items-baseline gap-2 border-b border-theme-border pb-2 pt-5 first:pt-0"
               >
-                <span className="text-[calc(13px*var(--font-scale))] font-semibold text-theme-text-primary">
+                <span className="text-[length:var(--type-ui)] font-semibold text-theme-text-primary">
                   {name}
                 </span>
                 {current ? <span className="badge-sm status-healthy">current</span> : null}

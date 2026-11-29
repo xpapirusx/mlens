@@ -85,13 +85,13 @@ export function PresetDialog({
             ? "team=platform\nenv=staging\n\n# or paste YAML:\nlabels:\n  team: platform\n  env: staging"
             : "iReallyWantDeleteThis=true\n\n# or paste YAML:\nannotations:\n  iReallyWantDeleteThis: 'true'\n  cluster.x-k8s.io/delete-machine: 'true'"
         }
-        className="h-72 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[calc(11px*var(--font-scale))] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
+        className="h-72 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
       />
-      <p className="mt-2 text-[calc(11px*var(--font-scale))] text-theme-text-tertiary">
+      <p className="mt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
         Saved in mLens settings, not on the cluster. Applying writes a merge patch to each selected resource.
       </p>
       {!canSave ? (
-        <p className="mt-1 text-[calc(11px*var(--font-scale))] text-status-warning">
+        <p className="mt-1 text-[length:var(--type-meta)] text-status-warning">
           No valid {noun}s found. Use <span className="font-mono">key=value</span> or a YAML{" "}
           <span className="font-mono">{field}:</span> block.
         </p>

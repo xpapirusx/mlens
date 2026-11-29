@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Terminal } from "lucide-react";
 import { api, errorText } from "../../../lib/api";
-import { toast } from "../../../design-system/components/Toast";
+import { copyText } from "../../../lib/clipboard";
 import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
 import { useCatalogStore, useSettingsSlice } from "../../../stores/catalog-store";
@@ -447,11 +447,7 @@ export function LogsViewer({
   );
 
   const copyVisible = () => {
-    const text = visibleText();
-    void navigator.clipboard.writeText(text).then(
-      () => toast.success(`Copied ${displayEntries.length} log line${displayEntries.length === 1 ? "" : "s"}`),
-      () => toast.error("Cannot access the clipboard"),
-    );
+    copyText(visibleText(), `Copied ${displayEntries.length} log line${displayEntries.length === 1 ? "" : "s"}`);
   };
 
   const downloadVisible = () => {
@@ -755,7 +751,7 @@ export function LogsViewer({
               : connection === "error"
                 ? "bg-status-error-fill"
                 : connection === "ended" || connection === "paused"
-                  ? "bg-slate-500"
+                  ? "bg-theme-text-disabled"
                   : "animate-pulse bg-status-warning-fill",
           )}
         />

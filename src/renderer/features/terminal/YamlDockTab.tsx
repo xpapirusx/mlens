@@ -13,9 +13,9 @@ import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { cn } from "../../lib/cn";
 
 const BUTTON =
-  "rounded-md border border-theme-border bg-theme-elevated px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-40";
+  "rounded-md border border-theme-border bg-theme-elevated px-2 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-40";
 const BUTTON_PRIMARY =
-  "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-0.5 text-[calc(11px*var(--font-scale))] text-accent-text transition-colors hover:bg-skyhook-500/25 disabled:opacity-40";
+  "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-0.5 text-[length:var(--type-meta)] text-accent-text transition-colors hover:bg-skyhook-500/25 disabled:opacity-40";
 
 function documentCount(yaml: string): number {
   if (!yaml.trim()) return 0;
@@ -165,7 +165,7 @@ export function YamlDockTab({
     <div className={cn("flex h-full min-h-0 flex-col", !active && "hidden")}>
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-2">
         <FileCode className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
-        <span className="text-[calc(11px*var(--font-scale))] text-theme-text-secondary">Create from YAML</span>
+        <span className="text-[length:var(--type-meta)] text-theme-text-secondary">Create from YAML</span>
         <span className="hidden truncate text-[length:var(--type-meta)] text-theme-text-tertiary sm:inline">
           one document, or several separated by ---
         </span>

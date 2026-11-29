@@ -23,8 +23,8 @@ export function EmptyState({
           {icon}
         </div>
       ) : null}
-      <div className="text-sm font-medium text-theme-text-primary">{title}</div>
-      {description ? <div className="mt-1 max-w-md text-xs leading-relaxed text-theme-text-tertiary">{description}</div> : null}
+      <div className="text-[length:var(--type-body)] font-medium text-theme-text-primary">{title}</div>
+      {description ? <div className="mt-1 max-w-md text-[length:var(--type-chrome)] leading-relaxed text-theme-text-tertiary">{description}</div> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
@@ -42,7 +42,7 @@ export function InlineError({ title, message, action }: { title: string; message
     }
   };
   return (
-    <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-sm" role="alert">
+    <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-body)]" role="alert">
       <div className="flex items-start justify-between gap-2">
         <div className="font-medium text-status-error">{title}</div>
         {message ? (
@@ -57,7 +57,7 @@ export function InlineError({ title, message, action }: { title: string; message
           </button>
         ) : null}
       </div>
-      {message ? <div className="mt-1 whitespace-pre-wrap text-xs text-theme-text-secondary">{message}</div> : null}
+      {message ? <div className="mt-1 whitespace-pre-wrap text-[length:var(--type-chrome)] text-theme-text-secondary">{message}</div> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );

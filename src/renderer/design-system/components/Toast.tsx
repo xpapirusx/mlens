@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { CircleCheck, CircleExclamationPoint, Copy, Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { copyText } from "../../lib/clipboard";
 
 export type ToastTone = "success" | "error" | "info" | "warning";
 
@@ -71,7 +72,7 @@ export function ToastViewport() {
   const dismiss = useToastStore((state) => state.dismiss);
 
   return (
-    <div className="pointer-events-none fixed bottom-8 right-4 z-[110] flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-8 right-4 z-[var(--z-toast)] flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2">
       {toasts.map((entry) => {
         const Icon = ICONS[entry.tone];
         return (
@@ -88,9 +89,9 @@ export function ToastViewport() {
           >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="min-w-0 flex-1">
-              <div className="text-[calc(13px*var(--font-scale))] font-medium text-theme-text-primary">{entry.title}</div>
+              <div className="text-[length:var(--type-ui)] font-medium text-theme-text-primary">{entry.title}</div>
               {entry.message ? (
-                <div className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-theme-text-secondary">
+                <div className="mt-0.5 whitespace-pre-wrap break-words text-[length:var(--type-chrome)] leading-relaxed text-theme-text-secondary">
                   {entry.message}
                 </div>
               ) : null}
@@ -102,7 +103,7 @@ export function ToastViewport() {
                 title="Copy error"
                 aria-label="Copy error"
                 onClick={() => {
-                  void navigator.clipboard.writeText(`${entry.title}\n${entry.message ?? ""}`).catch(() => undefined);
+                  copyText(`${entry.title}\n${entry.message ?? ""}`, "Error copied");
                 }}
               >
                 <Copy className="h-3.5 w-3.5" />

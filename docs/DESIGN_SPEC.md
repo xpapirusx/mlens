@@ -1,5 +1,10 @@
 # mLens — Design Specification
 
+> Canonical for the visual language and shell anatomy: tokens, density, colours,
+> typography and the Freelens/Radar split. Working rules live in `../AGENTS.md`;
+> per-surface detail in `docs/ui/*.md`. Keep this document about "why", not a
+> second copy of implementation rules.
+
 **Status:** implemented prototype (v0.1.0). This document describes the rules the
 interface follows today, not an aspirational future design.
 
@@ -48,7 +53,7 @@ Both reference repositories were studied at source level before implementation.
 | Project | License | What mLens uses |
 |---|---|---|
 | Freelens | MIT | Shell structure and interaction concepts; no source files copied |
-| Radar | Apache-2.0 | Design-token values and component recipes adapted; attribution in `THIRD_PARTY_NOTICES.md` and `licenses/Apache-2.0.txt` |
+| Radar | Apache-2.0 | Design-token values and component recipes adapted; attribution in `THIRD_PARTY_NOTICES.md` and `../licenses/Apache-2.0.txt` |
 | luci-theme-proton2025 | Apache-2.0 | Colour palette of the Proton theme adapted to mLens tokens; attribution in `THIRD_PARTY_NOTICES.md` |
 | DM Sans / DM Mono | SIL OFL 1.1 | Bundled through `@fontsource` packages; fonts are not sold separately |
 | lucide icons | ISC | Icon components |
@@ -271,9 +276,13 @@ selected files are still imported. Pasting YAML applies the same check.
   reordered (`mergeGroupOrder`).
 - **Favorites has its own chevron**: pinned kinds start expanded (they were
   pinned on purpose), collapse like any group into `expandedGroups["__favorites"]`,
-  and a hairline separates them from the ordered menu below.
+  and a hairline separates them from the ordered menu below. Expanded pinned
+  kinds are child rows like any other group's (`pl-6`), so they sit one indent
+  deeper than the Favorites header instead of flush with it.
 - Custom Resources is a parent group with a **Definitions** child and one child
-  per CRD API group; both levels collapse independently.
+  per CRD API group; both levels collapse independently. A CR row inside an
+  API-group folder is one step deeper (`pl-8`) than the folder header (`pl-4`),
+  matching the 16px header→row step of the other groups.
 - Groups start collapsed by default (settings toggle), and the expanded state is
   remembered per cluster. Child rows are indented three spaces deeper than their
   group header.

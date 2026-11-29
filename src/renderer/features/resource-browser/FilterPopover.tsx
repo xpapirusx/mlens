@@ -88,7 +88,7 @@ export function FilterPopover({
       ref={panelRef}
       role="dialog"
       aria-label={`Filter by ${column.label}`}
-      className="menu-surface fixed z-[93] flex max-h-[420px] w-[260px] flex-col p-1"
+      className="menu-surface fixed z-[var(--z-popover)] flex max-h-[420px] w-[260px] flex-col p-1"
       style={{ left: position.left, top: position.top }}
     >
       <div className="flex items-center justify-between border-b border-theme-border px-2 py-1.5">
@@ -113,7 +113,7 @@ export function FilterPopover({
             onChange={(event) => setSearch(event.target.value)}
             autoFocus
             placeholder="Filter values…"
-            className="h-6 w-full rounded border border-theme-border bg-theme-elevated pl-7 pr-2 text-xs text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
+            className="h-6 w-full rounded-md border border-theme-border bg-theme-elevated pl-7 pr-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
           />
         </div>
       ) : null}
@@ -150,14 +150,14 @@ export function FilterPopover({
       <div className="flex items-center justify-between border-t border-theme-border px-2 py-1.5">
         <button
           type="button"
-          className="text-[calc(11px*var(--font-scale))] text-theme-text-tertiary hover:text-theme-text-primary"
+          className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
           onClick={() => onChange([])}
         >
           Clear
         </button>
         <button
           type="button"
-          className="text-[calc(11px*var(--font-scale))] font-medium text-accent-text hover:underline"
+          className="text-[length:var(--type-meta)] font-medium text-accent-text hover:underline"
           onClick={onClose}
         >
           Done
