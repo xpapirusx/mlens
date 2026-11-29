@@ -549,6 +549,10 @@ selector in the probe (for example the catalog cluster name uses
 - The deb target requires `homepage` in `package.json`; `desktopName` there plus
   `linux.syncDesktopName: true` keep the `.desktop` file, `StartupWMClass` and
   Electron's app_id aligned.
+- **Windows artifacts are built on Windows** (`pnpm dist:win`), which produces
+  x64 and arm64 NSIS installers from the prebuilds node-pty ships for both. The
+  afterPack guard reads the PE COFF `Machine` field, so a PE binary is classified
+  as `win32-x64` / `win32-arm64` instead of a nameless `win32-pe`.
 
 ### macOS notes (the primary dev platform)
 

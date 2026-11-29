@@ -18,6 +18,7 @@ const path = require("node:path");
 const ARCH_NAMES = { 0: "ia32", 1: "x64", 2: "armv7l", 3: "arm64", 4: "universal" };
 const ELF_MACHINES = { 0x03: "ia32", 0x28: "armv7l", 0x3e: "x64", 0xb7: "arm64" };
 const MACH_CPUS = { 0x00000007: "ia32", 0x01000007: "x64", 0x0000000c: "armv7l", 0x0100000c: "arm64" };
+const PE_MACHINES = { 0x014c: "ia32", 0x01c4: "armv7l", 0x8664: "x64", 0xaa64: "arm64" };
 
 function archName(arch) {
   return typeof arch === "string" ? arch : (ARCH_NAMES[arch] ?? String(arch));
@@ -64,7 +65,15 @@ function binaryTargets(file) {
     return [{ platform: "darwin", arch: MACH_CPUS[cpu] ?? `mach-${cpu}` }];
   }
 
-  if (buffer[0] === 0x4d && buffer[1] === 0x5a) return [{ platform: "win32", arch: "pe" }];
+  // PE (Windows): the COFF header sits at the offset stored in the DOS header's
+  // e_lfanew field; its Machine field names the CPU, and node-pty ships a
+  // separate pty.node for win32-x64 and win32-arm64.
+  if (buffer[0] === 0x4d && buffer[1] === 0x5a) {
+    const peOffset = buffer.length >= 0x40 ? buffer.readUInt32LE(0x3c) : 0;
+    if (peOffset === 0 || peOffset + 6 > buffer.length) return [{ platform: "win32", arch: "pe" }];
+    const machine = buffer.readUInt16LE(peOffset + 4);
+    return [{ platform: "win32", arch: PE_MACHINES[machine] ?? `pe-${machine.toString(16)}` }];
+  }
   return [];
 }
 
