@@ -4,6 +4,13 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v2.7.18 — 30.11.2026, 00:26
+
+- The application icon no longer carries a white background: the Windows taskbar
+  and Explorer show it with transparent corners.
+- The Linux `.deb` ships an application icon, so the menu and the dock show the
+  mLens logo instead of an empty tile.
+
 ## v2.7.17 — 29.11.2026, 22:17
 
 - Expanded **Favorites** in the sidebar now uses the same indent as pinned rows

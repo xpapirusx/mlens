@@ -1,6 +1,6 @@
 {
   "name": "mlens",
-  "version": "v2.7.17",
+  "version": "v2.7.18",
   "description": "mLens — a modern desktop Kubernetes IDE",
   "desktopName": "io.mlens.app.desktop",
   "main": "./out/main/index.js",
@@ -19,6 +19,7 @@
     "test:cluster:up": "bash tests/cluster/up.sh",
     "test:cluster:down": "bash tests/cluster/down.sh",
     "build": "pnpm typecheck && electron-vite build",
+    "icons": "electron scripts/build-icons.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "pnpm build && electron-builder",
     "dist:mac": "pnpm build && electron-builder --mac",

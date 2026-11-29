@@ -553,6 +553,15 @@ selector in the probe (for example the catalog cluster name uses
   x64 and arm64 NSIS installers from the prebuilds node-pty ships for both. The
   afterPack guard reads the PE COFF `Machine` field, so a PE binary is classified
   as `win32-x64` / `win32-arm64` instead of a nameless `win32-pe`.
+- **Icons come from `build/icon.svg`** through `pnpm icons`
+  (`scripts/build-icons.mjs`, rasterised by Chromium's canvas): `build/icon.png`
+  (1024, transparent corners — the Windows `.ico` and macOS `.icns` source) and
+  the size-named `build/icons/<size>x<size>.png` set. Linux does not derive a
+  set from a single PNG — the converter returns the file as-is — so the deb
+  installs `build/icons` into the matching `hicolor/<size>x<size>/apps/mlens.png`
+  directories. `electron-builder.yml` names the icon for all three platforms;
+  without `linux.icon` the deb ships no icon at all and the `.desktop` file's
+  `Icon=mlens` points at nothing.
 
 ### macOS notes (the primary dev platform)
 

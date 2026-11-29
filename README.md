@@ -128,6 +128,7 @@ OSes or CPU architectures — after moving the project, prefer a fresh
 ```bash
 pnpm typecheck     # tsc for main/preload/shared and renderer
 pnpm build         # typecheck + electron-vite production build
+pnpm icons         # regenerate build/icon.png + build/icons from build/icon.svg
 pnpm dist:mac      # DMG + ZIP (arm64/x64)
 pnpm dist:win      # NSIS installer
 pnpm dist:linux    # AppImage + deb
@@ -137,6 +138,12 @@ pnpm dist:linux    # AppImage + deb
 node-pty prebuilds into a normal desktop installer. Nothing else is required at
 runtime. macOS builds are unsigned by default; when running a locally built DMG,
 use right-click → Open the first time.
+
+The application icon is generated from `build/icon.svg`: `build/icon.png` is the
+1024×1024 transparent source for the Windows `.ico` and the macOS `.icns`, and
+`build/icons/<size>x<size>.png` is the set the Linux targets install into
+`hicolor`. Edit the SVG and run `pnpm icons`; never paste an opaque screenshot
+over `build/icon.png` (the white corners show up in the Windows taskbar).
 
 ### Linux packages must be built on Linux
 

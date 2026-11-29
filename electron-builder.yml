@@ -29,7 +29,11 @@ files:
 asarUnpack:
   - node_modules/node-pty/**
 
+# build/icon.png is generated from build/icon.svg by `pnpm icons`. Linux does not
+# fall back to build/icon.png on its own (it only scans build/icons/), so the
+# icon is named explicitly for every platform.
 mac:
+  icon: build/icon.png
   category: public.app-category.developer-tools
   target:
     - target: dmg
@@ -50,6 +54,7 @@ dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
 
 win:
+  icon: build/icon.png
   target:
     - target: nsis
       arch:
@@ -64,6 +69,7 @@ nsis:
   deleteAppDataOnUninstall: false
 
 linux:
+  icon: build/icons
   category: Development
   maintainer: mLens Authors
   # Electron derives app_id from package.json desktopName; keep the .desktop
