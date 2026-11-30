@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type CSSProperties, type Ref } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type Ref } from "react";
 import { contentFontScale } from "../../lib/font-size";
 import {
   ChevronDown,
@@ -132,6 +132,12 @@ export function ResourceSidebar({
 
   const [search, setSearch] = useState("");
   const searching = search.trim().length > 0;
+  // Group collapse while a search is active is temporary: a new term expands
+  // every group with a hit again, even if the user collapsed it earlier.
+  const [searchCollapsed, setSearchCollapsed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    setSearchCollapsed(new Set());
+  }, [search]);
   const [draggingGroup, setDraggingGroup] = useState<string | null>(null);
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null);
   const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 30;
@@ -171,7 +177,9 @@ export function ResourceSidebar({
         Number(!pinnedGroups.includes(a.id)) - Number(!pinnedGroups.includes(b.id)),
     );
   }, [visibleGroups, orderedIds, pinnedGroups]);
-  const filtered = useMemo(() => filterGroups(groups, search), [groups, search]);
+  const filteredCatalog = useMemo(() => filterGroups(groups, search), [groups, search]);
+  const filtered = filteredCatalog.groups;
+  const searchMatches = filteredCatalog.matches;
 
   const reorderGroups = (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
@@ -458,6 +466,7 @@ export function ResourceSidebar({
     const active = selected?.apiVersion === resource.apiVersion && selected?.kind === resource.kind;
     const count = countFor(counts.counts, resource);
     const pinned = favoriteKeys.includes(keyFor(resource));
+    const searchHit = !searching || searchMatches.has(keyFor(resource));
     // One step per nesting level: a top-level header/standalone row sits at
     // pl-2, a kind inside a group at pl-6, and a CR inside a Custom Resources
     // API-group folder at pl-8 — the same 16px step as every other group.
@@ -523,6 +532,8 @@ export function ResourceSidebar({
           active
             ? "selection-strong selection-text shadow-[inset_2px_0_0_var(--accent)]"
             : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",
+          searching && searchHit && !active && "bg-skyhook-500/10 text-theme-text-primary",
+          searching && !searchHit && "opacity-40",
           draggingItem === itemKey && "opacity-40",
           favoriteIndex !== undefined &&
             dragOverFavorite === favoriteIndex &&
@@ -673,7 +684,7 @@ export function ResourceSidebar({
     // Search opens everything (unless the user explicitly collapsed a group
     // during the search); otherwise the session → global memory → default.
     const expanded = searching
-      ? (expandedGroups[group.id] ?? true)
+      ? !searchCollapsed.has(group.id)
       : (expandedGroups[group.id] ?? rememberedGroups[group.id] ?? defaultExpanded);
     const GroupIcon = group.icon;
     const kindCount = group.children
@@ -700,6 +711,15 @@ export function ResourceSidebar({
         <button
           type="button"
           onClick={() => {
+            if (searching) {
+              setSearchCollapsed((current) => {
+                const next = new Set(current);
+                if (next.has(group.id)) next.delete(group.id);
+                else next.add(group.id);
+                return next;
+              });
+              return;
+            }
             toggleGroup(clusterId, group.id, expanded);
             rememberGroup(group.id, !expanded);
           }}
@@ -809,17 +829,27 @@ export function ResourceSidebar({
           width={230}
           align="end"
           trigger={({ open, toggle }) => (
-            <button
-              type="button"
-              onClick={toggle}
-              className={cn("shell-icon-button h-6 w-6", open && "bg-theme-hover text-theme-text-primary")}
-              title="Cluster actions"
-              aria-label="Cluster actions"
-              aria-haspopup="menu"
-              aria-expanded={open}
+            <Tooltip
+              side="bottom"
+              disabled={open}
+              content={
+                <div className="space-y-0.5">
+                  <div className="font-medium text-theme-text-primary">Cluster actions</div>
+                  <div>Favorite, copy the context, refresh namespaces, open settings or disconnect.</div>
+                </div>
+              }
             >
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={toggle}
+                className={cn("shell-icon-button h-6 w-6", open && "bg-theme-hover text-theme-text-primary")}
+                aria-label="Cluster actions"
+                aria-haspopup="menu"
+                aria-expanded={open}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </Tooltip>
           )}
         >
           {({ close }) => (

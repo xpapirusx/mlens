@@ -20,7 +20,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   FlowSchema, ResourceQuota, LimitRange, webhooks, admission policies and
   Priority/RuntimeClass. Custom Resources contains Definitions + one child per
   API group. Group headers and kind rows are 28 px; counters are 10 px mono with
-  tabular-nums.
+  tabular-nums. The catalog search is **fuzzy** (case-insensitive substring plus
+  subsequence: `rs` → ReplicaSets) and keeps context: a group or CR API folder
+  with a hit stays expanded with **all** its kinds, matched rows get the accent
+  background and the rest are dimmed; folders without a hit are hidden. A new
+  term expands hits even if the group was collapsed earlier; collapsing it during
+  the search is local to that search and is reset on the next term.
 
 - Cluster tabs (open clusters) and editor tabs (open resources) are separate
   rows. Do not turn the app into a browser-style single tab bar. Cluster tabs
@@ -108,7 +113,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   an existing one; the folder tile opens its members (click to connect), rename
   and ungroup. A folder slot is stored as `folder:<id>` in `hotbarPages`, the
   folder itself in `settings.hotbarFolders`; members stay favourites and are
-  never auto-placed as separate tiles. **Custom tile names** live in
+  never auto-placed as separate tiles. `sanitizeSettings` validates
+  `folder:<id>` slots only when the same patch changes `hotbarFolders`; a
+  pages-only write (page add/remove, reorder, auto-placement of a new favourite)
+  must leave existing folder slots alone, otherwise folders vanish from the
+  hotbar. **Custom tile names** live in
   `settings.hotbarNames` (context menu → Rename hotbar name…); they change the
   tile initials and tooltip only, never the cluster name, and an empty value
   resets to the derived short name. The
@@ -160,7 +169,8 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   larger, the active tab is highlighted across the whole chip in brand blue, and
   its close X is always visible. `settings.dockFontSize` (Settings → Terminal →
   Dock menu font size) scales the tab strip and header controls only; the xterm
-  font size stays independent.
+  font size stays independent. Dock header tooltips open **above** the dock, so
+  hovering the Terminal + control never covers the terminal output.
 
 - Window dragging: the shell root is `-webkit-app-region: drag`, but the
   content pane (`main`), pane dividers, table rows, scroll areas, terminals and
@@ -169,7 +179,8 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   cluster tabs, status bar). Chrome labels are `user-select: none`; `main` and
   dialogs allow text selection.
 
-- The status-bar `mLens vX.Y.Z` label is a button: it opens `ChangelogDialog`
+- The status-bar `mLens vX.Y.Z` label is a button with a **tooltip** (version plus
+  "open the changelog and the features tour"): it opens `ChangelogDialog`
   with four tabs — **Changelog** (full `../../CHANGELOG.md`), **Changelog (EN)**
   (recent `../../CHANGELOG.en.md` highlights), **Features** (`../../FEATURES.md`, Russian
   first-launch tour) and **Features (EN)** (`../../FEATURES_ENG.md`). The minimal
@@ -226,7 +237,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   excluded and opens/restores the editor as usual. Switching clusters from the
   cluster tab strip or the hotbar is also excluded, so the previous cluster's
   open resource stays restored when you come back. Dialogs, menus and the
-  restore tray never trigger the auto-minimize.
+  restore tray never trigger the auto-minimize. Tray tabs themselves highlight
+  on hover (surface + border + text), not only their close button, so the
+  collapsed strip reads as clickable on every tab.
 - **Motion** follows Freelens' short Animate layer, never a bouncy or long
   animation. Opening the first editor tab is Radar's drawer entrance:
   `translateX(100%) + opacity 0 → 0/1` over `EDITOR_ENTER_MS` (150ms, ease-out).

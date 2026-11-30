@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { KubeApiError, buildApiPath, errorMessage, stripServerMetadata } from "../../src/main/kubernetes/http";
+import {
+  KubeApiError,
+  LIST_STRING_LIMIT,
+  boundListPayload,
+  buildApiPath,
+  errorMessage,
+  stripServerMetadata,
+} from "../../src/main/kubernetes/http";
 
 describe("buildApiPath", () => {
   it("builds core and group paths", () => {
@@ -32,6 +39,40 @@ describe("stripServerMetadata", () => {
   it("is a no-op without metadata or managedFields", () => {
     expect(stripServerMetadata({ metadata: { name: "x" } })).toEqual({ metadata: { name: "x" } });
     expect(stripServerMetadata({})).toEqual({});
+  });
+});
+
+describe("boundListPayload", () => {
+  it("shortens only strings above the limit, recursively", () => {
+    const huge = "x".repeat(LIST_STRING_LIMIT + 5_000);
+    const object = {
+      metadata: { name: "bundle", labels: { app: "fleet" } },
+      spec: { resources: [{ name: "crd", content: huge }] },
+      status: { conditions: [{ type: "Ready", message: huge }] },
+    };
+    expect(boundListPayload(object)).toBe(object);
+    const content = object.spec.resources[0].content;
+    expect(content.length).toBeGreaterThan(LIST_STRING_LIMIT);
+    expect(content.length).toBeLessThan(huge.length);
+    expect(content.startsWith("x".repeat(LIST_STRING_LIMIT))).toBe(true);
+    expect(content).toContain("mLens hid");
+    expect(object.status.conditions[0].message).toContain("mLens hid");
+    // Short values and identifiers stay exactly as the API returned them.
+    expect(object.metadata.name).toBe("bundle");
+    expect(object.metadata.labels).toEqual({ app: "fleet" });
+    expect(object.spec.resources[0].name).toBe("crd");
+  });
+
+  it("leaves strings at or below the limit untouched", () => {
+    const edge = "y".repeat(LIST_STRING_LIMIT);
+    const object = { spec: { value: edge } };
+    expect(boundListPayload(object)).toEqual({ spec: { value: edge } });
+  });
+
+  it("handles arrays, primitives and empty values", () => {
+    expect(boundListPayload(null)).toBeNull();
+    expect(boundListPayload("short")).toBe("short");
+    expect(boundListPayload([1, true, null, { a: "b" }])).toEqual([1, true, null, { a: "b" }]);
   });
 });
 

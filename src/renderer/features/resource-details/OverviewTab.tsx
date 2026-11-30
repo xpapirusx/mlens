@@ -1,4 +1,4 @@
-import { Box, Copy, Cpu, Database, Download, ExternalLink, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Server, Settings2, ShieldCheck } from "lucide-react";
+import { Box, Copy, Cpu, Database, Download, ExternalLink, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Settings2, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/components/Button";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
@@ -1120,6 +1120,23 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
           <Property label="Observed generation" value={`${status.observedGeneration ?? 0} / ${object.metadata?.generation ?? 0}`} />
           <Property label="Strategy" value={spec.strategy?.type ?? spec.updateStrategy?.type ?? "–"} />
           <Property label="Revision history" value={spec.revisionHistoryLimit ?? "–"} />
+          {/* Owner stays in Status: Pod → ReplicaSet → Deployment must be one
+              click each, not hidden inside a collapsed section. */}
+          <Property
+            label="Owner"
+            value={
+              object.metadata?.ownerReferences?.[0]?.name ? (
+                <ResourceLink
+                  kind={object.metadata.ownerReferences[0].kind}
+                  name={object.metadata.ownerReferences[0].name}
+                  namespace={object.metadata.namespace}
+                  onNavigate={onNavigate}
+                />
+              ) : (
+                "–"
+              )
+            }
+          />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />
         </PropertyList>
       </DetailSection>
@@ -1147,26 +1164,6 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
 
       <DetailSection title="Conditions" icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
         <ConditionsList conditions={status.conditions ?? []} />
-      </DetailSection>
-
-      <DetailSection title="Ownership" icon={<Server />} defaultOpen={false}>
-        <PropertyList>
-          <Property
-            label="Owner"
-            value={
-              object.metadata?.ownerReferences?.[0]?.name ? (
-                <ResourceLink
-                  kind={object.metadata.ownerReferences[0].kind}
-                  name={object.metadata.ownerReferences[0].name}
-                  namespace={object.metadata.namespace}
-                  onNavigate={onNavigate}
-                />
-              ) : (
-                "–"
-              )
-            }
-          />
-        </PropertyList>
       </DetailSection>
 
       <PermissionsSection

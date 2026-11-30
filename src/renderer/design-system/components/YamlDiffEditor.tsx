@@ -57,8 +57,9 @@ export function YamlDiffEditor({
         original={original}
         modified={modified}
         theme={editorThemeName()}
-        keepCurrentOriginalModel
-        keepCurrentModifiedModel
+        // Default: dispose both models with the dialog. Keeping them retained a
+        // full copy of both YAML documents (Bundles can be megabytes) in
+        // Monaco's global model registry after every comparison.
         onMount={(editor) => {
           editor.getOriginalEditor().updateOptions({ tabSize: editorTabSize ?? 2 });
           editor.getModifiedEditor().updateOptions({ tabSize: editorTabSize ?? 2 });

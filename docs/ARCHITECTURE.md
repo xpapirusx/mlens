@@ -199,14 +199,26 @@ it.
 
 ### 4.4 Discovery and CRDs
 
-Discovery is a TypeScript implementation of the standard flow:
+Discovery is a TypeScript implementation of the standard flow, split into two
+phases so the standard catalog is usable before a large CRD inventory loads:
 
-1. `GET /api/v1` for the core group.
-2. `GET /apis` for groups; fetch each preferred version's resource list.
-3. `GET /apis/apiextensions.k8s.io/v1/customresourcedefinitions` once to mark
-   CRDs, collect short names/categories and `additionalPrinterColumns`.
-4. Drop subresources and non-listable kinds; dedupe by `group/kind`.
-5. Assign catalog categories (workloads/network/config/…) or `custom:<group>`.
+1. `GET /api/v1`, `GET /apis` and the CRD list once; the CRD inventory decides
+   which `/apis` groups are CRD-served.
+2. **Base phase** (`discover(..., "base")`): fetch the preferred version of every
+   core/built-in/aggregated group (apps, batch, metrics, …) and return those
+   resources. The cached base is shared with the full phase.
+3. **Full phase** (`discover(..., "full")`): fetch only the CRD-served groups,
+   merge them with the base and return the complete inventory.
+4. CRD metadata marks `isCrd`, collect short names/categories and
+   `additionalPrinterColumns`.
+5. Drop subresources and non-listable kinds; dedupe by `group/kind`.
+6. Assign catalog categories (workloads/network/config/…) or `custom:<group>`.
+
+`session-store.refreshDiscovery` calls `base` first, merges it into the session
+(so an already-open CRD table keeps working) and then calls `full`; a forced
+refresh invalidates both main-side caches while the second call reuses the fresh
+base. The `DiscoveryService` keeps an epoch so stale in-flight work from a
+superseded refresh never overwrites the newer result.
 
 The result drives the sidebar, kind picker, tables and CRD printer columns. There
 is no hard-coded “supported resources” list: a CRD installed a minute ago appears
@@ -229,6 +241,13 @@ Namespace column is shown whenever the scope is not exactly one namespace.
 - **List**: raw REST with `limit`, `continue`, `labelSelector`, `fieldSelector`,
   scoped to a namespace when the kind is namespaced. 2000 items per page; the UI
   can append further pages.
+- **Payload budget**: list and watch objects are bounded in main
+  (`boundListPayload`): every string above 4 KiB keeps its first 4 KiB plus an
+  explicit "hidden by mLens" marker. Fleet `Bundle` embeds its rendered
+  manifests in `spec.resources[].content` and puts 150 KB diagnostics into a
+  `Ready` condition that a printer column renders; unbounded payloads made
+  scrolling the table allocate several gigabytes. `resources.get` is unchanged,
+  so Details, YAML and Diff always receive the complete object.
 - **Watch**: `@kubernetes/client-node` `Watch` on the same scope, with bookmarks.
   The watcher automatically reconnects from the last `resourceVersion` after
   server timeouts, and surfaces fatal errors to the UI. ADDED/MODIFIED/DELETED
@@ -558,7 +577,9 @@ dock { open, height, tabs, activeTabId }
 ```
 
 Settings add `tableRowHeight` (24–52), `collapseCatalogGroups` (default true),
-`favoriteKinds` (pinned sidebar kinds) and `hiddenClusters` (catalog removal).
+`favoriteKinds` (pinned sidebar kinds), `customColumns` (label/annotation table
+columns bound to `apiVersion` + `kind`, shared across clusters) and
+`hiddenClusters` (catalog removal).
 
 The synthetic kind `{ apiVersion: "", kind: "__overview__" }` selects the
 per-cluster Overview page. It is the default selected kind after connecting, is
@@ -690,7 +711,9 @@ until the user presses “Reveal” for a specific key.
 - Logs show connection state, stream errors and the exact pod/container.
 - Metrics are hidden with an explicit “metrics.k8s.io not installed” message.
 - Cluster disconnect stops only that cluster's watchers, log streams, exec
-  sessions and (on window close) PTYs.
+  sessions, port forwards and (on window close) PTYs. The renderer also clears
+  that cluster's module-scoped caches (access checks, Pod-file history, YAML
+  drafts, comparison selection) so closing a tab lets the session be collected.
 
 ---
 

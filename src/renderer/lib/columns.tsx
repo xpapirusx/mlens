@@ -1,6 +1,6 @@
-import { Fragment, type ReactNode } from "react";
-import { Copy, TriangleExclamationPoint } from "lucide-react";
-import type { ApiResourceInfo } from "@shared/types";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Copy, LoaderCircle, TriangleExclamationPoint } from "lucide-react";
+import type { ApiResourceInfo, CustomColumn } from "@shared/types";
 import { formatAge, formatCpuMilli, formatDurationSeconds, formatMemoryShort, formatRelativeTime, formatTimestamp, parseCpu, parseMemory, parseQuantityCount, formatBytes } from "./format";
 import { cachedResourceStatus, conditionToneFor, toneDotClass, toneTextClass } from "./status";
 import { cn } from "./cn";
@@ -15,6 +15,12 @@ import { effectivePolicyTypeNames, formatLabelSelector } from "./network-policy"
 import { readJsonPath } from "./jsonpath";
 import type { NodeUsage, PodUsage } from "../features/resource-browser/useResourceMetrics";
 import type { WarningEntry } from "../features/resource-browser/useWarningEvents";
+import {
+  summarizeConditions,
+  truncateStatusText,
+  useStatusSnapshot,
+} from "./status-tooltip";
+import { clipTooltipText } from "./text";
 
 export type AnyObject = any;
 
@@ -42,6 +48,8 @@ export interface RefTarget {
 }
 
 export interface CellContext {
+  /** Cluster the rows belong to; status tooltips fetch their details on demand. */
+  clusterId?: string;
   showNamespace: boolean;
   podMetrics?: Map<string, PodUsage>;
   nodeMetrics?: Map<string, NodeUsage>;
@@ -61,9 +69,22 @@ export interface CellContext {
 
 const statusValue = (object: AnyObject, kind: string): string => cachedResourceStatus(object, kind).text;
 
-function StatusCell({ object, kind }: { object: AnyObject; kind: string }) {
+function StatusCell({ object, kind, clusterId }: { object: AnyObject; kind: string; clusterId?: string }) {
   const status = cachedResourceStatus(object, kind);
-  const conditions = ((object.status?.conditions ?? []) as Array<Record<string, any>>);
+  const [open, setOpen] = useState(false);
+  // Nothing is fetched until the tooltip actually opens. The compact snapshot
+  // is capped in `status-tooltip.ts`, so a resource with hundreds of conditions
+  // (or a 150 KB message) never renders a giant hover card.
+  const lazy = useStatusSnapshot(clusterId, object, open);
+  const listConditions = useMemo(
+    () => ((object.status?.conditions ?? []) as Array<Record<string, any>>),
+    [object.status?.conditions],
+  );
+  const fallback = useMemo(() => summarizeConditions(listConditions), [listConditions]);
+  const conditions = lazy.snapshot?.conditions ?? fallback.conditions;
+  const conditionCount = lazy.snapshot?.conditionCount ?? fallback.conditionCount;
+  const detail =
+    lazy.snapshot?.detail ?? (status.detail ? truncateStatusText(status.detail) : undefined);
   // Borderless status: a tone dot + text, no pill outline.
   const badge = (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
@@ -78,23 +99,42 @@ function StatusCell({ object, kind }: { object: AnyObject; kind: string }) {
       </span>
     </span>
   );
-  if (!status.detail && conditions.length === 0) return badge;
+  // The list already carries enough for a useful hover: show it immediately,
+  // then replace it with the freshly read snapshot when the fetch settles.
+  if (!detail && conditionCount === 0 && !lazy.loading && !lazy.error) return badge;
   return (
     <Tooltip
       wrapperClassName="min-w-0"
+      onOpenChange={setOpen}
       content={
         <div className="max-w-xs space-y-1.5">
-          <div className="font-medium text-theme-text-primary">{status.text}</div>
-          {status.detail ? (
-            <div className="whitespace-pre-wrap break-words text-theme-text-secondary">{status.detail}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-medium text-theme-text-primary">{status.text}</div>
+            {lazy.loading ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary"
+                aria-live="polite"
+              >
+                <LoaderCircle className="h-3 w-3 animate-spin" />
+                Loading…
+              </span>
+            ) : null}
+          </div>
+          {detail ? (
+            <div className="whitespace-pre-wrap break-words text-theme-text-secondary">{detail}</div>
           ) : null}
-          {conditions.length > 0 ? (
+          {conditionCount > 0 ? (
             <>
               <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
                 Conditions
               </div>
-              <ConditionsTooltip conditions={conditions} />
+              <ConditionsTooltip conditions={conditions} total={conditionCount} showMessages={false} />
             </>
+          ) : null}
+          {lazy.error ? (
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
+              Could not refresh status — showing the list snapshot.
+            </div>
           ) : null}
         </div>
       }
@@ -169,7 +209,7 @@ function Mono({ children, title }: { children: ReactNode; title?: string }) {
     );
   if (!text) return value;
   return (
-    <Tooltip content={<span className="whitespace-pre-wrap">{text}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
+    <Tooltip content={<span className="whitespace-pre-wrap">{clipTooltipText(text)}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
       {value}
     </Tooltip>
   );
@@ -190,7 +230,7 @@ function TextCell({ children, title }: { children: ReactNode; title?: string }) 
     );
   if (!text) return value;
   return (
-    <Tooltip content={<span className="whitespace-pre-wrap">{text}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
+    <Tooltip content={<span className="whitespace-pre-wrap">{clipTooltipText(text)}</span>} side="bottom" delay={140} wrapperClassName="flex w-full min-w-0">
       {value}
     </Tooltip>
   );
@@ -672,7 +712,9 @@ function statusColumn(kind: string, width = 168): ColumnDef {
     width,
     sortable: true,
     value: (object) => statusValue(object, kind),
-    cell: (object) => <StatusCell object={object} kind={kind} />,
+    cell: (object, context) => (
+      <StatusCell object={object} kind={kind} clusterId={context?.clusterId} />
+    ),
     filterValue: (object) => statusValue(object, kind),
   };
 }
@@ -980,8 +1022,8 @@ function WarningsCell({ object, context }: { object: AnyObject; context?: CellCo
       wrapperClassName="inline-flex"
       content={
         <div className="max-w-[300px] space-y-1">
-          <div className="font-medium text-status-warning">{entry.reason ?? "Warning"}</div>
-          <div className="text-theme-text-secondary">{entry.message}</div>
+          <div className="font-medium text-status-warning">{clipTooltipText(entry.reason ?? "Warning")}</div>
+          <div className="text-theme-text-secondary">{clipTooltipText(entry.message)}</div>
           {entry.count > 1 ? (
             <div className="text-theme-text-tertiary">{entry.count} warning events</div>
           ) : null}
@@ -1009,7 +1051,37 @@ function warningsColumn(): ColumnDef {
   };
 }
 
-export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: boolean): ColumnDef[] {
+/** Label/annotation value for a user-defined column; undefined when absent. */
+function customColumnValue(object: AnyObject, column: CustomColumn): string | undefined {
+  const metadata = object.metadata ?? {};
+  const source = column.source === "label" ? metadata.labels : metadata.annotations;
+  const value = (source ?? {})[column.key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function customColumnDef(column: CustomColumn): ColumnDef {
+  const source = column.source === "label" ? "Label" : "Annotation";
+  // The header defaults to the last key segment (`minihub.mms.ru/tags` → `tags`)
+  // so a long annotation key does not eat the table; the hover title keeps the
+  // full key, and the dialog lets the user override it.
+  const label = column.name?.trim() || column.key.split("/").pop() || column.key;
+  return {
+    key: `custom:${column.id}`,
+    label,
+    width: 160,
+    sortable: true,
+    tooltip: `${source} ${column.key} on ${column.kind} — empty when the ${column.source} is absent`,
+    value: (object) => customColumnValue(object, column),
+    cell: (object) => <TextCell>{customColumnValue(object, column) ?? "–"}</TextCell>,
+    filterValue: (object) => customColumnValue(object, column),
+  };
+}
+
+export function getColumnsForKind(
+  resource: ApiResourceInfo,
+  showNamespace: boolean,
+  customColumns: CustomColumn[] = [],
+): ColumnDef[] {
   const kind = resource.kind;
   const lower = kind.toLowerCase();
   // A CRD can reuse a built-in kind name (`metalmonk.pinata.mws.cloud/v1beta1`
@@ -2308,6 +2380,13 @@ export function getColumnsForKind(resource: ApiResourceInfo, showNamespace: bool
     }
   }
 
+  // User-defined label/annotation columns belong to this exact kind and are
+  // shared across clusters (settings.customColumns, keyed by apiVersion+kind).
+  for (const custom of customColumns) {
+    if (custom.apiVersion !== resource.apiVersion || custom.kind !== resource.kind) continue;
+    base.push(customColumnDef(custom));
+  }
+
   if (showNamespace && resource.namespaced) columns.push(namespaceColumn);
   if (builtinKind && WARNING_KINDS.has(kind)) base.push(warningsColumn());
   // Radar's default tail: Status immediately before Age. Saved column orders
@@ -2404,7 +2483,17 @@ function NodeConditionsCell({ object }: { object: AnyObject }) {
  * Hover card for `status.conditions` of any resource: newest transition first,
  * each with state, reason/message and the time it last changed.
  */
-export function ConditionsTooltip({ conditions }: { conditions: Array<Record<string, any>> }) {
+export function ConditionsTooltip({
+  conditions,
+  total,
+  showMessages = true,
+}: {
+  conditions: Array<Record<string, any>>;
+  /** Total before the caller capped the list; adds a "see the rest" footer. */
+  total?: number;
+  /** Table status cards stay compact; Details keeps the full message. */
+  showMessages?: boolean;
+}) {
   if (conditions.length === 0) {
     return <div className="text-theme-text-tertiary">No conditions reported.</div>;
   }
@@ -2413,6 +2502,7 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
     const r = new Date(right.lastTransitionTime ?? right.lastUpdateTime ?? 0).getTime();
     return r - l;
   });
+  const hidden = Math.max(0, (total ?? conditions.length) - conditions.length);
   return (
     <div className="max-w-xs space-y-1.5">
       {sorted.map((condition, index) => {
@@ -2441,13 +2531,13 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
                 </span>
               ) : null}
             </div>
-            {condition.reason || condition.message ? (
+            {condition.reason || (showMessages && condition.message) ? (
               <div className="break-words pl-3 text-[length:var(--type-meta)] leading-snug text-theme-text-tertiary">
                 {condition.reason ? (
-                  <span className="text-theme-text-secondary">{condition.reason}</span>
+                  <span className="text-theme-text-secondary">{clipTooltipText(String(condition.reason))}</span>
                 ) : null}
-                {condition.reason && condition.message ? " · " : null}
-                {condition.message}
+                {showMessages && condition.reason && condition.message ? " · " : null}
+                {showMessages && condition.message ? clipTooltipText(String(condition.message)) : null}
               </div>
             ) : null}
             {timestamp ? (
@@ -2458,6 +2548,11 @@ export function ConditionsTooltip({ conditions }: { conditions: Array<Record<str
           </div>
         );
       })}
+      {hidden > 0 ? (
+        <div className="border-t border-theme-border-subtle pt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
+          +{hidden} more — open the resource to see all conditions.
+        </div>
+      ) : null}
     </div>
   );
 }

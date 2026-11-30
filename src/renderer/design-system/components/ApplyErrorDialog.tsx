@@ -55,14 +55,14 @@ export function ApplyErrorDialog({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[var(--z-error)] flex items-start justify-center overflow-y-auto bg-black/45 p-8 backdrop-blur-[1px]">
+    <div className="fixed inset-0 z-[var(--z-error)] flex items-start justify-center overflow-y-auto bg-black/45 p-8">
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={error.title}
         tabIndex={-1}
-        className="dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full max-w-3xl flex-col overflow-hidden outline-none"
+        className="dialog relative flex max-h-[calc(100vh-4.25rem)] w-full max-w-3xl flex-col overflow-clip outline-none"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-start gap-3 border-b border-theme-border px-5 py-4">

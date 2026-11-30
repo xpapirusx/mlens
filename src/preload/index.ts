@@ -119,8 +119,8 @@ const api: MlensApi = {
     namespaces: (id) => ipcRenderer.invoke(IPC.clusterNamespaces, id) as Promise<NamespaceInfo[]>,
   },
   resources: {
-    discover: (clusterId, force) =>
-      ipcRenderer.invoke(IPC.resourcesDiscover, clusterId, force === true) as Promise<ResourceDiscoveryResult>,
+    discover: (clusterId, force, phase) =>
+      ipcRenderer.invoke(IPC.resourcesDiscover, clusterId, force === true, phase ?? "full") as Promise<ResourceDiscoveryResult>,
     list: (request: ListResourcesRequest) =>
       ipcRenderer.invoke(IPC.resourcesList, request) as Promise<ListResourcesResult>,
     get: (request: ResourceKey) => ipcRenderer.invoke(IPC.resourcesGet, request) as Promise<KubeObject>,

@@ -42,7 +42,7 @@ import type {
   ScaleRequest,
 } from "@shared/types";
 import { loadAllYaml } from "@kubernetes/client-node";
-import { buildApiPath, errorMessage, KubeApiError, kubeRequest, stripServerMetadata } from "./http";
+import { boundListPayload, buildApiPath, errorMessage, KubeApiError, kubeRequest, stripServerMetadata } from "./http";
 import type { KubeconfigManager } from "./kubeconfig";
 import { ClusterConnection } from "./session";
 import { ResourceWatcher } from "./resource-watcher";
@@ -240,9 +240,13 @@ export class ClusterManager {
     });
 
     // List payloads are the highest-volume path (tables, loadAll, counts of
-    // one row): managedFields is pure overhead there. Details `get` keeps it.
+    // one row): managedFields and embedded manifests are pure overhead there.
+    // Details `get` keeps both so YAML still shows the complete object.
     const items = result.items ?? [];
-    for (const item of items) stripServerMetadata(item);
+    for (const item of items) {
+      stripServerMetadata(item);
+      boundListPayload(item);
+    }
 
     return {
       items,

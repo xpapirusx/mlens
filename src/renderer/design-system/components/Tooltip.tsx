@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { clipTooltipText } from "../../lib/text";
 
 export type TooltipSide = "top" | "bottom" | "left" | "right";
 
@@ -28,6 +29,8 @@ interface TooltipProps {
   wrapperClassName?: string;
   /** Render the anchor but never show the floating content (e.g. active tab). */
   disabled?: boolean;
+  /** Called when the floating panel appears/disappears (lazy content loading). */
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface Position {
@@ -95,12 +98,16 @@ export function Tooltip({
   className,
   wrapperClassName,
   disabled = false,
+  onOpenChange,
 }: TooltipProps) {
   const anchor = useRef<HTMLSpanElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const tooltipId = useId();
   const [position, setPosition] = useState<Position | null>(null);
+  const openChangeRef = useRef(onOpenChange);
+  openChangeRef.current = onOpenChange;
+  const isOpen = position !== null;
 
   const clear = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -154,6 +161,12 @@ export function Tooltip({
   }, [clear]);
 
   useEffect(() => () => clear(), [clear]);
+
+  // Notify once per open/close transition; consumers use this to fetch content
+  // lazily instead of loading every row's details with the table.
+  useEffect(() => {
+    openChangeRef.current?.(isOpen);
+  }, [isOpen]);
 
   // The first pass uses estimates; remeasure once the panel is in the DOM and
   // flip/clamp to the real size.
@@ -224,7 +237,7 @@ export function Tooltip({
             )}
             style={{ left: position.left, top: position.top }}
           >
-            {content}
+            {typeof content === "string" ? clipTooltipText(content) : content}
           </div>,
           document.body,
         )}

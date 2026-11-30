@@ -618,7 +618,15 @@ gradients except the catalog hero background and cluster avatar tiles.
 - **Sections**: `.card-inner` / `.card-inner-lg`; collapsible sections use the
   grid-rows disclosure primitive, not native `<details>`.
 - **Menus/dialogs**: `.menu-surface`, `.dialog`; portal, focus return on close,
-  Escape closes.
+  Escape closes. A modal never scrolls its own backdrop: with the 2rem overlay
+  padding the dialog is capped at `100vh - 4.25rem`, so wheeling over the title,
+  tabs or footer cannot slide the whole dialog up (the content scrolls instead).
+  Do not put `backdrop-filter` on the scrolling overlay or on a sticky header
+  inside a dialog scroller: the backdrop is re-snapshotted on every scroll frame
+  and can show the page behind for a frame. The scrim (`bg-black/40`) and an
+  opaque sticky header are enough. Use **`overflow-clip`, not `overflow-hidden`**
+  on a rounded dialog: Chromium can drop the masked layer when the native colour
+  chooser opens over it, which leaves an empty dialog until it closes.
 - **Tooltips**: portal, 260ms delay, 11px, max 320px.
 - **Empty/error states**: honest text, retry action where possible.
 

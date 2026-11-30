@@ -117,6 +117,9 @@ const vstask = (name, status) => ({
   status,
 });
 
+const vstaskTags = ["v2,internet", "v1,dmz", "", "v2"];
+const vstaskEnvironments = ["prod", "staging", "prod", "dev"];
+
 const vstasks = [
   // The four generic tones: preparing/creating (amber), ready (green),
   // explicit error (red), and no recognisable status (grey).
@@ -150,6 +153,39 @@ const vstasks = [
   }),
   vstask("vst-unknown", { activeVSTask: "vst-unknown" }),
 ];
+
+// Custom label/annotation column fixture: tags differ per object and one is
+// empty, so "where is it / where is it not" is visible and sortable.
+vstasks.forEach((task, index) => {
+  task.metadata.labels = { environment: vstaskEnvironments[index] };
+  const tags = vstaskTags[index];
+  if (tags) task.metadata.annotations = { "minihub.mms.ru/tags": tags };
+});
+
+// Discovery is two-phase: this CRD makes `example.com` a CRD-served group, so
+// the base phase shows only core/apps and the full phase adds VSTask. That is
+// exactly the "standard kinds first, CRDs after" path.
+const vstaskCrd = {
+  apiVersion: "apiextensions.k8s.io/v1",
+  kind: "CustomResourceDefinition",
+  metadata: { name: "vstasks.example.com" },
+  spec: {
+    group: "example.com",
+    names: { plural: "vstasks", singular: "vstask", kind: "VSTask", shortNames: ["vs"] },
+    scope: "Namespaced",
+    versions: [
+      {
+        name: "v1",
+        served: true,
+        storage: true,
+        additionalPrinterColumns: [
+          { name: "Status", type: "string", jsonPath: ".status.conditions[?(@.type=='Available')].reason" },
+          { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+        ],
+      },
+    ],
+  },
+};
 
 const pods = [pod("web-1", "Running"), pod("web-2", "Pending")];
 
@@ -200,7 +236,7 @@ const nodes = [
         "kubernetes.io/hostname": "199r2288-mws-06",
         "kubernetes.io/os": "linux",
         "node-role.kubernetes.io/control-plane": "",
-        "salt.mws.ru/deploy-group": "gamma",
+        "salt.mms.ru/deploy-group": "gamma",
       },
     },
     spec: { podCIDR: "10.244.0.0/24" },
@@ -291,7 +327,10 @@ const payload = {
     metadata: { resourceVersion: "1" },
     items: vstasks,
   },
-  "/apis/apiextensions.k8s.io/v1/customresourcedefinitions": { kind: "CustomResourceDefinitionList", items: [] },
+  "/apis/apiextensions.k8s.io/v1/customresourcedefinitions": {
+    kind: "CustomResourceDefinitionList",
+    items: [vstaskCrd],
+  },
   "/api/v1/namespaces": {
     kind: "NamespaceList",
     metadata: { resourceVersion: "1" },

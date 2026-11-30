@@ -243,6 +243,9 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
       set((state) => ({
         activeClusterId: state.activeClusterId === id ? null : state.activeClusterId,
         splitClusterId: state.splitClusterId === id ? null : state.splitClusterId,
+        // A compare/selected row from the closed tab must not keep its object
+        // reachable (or reappear when another cluster becomes active).
+        compareSelection: state.compareSelection?.clusterId === id ? null : state.compareSelection,
         health: { ...state.health, [id]: { id, status: "disconnected", checkedAt: Date.now() } },
       }));
     } catch (error) {

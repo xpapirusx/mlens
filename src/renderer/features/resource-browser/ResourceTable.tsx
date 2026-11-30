@@ -12,9 +12,85 @@ import { Spinner } from "../../design-system/components/Spinner";
 const EMPTY_PINNED = new Set<string>();
 const EMPTY_SELECTED_KEYS = new Set<string>();
 
+/**
+ * The narrowest column width that shows the full header label together with
+ * its sort arrow and filter affordance. The label is measured through
+ * `scrollWidth` because `truncate` hides the overflowing text.
+ */
+function headerFitWidth(header: HTMLElement): number {
+  const style = window.getComputedStyle(header);
+  const gap = Number.parseFloat(style.columnGap) || 0;
+  const parts = Array.from(header.children).filter(
+    (child) => child.getAttribute("role") !== "separator",
+  ) as HTMLElement[];
+  let width =
+    (Number.parseFloat(style.paddingLeft) || 0) +
+    (Number.parseFloat(style.paddingRight) || 0) +
+    (Number.parseFloat(style.borderLeftWidth) || 0) +
+    (Number.parseFloat(style.borderRightWidth) || 0);
+  for (const part of parts) {
+    width +=
+      part.dataset.columnLabel === "true"
+        ? Math.max(part.scrollWidth, part.getBoundingClientRect().width)
+        : part.getBoundingClientRect().width;
+  }
+  width += gap * Math.max(0, parts.length - 1);
+  return Math.ceil(width);
+}
+
+/**
+ * Natural width of one rendered cell. `MiddleEllipsis` renders an
+ * already-truncated string in the DOM, so its full value is restored from
+ * `data-full-text` inside a hidden clone; clamped spans are unclamped there.
+ * Works on a copy: the live table is never reflowed.
+ */
+function naturalCellWidth(cell: HTMLElement): number {
+  const clone = cell.cloneNode(true) as HTMLElement;
+  const unclamp = (element: HTMLElement) => {
+    const full = element.dataset.fullText;
+    if (full !== undefined) element.textContent = full;
+    element.style.width = "auto";
+    element.style.minWidth = "0";
+    element.style.overflow = "visible";
+    element.style.textOverflow = "clip";
+    element.style.whiteSpace = "nowrap";
+  };
+  for (const element of Array.from(
+    clone.querySelectorAll<HTMLElement>("[data-full-text], .truncate"),
+  )) {
+    unclamp(element);
+  }
+  for (const element of Array.from(clone.querySelectorAll<HTMLElement>(".w-full"))) {
+    element.style.width = "auto";
+    element.style.flex = "1 1 auto";
+  }
+  clone.style.width = "max-content";
+  clone.style.minWidth = "0";
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;left:-100000px;top:0;visibility:hidden;pointer-events:none;width:max-content;";
+  probe.appendChild(clone);
+  document.body.appendChild(probe);
+  const width = clone.getBoundingClientRect().width;
+  probe.remove();
+  return width;
+}
+
+/** Table columns never exceed this even when a resource name is enormous. */
+const MAX_FIT_WIDTH = 600;
+
+/**
+ * Clicking a header sorts, double-clicking fits the column. The single click is
+ * delayed just enough to see whether a second one arrives; the dedicated sort
+ * arrow (and Enter/Space) still sort immediately.
+ */
+const HEADER_SORT_DELAY_MS = 200;
+
 interface ResourceTableProps {
   rows: KubeObject[];
   columns: ColumnDef[];
+  /** Cluster the rows come from; cells use it for on-demand status tooltips. */
+  clusterId?: string;
   showNamespace: boolean;
   sort: { key: string; direction: "asc" | "desc" } | null;
   onSort: (key: string) => void;
@@ -77,6 +153,7 @@ interface TableRowProps {
   selectionMode: boolean;
   hideRowMenu?: boolean;
   showNamespace: boolean;
+  clusterId?: string;
   podMetrics?: Map<string, PodUsage>;
   nodeMetrics?: Map<string, NodeUsage>;
   claimPods?: Map<string, string[]>;
@@ -115,6 +192,7 @@ const TableRow = memo(function TableRow({
   selectionMode,
   hideRowMenu,
   showNamespace,
+  clusterId,
   podMetrics,
   nodeMetrics,
   claimPods,
@@ -198,6 +276,7 @@ const TableRow = memo(function TableRow({
           key={column.key}
           role="gridcell"
           aria-colindex={cellIndex + (selectionMode ? 2 : 1)}
+          data-column={column.key}
           style={
             stickyOffsets.has(column.key)
               ? { position: "sticky", left: stickyOffsets.get(column.key), zIndex: 5 }
@@ -214,6 +293,7 @@ const TableRow = memo(function TableRow({
         >
           <div className="min-w-0 w-full">
             {column.cell(object, {
+              clusterId,
               showNamespace,
               podMetrics,
               nodeMetrics,
@@ -291,6 +371,7 @@ const SelectAllCheckbox = memo(function SelectAllCheckbox({
 export function ResourceTable({
   rows,
   columns,
+  clusterId,
   showNamespace,
   sort,
   onSort,
@@ -327,6 +408,22 @@ export function ResourceTable({
   pinnedKeys = EMPTY_PINNED,
 }: ResourceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Pending single-click sort; cancelled by a second click/double-click. */
+  const headerSortTimer = useRef<number | undefined>(undefined);
+  const cancelHeaderSort = useCallback(() => {
+    if (headerSortTimer.current !== undefined) {
+      window.clearTimeout(headerSortTimer.current);
+      headerSortTimer.current = undefined;
+    }
+  }, []);
+  useEffect(() => () => cancelHeaderSort(), [cancelHeaderSort]);
+  const scheduleHeaderSort = (key: string) => {
+    cancelHeaderSort();
+    headerSortTimer.current = window.setTimeout(() => {
+      headerSortTimer.current = undefined;
+      onSort(key);
+    }, HEADER_SORT_DELAY_MS);
+  };
   // A local font scale lets the table follow `tableTextSize` without touching
   // the toolbar or other screens. `text-sm`/`text-xs` utilities are declared in
   // terms of `--font-scale`, so they scale along with every cell.
@@ -337,6 +434,12 @@ export function ResourceTable({
   const effectiveRowHeight = Math.max(rowHeight, Math.round(tableTextSize * fontScale * 1.45 + 10));
   const [highlight, setHighlight] = useState(-1);
   const [previewWidths, setPreviewWidths] = useState<Record<string, number>>({});
+  /** A committed drag preview waiting for `columnWidths` to catch up. */
+  const previewCommit = useRef(false);
+  // A header double-click fits the column to its header and values; a second
+  // one restores the width that was there before (or the column default when
+  // it had no saved width).
+  const fittedColumns = useRef(new Map<string, { previous: number | null; fitted: number }>());
   // A short `top` transition when the list gains/loses rows, so an inserted
   // resource pushes the others down smoothly instead of teleporting them.
   const [shiftRows, setShiftRows] = useState(false);
@@ -369,7 +472,32 @@ export function ResourceTable({
 
   useEffect(() => {
     setHighlight(-1);
+    fittedColumns.current.clear();
   }, [columns]);
+
+  // Keep the drag preview after pointerup until the persisted widths arrive.
+  // Clearing it immediately snaps every track back to the old sizes for one
+  // settings round-trip, which reads as a stray jump in the wrong direction.
+  useEffect(() => {
+    const entries = Object.entries(previewWidths);
+    if (entries.length === 0) {
+      previewCommit.current = false;
+      return;
+    }
+    if (entries.every(([key, width]) => columnWidths[key] === width)) {
+      previewCommit.current = false;
+      setPreviewWidths({});
+      return;
+    }
+    // The settings write failed or never arrived: do not leave the table
+    // pinned to an uncommitted width.
+    if (!previewCommit.current) return;
+    const timer = window.setTimeout(() => {
+      previewCommit.current = false;
+      setPreviewWidths({});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [previewWidths, columnWidths]);
 
   // Closing details (header X, Escape, background click) removes the focused
   // button from the DOM. Return focus to the table instead of letting it fall
@@ -389,6 +517,43 @@ export function ResourceTable({
   // Widths are read directly from the two stable maps instead of merging them
   // into a new object every render.
   const resolveWidth = (key: string) => previewWidths[key] ?? columnWidths[key];
+
+  /** Minimal width that fits the column's header and its values. */
+  const fitWidth = (column: ColumnDef, header: HTMLElement): number => {
+    let width = headerFitWidth(header);
+    const cells = scrollRef.current?.querySelectorAll<HTMLElement>(
+      `[data-column="${CSS.escape(column.key)}"]`,
+    );
+    if (cells && cells.length > 0) {
+      // Rendered rows carry badges, icons and the copy affordance, so their
+      // cloned content is the exact width. Virtualization means off-screen
+      // rows are measured through the column's text value instead.
+      for (const cell of Array.from(cells)) {
+        width = Math.max(width, naturalCellWidth(cell));
+      }
+      const sample = cells[0];
+      const textElement = sample.querySelector<HTMLElement>("[data-full-text], .truncate") ?? sample;
+      const textStyle = window.getComputedStyle(textElement);
+      const cellStyle = window.getComputedStyle(sample);
+      const chrome =
+        (Number.parseFloat(cellStyle.paddingLeft) || 0) +
+        (Number.parseFloat(cellStyle.paddingRight) || 0) +
+        (Number.parseFloat(cellStyle.borderLeftWidth) || 0) +
+        (Number.parseFloat(cellStyle.borderRightWidth) || 0) +
+        24;
+      const context = document.createElement("canvas").getContext("2d");
+      if (context && column.value) {
+        context.font = `${textStyle.fontStyle} ${textStyle.fontWeight} ${textStyle.fontSize} ${textStyle.fontFamily}`;
+        for (const row of rows) {
+          const value = column.value(row);
+          if (typeof value !== "string" || !value) continue;
+          width = Math.max(width, Math.ceil(context.measureText(value).width) + chrome);
+        }
+      }
+    }
+    return Math.min(MAX_FIT_WIDTH, Math.max(72, Math.ceil(width)));
+  };
+
   const stickyOffsets = useMemo(() => {
     const offsets = new Map<string, number>();
     let stickyLeft = selectionMode ? 40 : 0;
@@ -606,6 +771,7 @@ export function ResourceTable({
               <div
                 key={column.key}
                 role="columnheader"
+                data-column-key={column.key}
                 aria-sort={
                   column.sortable === false
                     ? undefined
@@ -628,9 +794,52 @@ export function ResourceTable({
                   stickyOffsets.has(column.key) && "bg-theme-base",
                   index !== columns.length - 1 && borders && "border-r-subtle",
                   column.align === "right" && "justify-end",
-                  column.sortable !== false && "cursor-pointer select-none hover:text-theme-text-primary",
+                  "select-none",
                 )}
-                onClick={() => column.sortable !== false && onSort(column.key)}
+                onClick={(event) => {
+                  const target = event.target as HTMLElement;
+                  // The resize handle, the sort arrow and the filter button own
+                  // their own clicks.
+                  if (target.closest('[role="separator"], button')) {
+                    cancelHeaderSort();
+                    return;
+                  }
+                  if (column.sortable === false) return;
+                  // Two clicks = double-click (fit); never sort for the second.
+                  if (event.detail > 1) {
+                    cancelHeaderSort();
+                    return;
+                  }
+                  scheduleHeaderSort(column.key);
+                }}
+                onDoubleClick={(event) => {
+                  cancelHeaderSort();
+                  const header = event.currentTarget;
+                  const target = event.target as HTMLElement;
+                  // The resize handle, the sort arrow and the filter button own
+                  // their double-clicks and clicks.
+                  if (target.closest('[role="separator"], button')) return;
+                  const previous = fittedColumns.current.get(column.key);
+                  // Prefer the persisted width: after the first fit the DOM
+                  // width can differ by sub-pixels or when the table is
+                  // narrower than the sum of its tracks, which made the
+                  // "second double-click restores" check miss for CRDs.
+                  const current = columnWidths[column.key] ?? header.getBoundingClientRect().width;
+                  // Second double-click on an unchanged fitted column: give
+                  // the previous width back (the default when it had none).
+                  if (previous && Math.abs(current - previous.fitted) <= 2) {
+                    fittedColumns.current.delete(column.key);
+                    if (previous.previous === null) onResetColumnWidth(column.key);
+                    else onResizeEnd(column.key, previous.previous);
+                    return;
+                  }
+                  const fitted = fitWidth(column, header);
+                  fittedColumns.current.set(column.key, {
+                    previous: columnWidths[column.key] ?? null,
+                    fitted,
+                  });
+                  onResizeEnd(column.key, fitted);
+                }}
                 onKeyDown={(event) => {
                   if (event.target !== event.currentTarget || column.sortable === false) return;
                   if (event.key !== "Enter" && event.key !== " ") return;
@@ -639,17 +848,34 @@ export function ResourceTable({
                 }}
                 title={column.tooltip ?? column.label}
               >
-                <span className="truncate">{column.label}</span>
+                <span data-column-label="true" className="truncate">{column.label}</span>
                 {column.sortable !== false ? (
-                  active ? (
-                    sort?.direction === "asc" ? (
-                      <ChevronUp className="h-3 w-3 shrink-0 text-accent-text" />
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Sort by ${column.label}`}
+                    title={`Sort by ${column.label}`}
+                    className={cn(
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring-inset",
+                      active ? "text-accent-text" : "text-theme-text-tertiary opacity-50 group-hover/th:opacity-100",
+                    )}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      cancelHeaderSort();
+                      onSort(column.key);
+                    }}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                  >
+                    {active ? (
+                      sort?.direction === "asc" ? (
+                        <ChevronUp className="h-3 w-3" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" />
+                      )
                     ) : (
-                      <ChevronDown className="h-3 w-3 shrink-0 text-accent-text" />
-                    )
-                  ) : (
-                    <ArrowUpDown className="h-2.5 w-2.5 shrink-0 opacity-0 transition-opacity group-hover/th:opacity-50" />
-                  )
+                      <ArrowUpDown className="h-3 w-3" />
+                    )}
+                  </button>
                 ) : null}
                 {filterable ? (
                   <button
@@ -659,6 +885,7 @@ export function ResourceTable({
                     className="ml-auto shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/th:opacity-100"
                     onClick={(event) => {
                       event.stopPropagation();
+                      cancelHeaderSort();
                       onFilterColumn(column, event);
                     }}
                   >
@@ -674,6 +901,8 @@ export function ResourceTable({
                   onClick={(event) => event.stopPropagation()}
                   onDoubleClick={(event) => {
                     event.stopPropagation();
+                    cancelHeaderSort();
+                    fittedColumns.current.delete(column.key);
                     setPreviewWidths((current) => {
                       const next = { ...current };
                       delete next[column.key];
@@ -684,14 +913,26 @@ export function ResourceTable({
                   onPointerDown={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    cancelHeaderSort();
+                    // A manual resize ends the previous "fitted" state: the
+                    // next double-click fits again instead of restoring a stale
+                    // width from before the drag.
+                    fittedColumns.current.delete(column.key);
                     const startX = event.clientX;
-                    // Snapshot every visible width on the first move. Without
-                    // this the flexible Name column absorbs the change and the
-                    // other tracks visibly slide while one column is dragged.
-                    const snapshot: Record<string, number> = { ...columnWidths, ...previewWidths };
+                    // Snapshot the *rendered* widths: default tracks such as
+                    // the flexible Name column (`minmax(220px, 50%)`) otherwise
+                    // snap to 240px on the first drag, which reads as the whole
+                    // table jumping — most visible on CRDs with printer columns.
+                    const headerRow = (event.currentTarget as HTMLElement).closest('[role="row"]');
+                    const snapshot: Record<string, number> = {};
+                    for (const element of headerRow?.querySelectorAll<HTMLElement>('[data-column-key]') ?? []) {
+                      const key = element.dataset.columnKey;
+                      if (key) snapshot[key] = Math.round(element.getBoundingClientRect().width);
+                    }
                     for (const entry of columns) {
                       if (snapshot[entry.key] === undefined) {
-                        snapshot[entry.key] = entry.flex ? 240 : (entry.width ?? 140);
+                        snapshot[entry.key] =
+                          columnWidths[entry.key] ?? (entry.flex ? 240 : (entry.width ?? 140));
                       }
                     }
                     const startWidth = snapshot[column.key];
@@ -718,8 +959,12 @@ export function ResourceTable({
                         window.cancelAnimationFrame(frame);
                         frame = null;
                       }
-                      if (moved) onResizeEnd(column.key, finalWidth, finalWidths);
-                      setPreviewWidths({});
+                      if (moved) {
+                        previewCommit.current = true;
+                        onResizeEnd(column.key, finalWidth, finalWidths);
+                      } else {
+                        setPreviewWidths({});
+                      }
                     };
                     setPreviewWidths(snapshot);
                     window.addEventListener("pointermove", onMove);
@@ -776,6 +1021,7 @@ export function ResourceTable({
                   selectionMode={selectionMode}
                   hideRowMenu={hideRowMenu}
                   showNamespace={showNamespace}
+                  clusterId={clusterId}
                   podMetrics={podMetrics}
                   nodeMetrics={nodeMetrics}
                   claimPods={claimPods}

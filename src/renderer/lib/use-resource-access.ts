@@ -88,7 +88,17 @@ export function useResourceAccess({
   return access;
 }
 
-/** For tests and cluster switches: drop cached answers. */
-export function clearResourceAccessCache(): void {
-  cache.clear();
+/**
+ * Drop cached answers for one cluster (a closed tab must not leave promises
+ * around), or everything for tests.
+ */
+export function clearResourceAccessCache(clusterId?: string): void {
+  if (!clusterId) {
+    cache.clear();
+    return;
+  }
+  const prefix = `${clusterId}|`;
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith(prefix)) cache.delete(key);
+  }
 }

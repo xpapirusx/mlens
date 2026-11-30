@@ -310,7 +310,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
 
         <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-theme-border bg-theme-base/70 p-0.5">
           <Tooltip
-            side="bottom"
+            side="top"
             content={
               <div className="space-y-0.5">
                 <div className="font-medium text-theme-text-primary">New local terminal ({shortcutText(SHORTCUTS.newTerminal)})</div>

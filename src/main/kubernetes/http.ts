@@ -67,6 +67,60 @@ export function stripServerMetadata<T extends { metadata?: { managedFields?: unk
   return object;
 }
 
+/**
+ * Longest string a table/watch payload keeps. Fleet bundles embed their whole
+ * rendered manifests in `spec.resources[].content`, and their `Ready` condition
+ * can carry 150 KB diagnostics; a 400-object list then pushes tens of megabytes
+ * through IPC on every refresh and status watch event. No table cell shows more
+ * than a line, so list/watch payloads keep a bounded prefix and Details/YAML
+ * (which use `resources.get`) still receive the complete object.
+ */
+export const LIST_STRING_LIMIT = 4_096;
+
+function hiddenNotice(chars: number): string {
+  const kib = Math.max(1, Math.round(chars / 1024));
+  return `… [mLens hid ${kib} KiB from the table payload — open Details or YAML to see the full value]`;
+}
+
+/**
+ * Bound every string in a list/watch object in place. This is generic on
+ * purpose: any CRD can embed megabytes in a string field, and the renderer only
+ * needs metadata, status and printer-column values. The marker is explicit so
+ * a truncated cell never looks like real data.
+ */
+export function boundListPayload<T>(value: T): T {
+  const walk = (node: unknown): void => {
+    if (typeof node === "string") return;
+    if (Array.isArray(node)) {
+      for (let index = 0; index < node.length; index += 1) {
+        const entry = node[index];
+        if (typeof entry === "string") {
+          if (entry.length > LIST_STRING_LIMIT) {
+            node[index] = entry.slice(0, LIST_STRING_LIMIT) + hiddenNotice(entry.length);
+          }
+        } else if (entry && typeof entry === "object") {
+          walk(entry);
+        }
+      }
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      const entry = record[key];
+      if (typeof entry === "string") {
+        if (entry.length > LIST_STRING_LIMIT) {
+          record[key] = entry.slice(0, LIST_STRING_LIMIT) + hiddenNotice(entry.length);
+        }
+      } else if (entry && typeof entry === "object") {
+        walk(entry);
+      }
+    }
+  };
+  walk(value);
+  return value;
+}
+
 export class KubeApiError extends Error {
   constructor(
     message: string,

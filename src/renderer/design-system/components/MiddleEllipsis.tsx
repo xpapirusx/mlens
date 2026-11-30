@@ -1,11 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
+import { fitMiddleEllipsis, previewMiddleEllipsis } from "../../lib/middle-ellipsis";
 
 /**
  * Truncate in the middle while keeping both ends: `very-long-name…a1b2c3`.
  * The suffix matters for generated names, UIDs, image digests and paths, while
  * the prefix identifies the resource. The full value stays in `title` (or the
  * surrounding Tooltip when `title` is null).
+ *
+ * The fitting pass is binary-searched and capped in `lib/middle-ellipsis.ts`:
+ * walking a 150 KB Fleet condition message one character at a time allocated
+ * gigabytes while the resource table scrolled.
  */
 export function MiddleEllipsis({
   text,
@@ -18,7 +23,7 @@ export function MiddleEllipsis({
   title?: string | null;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [display, setDisplay] = useState(text);
+  const [display, setDisplay] = useState(() => previewMiddleEllipsis(text));
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -35,28 +40,7 @@ export function MiddleEllipsis({
       if (width <= 0) return;
       const style = getComputedStyle(element);
       context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      if (!text) {
-        setDisplay("");
-        return;
-      }
-      if (context.measureText(text).width <= width) {
-        setDisplay(text);
-        return;
-      }
-      const ellipsis = "…";
-      for (let keep = text.length - 1; keep >= 1; keep -= 1) {
-        // Bias toward the start for names while retaining a meaningful tail
-        // (hash, revision, path suffix).
-        const prefixLength = Math.ceil(keep * 0.55);
-        const suffixLength = keep - prefixLength;
-        const candidate =
-          text.slice(0, prefixLength) + ellipsis + (suffixLength > 0 ? text.slice(-suffixLength) : "");
-        if (context.measureText(candidate).width <= width) {
-          setDisplay(candidate);
-          return;
-        }
-      }
-      setDisplay(ellipsis);
+      setDisplay(fitMiddleEllipsis(text, width, (candidate) => context.measureText(candidate).width));
     };
 
     const schedule = () => {
@@ -79,6 +63,7 @@ export function MiddleEllipsis({
   return (
     <span
       ref={ref}
+      data-full-text={text}
       className={cn("block w-full min-w-0 overflow-hidden whitespace-nowrap", className)}
       title={title === null ? undefined : (title ?? text)}
     >

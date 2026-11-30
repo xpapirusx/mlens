@@ -30,7 +30,7 @@ import {
   X,
   Eraser,
 } from "lucide-react";
-import type { ApiResourceInfo, KubeObject, ResourceKey, TableSort } from "@shared/types";
+import type { ApiResourceInfo, CustomColumn, KubeObject, ResourceKey, TableSort } from "@shared/types";
 import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
 import { toolbarFontScale } from "../../lib/font-size";
 import { activePaneOf, useSessionStore, type DetailTab, type KindState, emptyKindState } from "../../stores/session-store";
@@ -115,6 +115,13 @@ const EMPTY_NAMESPACES: string[] = [];
 const EMPTY_RECENT_NAMESPACES: string[] = [];
 const EMPTY_SELECTED: KubeObject[] = [];
 const EMPTY_KIND_STATES: Record<string, KindState> = {};
+// A stable fallback: `emptyKindState()` allocates fresh `hiddenColumns` /
+// `pinnedColumns` arrays, which used to rebuild `visible` on every render for
+// kinds that never got a kind state (custom resources with no default-hidden
+// columns). `ResourceTable` clears its fit-resize memory when the columns array
+// changes, so double-click-to-restore silently stopped working for CRDs.
+const EMPTY_KIND_STATE: KindState = emptyKindState();
+const EMPTY_CUSTOM_COLUMNS: CustomColumn[] = [];
 const EMPTY_FILTER_OPTIONS: ReturnType<typeof buildFilterOptions> = [];
 
 export function ResourceBrowser({
@@ -172,6 +179,7 @@ export function ResourceBrowser({
     tableColumnWidths: current?.tableColumnWidths,
     labelPresets: current?.labelPresets,
     annotationPresets: current?.annotationPresets,
+    customColumns: current?.customColumns,
     showSystemNamespaces: current?.showSystemNamespaces,
     tableFilterButtons: current?.tableFilterButtons,
     guidedCreate: current?.guidedCreate,
@@ -249,8 +257,8 @@ export function ResourceBrowser({
   });
 
   const kindState: KindState = hasSession && resource
-    ? (kindStates[`${resource.apiVersion}|${resource.kind}`] ?? emptyKindState())
-    : emptyKindState();
+    ? (kindStates[`${resource.apiVersion}|${resource.kind}`] ?? EMPTY_KIND_STATE)
+    : EMPTY_KIND_STATE;
 
   // Keep the Namespace column even when a single namespace is selected.
   // Clicking a namespace cell scopes the list; flipping the column off at that
@@ -258,9 +266,20 @@ export function ResourceBrowser({
   // column out from under the cursor. Filtering should remove rows, not
   // columns — the column picker can still hide it on purpose.
   const showNamespace = Boolean(resource?.namespaced);
+  const customColumns = settings?.customColumns ?? EMPTY_CUSTOM_COLUMNS;
+  const customColumnsForKind = useMemo(
+    () =>
+      resource
+        ? customColumns.filter(
+            (column) =>
+              column.apiVersion === resource.apiVersion && column.kind === resource.kind,
+          )
+        : EMPTY_CUSTOM_COLUMNS,
+    [customColumns, resource],
+  );
   const baseColumns = useMemo(
-    () => (resource ? getColumnsForKind(resource, showNamespace) : []),
-    [resource, showNamespace],
+    () => (resource ? getColumnsForKind(resource, showNamespace, customColumnsForKind) : []),
+    [resource, showNamespace, customColumnsForKind],
   );
   const columnOrderKey = resource ? `${resource.apiVersion}|${resource.kind}` : "";
   const preferredOrder = settings?.tableColumnOrder?.[columnOrderKey] ?? [];
@@ -387,6 +406,7 @@ export function ResourceBrowser({
 
   const cellContext = useMemo<CellContext>(
     () => ({
+      clusterId,
       showNamespace,
       claimPods,
       serviceEndpoints,
@@ -395,7 +415,7 @@ export function ResourceBrowser({
       podMetrics: metrics.pods,
       nodeMetrics: metrics.nodes,
     }),
-    [showNamespace, claimPods, serviceEndpoints, warningEvents, nodePodCounts, metrics],
+    [clusterId, showNamespace, claimPods, serviceEndpoints, warningEvents, nodePodCounts, metrics],
   );
 
   const searchField: ResourceSearchField = kindState.searchField ?? "name";
@@ -660,6 +680,52 @@ export function ResourceBrowser({
     updateKindState(clusterId, resource.apiVersion, resource.kind, patch);
   };
   const setProblemsOnly = (value: boolean) => setKindPatch({ problemsOnly: value });
+
+  /** Add (or relabel) a label/annotation column for the current kind. */
+  const saveCustomColumn = (draft: {
+    source: "label" | "annotation";
+    key: string;
+    name?: string;
+  }) => {
+    if (!resource) return;
+    const key = draft.key.trim();
+    if (!key) return;
+    const name = draft.name?.trim();
+    const current = settings?.customColumns ?? EMPTY_CUSTOM_COLUMNS;
+    const existing = current.find(
+      (column) =>
+        column.apiVersion === resource.apiVersion &&
+        column.kind === resource.kind &&
+        column.source === draft.source &&
+        column.key === key,
+    );
+    const next = existing
+      ? current.map((column) =>
+          column.id === existing.id
+            ? { ...column, name: name ? name : undefined }
+            : column,
+        )
+      : [
+          ...current,
+          {
+            id: crypto.randomUUID(),
+            apiVersion: resource.apiVersion,
+            kind: resource.kind,
+            source: draft.source,
+            key,
+            ...(name ? { name } : {}),
+          },
+        ];
+    void updateSettings({ customColumns: next });
+  };
+
+  const removeCustomColumn = (id: string) => {
+    void updateSettings({
+      customColumns: (settings?.customColumns ?? EMPTY_CUSTOM_COLUMNS).filter(
+        (column) => column.id !== id,
+      ),
+    });
+  };
 
   const onSort = (key: string) => {
     // Explicit sorts are two-state and are persisted per kind; the first click
@@ -1370,6 +1436,10 @@ export function ResourceBrowser({
             columns={columns}
             hidden={hidden}
             pinned={pinnedKeys}
+            resource={resource}
+            customColumns={customColumnsForKind}
+            onSaveCustomColumn={saveCustomColumn}
+            onRemoveCustomColumn={removeCustomColumn}
             onTogglePin={(key) =>
               setKindPatch({
                 pinnedColumns: pinnedKeys.has(key)
@@ -1615,6 +1685,7 @@ export function ResourceBrowser({
         <ResourceTable
           rows={sorted}
           columns={visible}
+          clusterId={clusterId}
           showNamespace={showNamespace}
           sort={effectiveSort}
           onSort={onSort}

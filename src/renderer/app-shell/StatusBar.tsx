@@ -8,6 +8,7 @@ import { useAppInfo } from "../lib/use-app-info";
 import { formatBytes } from "../lib/format";
 import { kindLabel } from "../lib/icons";
 import { cn } from "../lib/cn";
+import { Tooltip } from "../design-system/components/Tooltip";
 import { ChangelogDialog } from "./ChangelogDialog";
 
 export function StatusBar({ activeClusterId }: { activeClusterId: string | null }) {
@@ -145,14 +146,24 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
         <span className={cn("text-theme-text-disabled")}>
           Electron {info?.electron ?? "—"} · Node {info?.node ?? "—"}
         </span>
-        <button
-          type="button"
-          onClick={() => setChangelogOpen(true)}
-          className="-mx-1 rounded px-1 text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-          title="View changelog"
+        <Tooltip
+          side="top"
+          content={
+            <div className="space-y-0.5">
+              <div className="font-medium text-theme-text-primary">mLens {info?.version ?? ""}</div>
+              <div>Open the changelog and the features tour.</div>
+            </div>
+          }
         >
-          mLens {info?.version ?? "—"}
-        </button>
+          <button
+            type="button"
+            onClick={() => setChangelogOpen(true)}
+            className="-mx-1 rounded px-1 text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+            aria-label="View changelog"
+          >
+            mLens {info?.version ?? "—"}
+          </button>
+        </Tooltip>
       </span>
       </footer>
       <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} version={info?.version} />

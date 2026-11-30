@@ -1,6 +1,6 @@
 import type { KubeObject, WatchEventPayload, WatchResourcesRequest } from "@shared/types";
 import { Watch } from "@kubernetes/client-node";
-import { buildApiPath, kubeRequest, stripServerMetadata } from "./http";
+import { boundListPayload, buildApiPath, kubeRequest, stripServerMetadata } from "./http";
 import type { ClusterConnection } from "./session";
 
 interface WatchState {
@@ -113,7 +113,12 @@ export class ResourceWatcher {
             // row that did not change. The renderer gets a synthetic ping
             // below when the stream is established instead.
             if (phase === "BOOKMARK") return;
-            if (object) stripServerMetadata(object);
+            if (object) {
+              stripServerMetadata(object);
+              // Status updates re-send the whole object: keep embedded manifests
+              // out of the watch stream (Fleet Bundle content alone is tens of MB).
+              boundListPayload(object);
+            }
             emit({
               subscriptionId: request.subscriptionId,
               type: phase as WatchEventPayload["type"],

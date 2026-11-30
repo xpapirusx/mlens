@@ -108,6 +108,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   CR Overview omits the old "Status details"/"Specification details" sections
   and points nested values to Details/YAML instead.
 
+- Workload Overviews (Deployment, StatefulSet, DaemonSet and **ReplicaSet**)
+  show **Owner** in the Status block, next to the replica counts, as a
+  `ResourceLink` when `metadata.ownerReferences[0]` exists. This keeps the
+  Pod → ReplicaSet → Deployment path clickable from each overview; the old
+  collapsed "Ownership" section was easy to miss.
+
 - The details **YAML tab** hides server-managed metadata by default behind an
   "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
   `resourceVersion`, `generation`, `creationTimestamp`, `managedFields`,

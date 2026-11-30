@@ -6,7 +6,25 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 
 - Table: 36px rows by default (configurable 24–52), 36px header, fixed layout,
   always-visible selection checkbox, column resize (72px min), horizontal scroll,
-  column visibility and order, filters/search/sort. Rows grow automatically when
+  column visibility and order, filters/search/sort. **Double-clicking a column
+  header** fits that column to its header title and its values: rendered cells
+  are measured through a hidden clone (full `MiddleEllipsis` text restored,
+  clamped spans unclamped) and off-screen rows through their string value, so
+  names stop truncating without the column collapsing to the title. The fit
+  never goes below 72px and is capped at 600px. Sorting works from the whole
+  header (label and empty space) and from the arrow button / Enter / Space:
+  a plain click schedules the sort after 200 ms so a second click can cancel it,
+  while a double-click fits the column and never sorts; the arrow and keyboard
+  sort immediately. The resize handle and filter button keep their own clicks.
+  A second double-click restores the width that was there before (the column
+  default when it had no saved width), and the header edge keeps drag-to-resize
+  plus double-click-to-reset; a manual drag ends the "fitted" memory so the next
+  double-click fits again. The drag snapshot uses the **rendered** track widths,
+  so the flexible Name column no longer snaps to 240px and makes a CRD table
+  jump on the first resize. The drag preview stays in place until the saved
+  widths arrive, so releasing the pointer never flashes the old layout for a
+  settings round-trip. Rows grow
+  automatically when
   the selected text size/font scale needs more line box, so a large font cannot
   overlap the next row. The row above the table
   (namespace scope, search, kind, Live/poll, filter buttons) has its own
@@ -43,6 +61,25 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   keyboard model is Home/End, PageUp/PageDown, ⌘A/Ctrl+A, Shift+click and
   Shift+Space range selection (the anchor lives in `ResourceTable`).
 
+- **Custom columns** read a label or annotation into a sortable table column
+  (`settings.customColumns`: `id`, `apiVersion`, `kind`, `source`, `key`,
+  optional `name`). They are created from **Choose columns → Custom columns**,
+  bound to the current kind (`apiVersion` + `kind`) and shared by every cluster;
+  the default header is the last key segment (`minihub.mms.ru/tags` → `tags`),
+  the tooltip carries the full key. `getColumnsForKind(resource, showNamespace,
+  customColumns)` appends them before Status/Age; sorting compares the raw
+  string and missing values render `–`. Settings → Labels & annotations lists
+  them per source and removes them.
+
+- The **Status** cell's hover card is lazy: the badge comes from the list row, but
+  conditions and the long status detail are read with `resources.get` only when
+  the tooltip opens. While the read runs the card shows a spinner and the row
+  snapshot; the compact result is cached for ~20 s and dropped when the cluster
+  tab closes. At most **10 newest conditions** are rendered, each message
+  clamped; a `+N more — open the resource to see all conditions` footer points
+  at the Details pane. This applies to built-in and custom resources alike, so
+  scrolling a large inventory never fetches statuses in the background.
+
 - The Pod table's **Security** column summarises the container `securityContext`
   in one word — `Privileged`, `Root`, `Escalation`, `Custom`, `Non-root`,
   `Read-only` — and leaves unconfigured pods a quiet `–`. It is `defaultHidden`
@@ -71,7 +108,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   namespace** so the table does not rebuild its columns under the cursor. The
   picker stays content-sized up to 14rem with 30px extra button padding; the
   table **Search** field is 300px (280px when a namespace is selected) and
-  **Create** is 98px wide. With `settings.guidedCreate` on (default **off**),
+  **Create** is 98px wide. Switching the scope keeps the current rows visible
+  (silent refresh, no central spinner). Returning to **All namespaces** restores
+  the cached all-namespace view for that kind (at most 4 kinds / 6000 rows); a
+  restore younger than 15s skips the re-list and continues from the resumed
+  watch, an older one refreshes silently. Per-namespace scopes are not cached.
+  With `settings.guidedCreate` on (default **off**),
   **Create** opens `GuidedCreateDialog`
   (Deployment/Service/ConfigMap/Secret/Job/CronJob/PVC/Namespace) and preselects
   the kind of the open resource; off, it goes straight to the dock's

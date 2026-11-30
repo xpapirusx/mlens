@@ -504,39 +504,90 @@ export function mergeGroupOrder(baseIds: string[], saved: string[]): string[] {
   return result;
 }
 
-export function filterGroups(groups: ResourceGroup[], search: string): ResourceGroup[] {
-  const term = search.trim().toLowerCase();
-  if (!term) return groups;
-  const matchesResource = (resource: ApiResourceInfo) =>
-    resource.kind.toLowerCase().includes(term) ||
-    resource.plural.toLowerCase().includes(term) ||
-    resource.shortNames.some((name) => name.toLowerCase().includes(term));
+/** Case-insensitive substring or subsequence ("dp" → "deployment"). */
+function fuzzyMatch(needle: string, haystack: string): boolean {
+  const term = needle.toLowerCase();
+  const value = haystack.toLowerCase();
+  if (!term) return true;
+  if (value.includes(term)) return true;
+  if (term.length < 2) return false;
+  const compactTerm = term.replace(/[^a-z0-9]/g, "");
+  const compactValue = value.replace(/[^a-z0-9]/g, "");
+  if (compactTerm && compactValue.includes(compactTerm)) return true;
+  // Subsequence fallback for abbreviated searches ("rs" → "replicasets").
+  let index = 0;
+  for (const char of compactValue || value) {
+    if (char === (compactTerm || term)[index]) index += 1;
+    if (index === (compactTerm || term).length) return true;
+  }
+  return false;
+}
 
-  return groups
-    .map((group) => {
-      if (group.children) {
-        const children = group.children
-          .map((child) => ({
-            ...child,
-            resources: child.resources.filter(matchesResource),
-          }))
-          .filter((child) => child.resources.length > 0 || child.title.toLowerCase().includes(term));
-        return {
-          ...group,
-          children,
-          resources: group.resources.filter(matchesResource),
-          total: children.reduce((sum, child) => sum + child.resources.length, 0) +
-            group.resources.filter(matchesResource).length,
-        };
-      }
-      const resources = group.resources.filter(matchesResource);
-      return { ...group, resources, total: resources.length };
-    })
-    .filter((group) =>
-      group.resources.length > 0 ||
-      (group.children?.length ?? 0) > 0 ||
-      group.title.toLowerCase().includes(term),
-    );
+/** True when a catalog kind matches the sidebar search (fuzzy). */
+export function resourceMatchesSearch(resource: ApiResourceInfo, search: string): boolean {
+  const term = search.trim();
+  if (!term) return true;
+  return (
+    fuzzyMatch(term, resource.kind) ||
+    fuzzyMatch(term, resource.plural) ||
+    fuzzyMatch(term, resource.singular ?? "") ||
+    fuzzyMatch(term, resource.apiVersion) ||
+    resource.shortNames.some((name) => fuzzyMatch(term, name))
+  );
+}
+
+export interface CatalogSearchResult {
+  groups: ResourceGroup[];
+  /** `apiVersion|kind` keys that matched; the sidebar dims everything else. */
+  matches: Set<string>;
+}
+
+/**
+ * Search keeps the context around a hit: a matching group/folder stays visible
+ * with **all** of its kinds, matches are recorded for highlighting, and the rest
+ * are rendered dimmed. Folders without a hit are dropped so the Custom Resources
+ * tree does not dump 100+ unrelated API groups into the result.
+ */
+export function filterGroups(groups: ResourceGroup[], search: string): CatalogSearchResult {
+  const term = search.trim();
+  if (!term) return { groups, matches: new Set() };
+  const matches = new Set<string>();
+  const keyOf = (resource: ApiResourceInfo) => `${resource.apiVersion}|${resource.kind}`;
+  const result: ResourceGroup[] = [];
+
+  for (const group of groups) {
+    const groupTitleMatch = fuzzyMatch(term, group.title);
+    const topHits = group.resources.filter((resource) => resourceMatchesSearch(resource, term));
+    let children = group.children;
+    let childHit = false;
+
+    if (group.children) {
+      children = group.children.flatMap((child) => {
+        const childTitleMatch = fuzzyMatch(term, child.title);
+        const hits = child.resources.filter((resource) => resourceMatchesSearch(resource, term));
+        if (!childTitleMatch && hits.length === 0) return [];
+        childHit = true;
+        // Title match highlights the whole folder; otherwise only the hits.
+        for (const resource of childTitleMatch ? child.resources : hits) matches.add(keyOf(resource));
+        return [{ ...child, resources: child.resources, total: child.resources.length }];
+      });
+    }
+
+    const groupMatch = groupTitleMatch || topHits.length > 0 || childHit;
+    if (!groupMatch) continue;
+    for (const resource of groupTitleMatch ? group.resources : topHits) matches.add(keyOf(resource));
+    const resources = group.resources;
+    result.push({
+      ...group,
+      resources,
+      children,
+      total:
+        resources.length +
+        (children?.reduce((sum, child) => sum + child.resources.length, 0) ?? 0),
+    });
+  }
+
+  return { groups: result, matches };
 }
 
 /** Drag payload for moving a kind or a CRD folder into another group. */

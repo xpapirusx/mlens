@@ -355,6 +355,63 @@ describe("sanitizeSettings — hotbar", () => {
     });
   });
 
+  it("normalises custom columns, dedupes them and drops invalid entries", () => {
+    const clean = sanitizeSettings({
+      customColumns: [
+        {
+          id: "c1",
+          apiVersion: " pinata.cloud.mts.ru/v1alpha1 ",
+          kind: " LibvirtHypervisor ",
+          source: "annotation",
+          key: " minihub.mms.ru/tags ",
+          name: " Tags ",
+        },
+        {
+          id: "c2",
+          apiVersion: "pinata.cloud.mts.ru/v1alpha1",
+          kind: "LibvirtHypervisor",
+          source: "annotation",
+          key: "minihub.mms.ru/tags",
+        },
+        { id: "c3", apiVersion: "v1", kind: "Pod", source: "other" as never, key: "app" },
+        { id: "", apiVersion: "v1", kind: "Pod", source: "label", key: "app" },
+      ] as never,
+    });
+    expect(clean.customColumns).toEqual([
+      {
+        id: "c1",
+        apiVersion: "pinata.cloud.mts.ru/v1alpha1",
+        kind: "LibvirtHypervisor",
+        source: "annotation",
+        key: "minihub.mms.ru/tags",
+        name: "Tags",
+      },
+    ]);
+  });
+
+  it("keeps folder slots when the patch does not touch the folder list", () => {
+    // Page reorders and auto-placement write only hotbarPages/hotbarSlots.
+    // They must not be read as "there are no folders" and blank the slots.
+    expect(
+      sanitizeSettings({
+        hotbarPages: [["folder:f1", "c1", null]] as never,
+        hotbarSlots: ["folder:f1", "c1", null] as never,
+      }),
+    ).toMatchObject({
+      hotbarPages: [["folder:f1", "c1", null]],
+      hotbarSlots: ["folder:f1", "c1", null],
+    });
+    // Merging a pages-only update leaves an existing folder and its slot intact.
+    const withFolder = base({
+      hotbarFolders: [{ id: "f1", name: "Prod", clusters: ["c1"] }],
+      hotbarPages: [["folder:f1", null]],
+      hotbarSlots: ["folder:f1", null],
+    });
+    const merged = mergeSettings(withFolder, { hotbarPages: [["folder:f1", "c2"]] });
+    expect(merged.hotbarFolders).toEqual([{ id: "f1", name: "Prod", clusters: ["c1"] }]);
+    expect(merged.hotbarPages).toEqual([["folder:f1", "c2"]]);
+  });
+
   it("keeps valid folders and blanks slots that point at a missing folder", () => {
     const clean = sanitizeSettings({
       hotbarFolders: [{ id: "f1", name: " Pair ", clusters: ["c1", "c1", "", 3] }] as never,

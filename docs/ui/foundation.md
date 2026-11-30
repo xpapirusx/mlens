@@ -64,7 +64,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   rule to tooltip/detail condition dots. Badges and
   condition cards explain themselves through the design-system `Tooltip`:
   `status.conditions` sorted newest-transition first, each with state,
-  reason/message, relative age and the exact `lastTransitionTime`.
+  reason/message, relative age and the exact `lastTransitionTime`. Tooltip text
+  is capped at **400 characters** per value (`lib/text.ts`,
+  `clipTooltipText`): long CR status messages keep a prefix and an ellipsis, and
+  the full text stays in Details. The table Status card additionally shows
+  condition type/state/reason without the long message so it never fills half
+  the screen.
 
 - Every explicit Copy button goes through `lib/clipboard.ts` (`copyText`) so it
   confirms with a success toast and reports a blocked clipboard consistently.

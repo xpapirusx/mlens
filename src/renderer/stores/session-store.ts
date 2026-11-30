@@ -3,6 +3,9 @@ import type { ApiResourceInfo, ClusterConnectionInfo, ClusterId, ResourceKey } f
 import type { ResourceSearchField } from "../lib/resource-search";
 import { api, call, errorText } from "../lib/api";
 import { clearClusterYamlDrafts, clearYamlDraft, dockYamlDraftKey } from "../lib/yaml-drafts";
+import { clearPodFileMemory } from "../lib/pod-file-memory";
+import { clearStatusTooltipCache } from "../lib/status-tooltip";
+import { clearResourceAccessCache } from "../lib/use-resource-access";
 import { toast } from "../design-system/components/Toast";
 
 export type DetailTab =
@@ -444,6 +447,23 @@ function isCurrentDiscoveryRun(id: ClusterId, run: number): boolean {
   return discoveryRuns.get(id) === run;
 }
 
+/**
+ * Drop every renderer-side cache that belongs to one cluster. Called when the
+ * tab is closed (dispose/cancel), so the session, its resource-access promises,
+ * Pod-file history and YAML drafts can be collected instead of staying reachable
+ * from module-level maps for the rest of the app's life.
+ */
+function clearClusterCaches(id: ClusterId): void {
+  clearClusterYamlDrafts(id);
+  clearPodFileMemory(id);
+  clearStatusTooltipCache(id);
+  clearResourceAccessCache(id);
+  nextConnectRun(id);
+  connectRuns.delete(id);
+  nextDiscoveryRun(id);
+  discoveryRuns.delete(id);
+}
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: {},
 
@@ -563,7 +583,40 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       };
     });
     try {
-      const result = await call(api.resources.discover(id, force));
+      // Phase 1: core + built-in groups. The standard catalog paints while the
+      // CRD-served groups are still being enumerated.
+      const base = await call(api.resources.discover(id, force, "base"));
+      if (!isCurrentDiscoveryRun(id, run)) return;
+      set((state) => {
+        const current = state.sessions[id];
+        if (!current || current.status !== "connected") return state;
+        // Merge rather than replace: an open CRD table must not disappear from
+        // the sidebar (or lose its `get` index) while phase 2 runs.
+        const byKey = new Map<string, ApiResourceInfo>();
+        for (const resource of current.resources) {
+          byKey.set(`${resource.apiVersion}|${resource.kind}`, resource);
+        }
+        for (const resource of base.resources) {
+          byKey.set(`${resource.apiVersion}|${resource.kind}`, resource);
+        }
+        return {
+          sessions: {
+            ...state.sessions,
+            [id]: {
+              ...current,
+              resources: [...byKey.values()],
+              discovering: true,
+              discoveryError: undefined,
+              discoveryWarnings: base.warnings,
+            },
+          },
+        };
+      });
+
+      // Phase 2: the CRD-served groups. `force: false` reuses the base we just
+      // read; a forced base refresh already invalidated the main-side full
+      // cache, so this still fetches every CRD group.
+      const result = await call(api.resources.discover(id, false, "full"));
       if (!isCurrentDiscoveryRun(id, run)) return;
       set((state) => {
         const current = state.sessions[id];
@@ -602,9 +655,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   },
 
   cancelConnect: (id) => {
-    nextConnectRun(id);
-    nextDiscoveryRun(id);
-    clearClusterYamlDrafts(id);
+    clearClusterCaches(id);
     set((state) => {
       if (!state.sessions[id]) return state;
       const next = { ...state.sessions };
@@ -616,9 +667,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   },
 
   dispose: (id) => {
-    nextConnectRun(id);
-    nextDiscoveryRun(id);
-    clearClusterYamlDrafts(id);
+    clearClusterCaches(id);
     set((state) => {
       const next = { ...state.sessions };
       delete next[id];

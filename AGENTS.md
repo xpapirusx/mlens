@@ -159,6 +159,14 @@ Important:
 - Never return a new array/object from a Zustand selector. Select stable slices
   (e.g. `state.sessions`, then `Object.keys` in render). Derived arrays in a
   selector cause React error #185 (infinite loop).
+- **Custom label/annotation columns** live in `settings.customColumns`
+  (`id`, `apiVersion`, `kind`, `source`, `key`, optional `name`), so a column
+  created for a kind appears in every cluster serving it. They are created from
+  **Choose columns → Custom columns** and appended by
+  `getColumnsForKind(resource, showNamespace, customColumns)` before Status/Age;
+  the filter/sort value is the raw label/annotation, missing values render `–`,
+  and Settings → Labels & annotations lists/removes them. Never key them by kind
+  alone — `apiVersion` is part of the identity.
 - Column widths and column order are **global settings**, keyed by
   `<apiVersion>|<kind>|<column>` and `<apiVersion>|<kind>`, so each kind tab keeps
   its own widths across clusters. The old `<kind>|<column>` key is still read as
@@ -203,6 +211,13 @@ Important:
   the rows and columns as they are; the next visible tick updates them. Do not
   put `active`/`refreshSeconds` back into the load effect — that would refresh
   every table on every tab switch (the same class of bug fixed for YAML).
+- **List/watch payloads are bounded in main.** `boundListPayload` shortens
+  strings above 4 KiB with an explicit marker before IPC; `resources.get` keeps
+  the complete object for Details/YAML/Diff. Never render a multi-megabyte
+  value through a cell: `MiddleEllipsis` binary-searches and caps measurement.
+- **Closing a cluster tab clears its renderer caches** (`clearClusterCaches` in
+  `session-store`: YAML drafts, Pod-file history, access reviews, compare
+  selection), alongside the main-side watcher/log/exec/port-forward teardown.
 - **Search and filtering are precomputed.** The search box has three fields:
   resource name (default), label keys and annotation keys. In a metadata mode a
   term is a key substring, `key=value` / `key: value` to narrow the value
@@ -228,7 +243,10 @@ Important:
   throwing so Electron never prints an "Error occurred in handler" stack.
   `connect` itself awaits only `/version` + namespaces; discovery starts in
   parallel main-side and the renderer joins it after opening the workspace, so
-  the UI never blocks on enumerating every API group.
+  the UI never blocks on enumerating every API group. Discovery has two phases:
+  `base` (core + built-in/aggregated groups) then `full` (CRD-served groups only);
+  the renderer merges base and replaces it with full, so standard kinds paint
+  before a 100+ group CRD inventory.
 - Every REST call goes through `kubeRequest`, which uses
   `RequestContext` + `applySecurityAuthentication` so tokens, client certs,
   basic auth and exec credential plugins work.
@@ -485,7 +503,11 @@ Non-negotiables:
   cards use the theme's own surfaces/accent, search filters names, and a
   Light/Dark/Custom badge names the variant. `settings.customTheme` selects a
   user theme file; `settings.accentColor` overrides the brand (empty = theme)
-  and is layered after the theme in `AppShell`. User themes are
+  and is layered after the theme in `AppShell`. `--accent-text` is derived from
+  the picked colour against the current theme surfaces (AA 4.5:1, blended toward
+  the body text), so a black-on-dark or white-on-light custom accent cannot hide
+  active labels and links; `--brand-contrast` still flips black/white for filled
+  brand controls. User themes are
   `mlens.app/v1` YAML/JSON files in `<userData>/themes`, watched by
   `src/main/theme/store.ts`; `src/main/theme/parse.ts` validates them (hex
   colors, color-token allowlist, at least one variant). Import/export live in
@@ -562,6 +584,13 @@ selector in the probe (for example the catalog cluster name uses
   x64 and arm64 NSIS installers from the prebuilds node-pty ships for both. The
   afterPack guard reads the PE COFF `Machine` field, so a PE binary is classified
   as `win32-x64` / `win32-arm64` instead of a nameless `win32-pe`.
+- **GitLab CI** (`.gitlab-ci.yml`): Linux and Windows installers build in Docker
+  on `dind-vm` with `electronuserland/builder:22` / `builder:wine`; macOS stays a
+  native `macos` job because DMG/.app packaging needs macOS tools. Pipelines are
+  created only by **Run pipeline** in the web UI (push/MR/tag pushes are ignored):
+  a branch ref builds artifacts, a semver tag also publishes to Nexus and creates
+  the GitLab release. Fill in the runner tags and `NEXUS_USER`/`NEXUS_PASSWORD`
+  project variables before the first release run.
 - **Icons come from `build/icon.svg`** through `pnpm icons`
   (`scripts/build-icons.mjs`, rasterised by Chromium's canvas): `build/icon.png`
   (1024, transparent corners — the Windows `.ico` and macOS `.icns` source) and

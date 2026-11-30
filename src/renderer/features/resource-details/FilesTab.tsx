@@ -21,31 +21,15 @@ import { EmptyState, InlineError } from "../../design-system/components/EmptySta
 import { Button } from "../../design-system/components/Button";
 import { toast } from "../../design-system/components/Toast";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import {
+  rememberedContainer,
+  rememberedPath,
+  rememberContainer,
+  rememberPath,
+} from "../../lib/pod-file-memory";
 import { PodFilePreviewDialog } from "./PodFilePreviewDialog";
 
 const ROW_GRID = "grid-cols-[minmax(0,1fr)_70px_92px_52px_56px]";
-
-// Last directory/container per pod, so peeking at another tab and coming back
-// does not dump the user at `/` again. Small bounded cache; no store churn.
-const LAST_PATH = new Map<string, string>();
-const LAST_CONTAINER = new Map<string, string>();
-
-function remember(map: Map<string, string>, key: string, value: string): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > 200) {
-    const oldest = map.keys().next().value;
-    if (oldest !== undefined) map.delete(oldest);
-  }
-}
-
-function podKey(clusterId: string, namespace: string, pod: string): string {
-  return `${clusterId}|${namespace}|${pod}`;
-}
-
-function containerKey(clusterId: string, namespace: string, pod: string, container: string): string {
-  return `${podKey(clusterId, namespace, pod)}|${container}`;
-}
 
 /**
  * Pod file browser (Radar density): browse the container filesystem over
@@ -61,7 +45,6 @@ export function FilesTab({
 }) {
   const namespace = object.metadata?.namespace ?? "";
   const pod = object.metadata?.name ?? "";
-  const key = podKey(clusterId, namespace, pod);
   // Init containers are terminated once the pod starts: pods/exec cannot open
   // a shell in them, so they must not appear in the file-browser picker.
   const initNames = useMemo(() => {
@@ -103,7 +86,7 @@ export function FilesTab({
         if (disposed) return;
         setAllContainers(list);
         const available = list.filter((entry) => !initNames.has(entry.name));
-        const saved = LAST_CONTAINER.get(key);
+        const saved = rememberedContainer(clusterId, namespace, pod);
         const chosen =
           saved && available.some((entry) => entry.name === saved)
             ? saved
@@ -113,7 +96,7 @@ export function FilesTab({
         // Container and path are set together: the listing effect must not run
         // once with the new container and the previous container's path.
         const restored = chosen
-          ? LAST_PATH.get(containerKey(clusterId, namespace, pod, chosen)) ?? "/"
+          ? rememberedPath(clusterId, namespace, pod, chosen) ?? "/"
           : "/";
         setContainer(chosen);
         setPath(restored);
@@ -130,19 +113,19 @@ export function FilesTab({
     return () => {
       disposed = true;
     };
-  }, [clusterId, namespace, pod, key, containersNonce, initSignature]);
+  }, [clusterId, namespace, pod, containersNonce, initSignature]);
 
   // A container switch is a different filesystem: move to its last directory.
   const chooseContainer = (next: string) => {
     if (next === container) return;
-    const restored = LAST_PATH.get(containerKey(clusterId, namespace, pod, next)) ?? "/";
+    const restored = rememberedPath(clusterId, namespace, pod, next) ?? "/";
     setContainer(next);
     setPath(restored);
     setPathInput(restored);
     setEntries([]);
     setError(null);
     setQuery("");
-    remember(LAST_CONTAINER, key, next);
+    rememberContainer(clusterId, namespace, pod, next);
   };
 
   useEffect(() => {
@@ -181,7 +164,7 @@ export function FilesTab({
     setEntries([]);
     setError(null);
     setQuery("");
-    remember(LAST_PATH, containerKey(clusterId, namespace, pod, container), normalized);
+    rememberPath(clusterId, namespace, pod, container, normalized);
   };
 
   const visible = useMemo(() => {

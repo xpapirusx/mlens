@@ -1,4 +1,10 @@
-import type { AppSettings, ClusterColorRule, ClusterId, ClusterProxySettings } from "@shared/types";
+import type {
+  AppSettings,
+  ClusterColorRule,
+  ClusterId,
+  ClusterProxySettings,
+  CustomColumn,
+} from "@shared/types";
 
 /**
  * Pure settings validation and normalisation, kept out of the Electron store so
@@ -416,11 +422,18 @@ export function sanitizeSettings(
       .map((page) => page.slice(0, pageSlots).map((entry) => (typeof entry === "string" ? entry : null)));
     if (out.hotbarPages.length === 0) out.hotbarPages = [[]];
   }
-  const folderSlots = new Set((out.hotbarFolders ?? []).map((folder) => `folder:${folder.id}`));
-  const cleanSlot = (entry: string | null): string | null =>
-    entry?.startsWith("folder:") && !folderSlots.has(entry) ? null : entry;
-  if (out.hotbarSlots) out.hotbarSlots = out.hotbarSlots.map(cleanSlot);
-  if (out.hotbarPages) out.hotbarPages = out.hotbarPages.map((page) => page.map(cleanSlot));
+  // `update()` sanitizes a partial patch. When the patch only rewrites pages
+  // (page add/remove, reorder, auto-placement of a new favourite), the folder
+  // list is not part of it — treating that as "no folders" used to blank every
+  // `folder:<id>` slot, so folders silently disappeared from the hotbar. Only
+  // validate folder slots when the same patch actually changes `hotbarFolders`.
+  if (out.hotbarFolders !== undefined) {
+    const folderSlots = new Set((out.hotbarFolders ?? []).map((folder) => `folder:${folder.id}`));
+    const cleanSlot = (entry: string | null): string | null =>
+      entry?.startsWith("folder:") && !folderSlots.has(entry) ? null : entry;
+    if (out.hotbarSlots) out.hotbarSlots = out.hotbarSlots.map(cleanSlot);
+    if (out.hotbarPages) out.hotbarPages = out.hotbarPages.map((page) => page.map(cleanSlot));
+  }
   if (typeof out.hotbarPageIndex === "number" && Number.isFinite(out.hotbarPageIndex)) {
     out.hotbarPageIndex = Math.max(0, Math.round(out.hotbarPageIndex));
   } else if (out.hotbarPageIndex !== undefined) {
@@ -434,6 +447,43 @@ export function sanitizeSettings(
         ),
       );
     }
+  }
+  if (Array.isArray(out.customColumns)) {
+    const seen = new Set<string>();
+    out.customColumns = (out.customColumns as Array<Partial<CustomColumn>>)
+      .filter(
+        (entry): entry is CustomColumn =>
+          Boolean(entry) &&
+          typeof entry === "object" &&
+          typeof entry.id === "string" &&
+          entry.id.length > 0 &&
+          typeof entry.apiVersion === "string" &&
+          entry.apiVersion.trim().length > 0 &&
+          typeof entry.kind === "string" &&
+          entry.kind.trim().length > 0 &&
+          (entry.source === "label" || entry.source === "annotation") &&
+          typeof entry.key === "string" &&
+          entry.key.trim().length > 0,
+      )
+      .map((entry) => ({
+        id: entry.id,
+        apiVersion: entry.apiVersion.trim().slice(0, 120),
+        kind: entry.kind.trim().slice(0, 120),
+        source: entry.source,
+        key: entry.key.trim().slice(0, 253),
+        ...(typeof entry.name === "string" && entry.name.trim()
+          ? { name: entry.name.trim().slice(0, 60) }
+          : {}),
+      }))
+      .filter((entry) => {
+        const key = `${entry.apiVersion}|${entry.kind}|${entry.source}|${entry.key}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 100);
+  } else if (out.customColumns !== undefined) {
+    delete out.customColumns;
   }
   if (out.sidebarGroupOrder) {
     out.sidebarGroupOrder = out.sidebarGroupOrder.filter((entry) => typeof entry === "string");

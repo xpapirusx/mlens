@@ -33,6 +33,10 @@ a kubeconfig, open a cluster from the catalog, and work from one window.
   expression; combine Problems and per-column filters in one pass.
 - Pinned columns, resizable columns, column visibility, sort persistence and
   compact/standard/comfortable density presets.
+- Double-click a column header to fit that column to its title and values, so
+  names stop truncating; a second double-click restores the previous width.
+  Sorting has its own arrow button next to the column label, so resizing never
+  re-sorts.
 - Table keyboard model: arrows, Home/End, PageUp/PageDown, Enter, Space, ⌘A and
   Shift range selection.
 - Long names, UIDs, paths and image digests truncate in the middle; hover or

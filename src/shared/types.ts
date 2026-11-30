@@ -185,6 +185,13 @@ export interface ResourceDiscoveryResult {
   warnings: string[];
 }
 
+/**
+ * Discovery streams in two phases: `base` (core + built-in/aggregated API
+ * groups, no CRD group lists) so the standard catalog appears immediately, then
+ * `full` with every CRD-served group. The phase is a caller hint, not state.
+ */
+export type DiscoveryPhase = "base" | "full";
+
 export interface KubeMetadata {
   name: string;
   namespace?: string;
@@ -664,6 +671,20 @@ export interface HotbarFolder {
   clusters: ClusterId[];
 }
 
+/**
+ * A user-defined table column bound to one kind, reading a label or annotation.
+ * Shared by every cluster: the kind identity is `apiVersion` + `kind`.
+ */
+export interface CustomColumn {
+  id: string;
+  apiVersion: string;
+  kind: string;
+  source: "label" | "annotation";
+  key: string;
+  /** Optional header label; the key is used when empty. */
+  name?: string;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   colorTheme: ColorTheme;
@@ -810,6 +831,8 @@ export interface AppSettings {
   annotationPresets: Record<string, string>;
   /** Same idea for the bulk "Labels" action. */
   labelPresets: Record<string, string>;
+  /** User-defined label/annotation columns, per kind and shared by clusters. */
+  customColumns: CustomColumn[];
   /** Remembered across clusters: a newly opened cluster inherits this map. */
   sidebarExpandedGroups: Record<string, boolean>;
   /** Collapse the left catalog/sidebar to a slim rail (⌘B). */

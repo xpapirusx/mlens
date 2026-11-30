@@ -274,8 +274,10 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.clusterNamespaces, (_event, id: unknown) => clusters.namespaces(assertString(id, "cluster id")));
 
   // ── Resources ─────────────────────────────────────────────────
-  ipcMain.handle(IPC.resourcesDiscover, (_event, clusterId: unknown, force: unknown) =>
-    clusters.connection(assertString(clusterId, "cluster id")).catalog.refresh(force === true),
+  ipcMain.handle(IPC.resourcesDiscover, (_event, clusterId: unknown, force: unknown, phase: unknown) =>
+    clusters
+      .connection(assertString(clusterId, "cluster id"))
+      .catalog.refresh(force === true, undefined, phase === "base" ? "base" : "full"),
   );
 
   ipcMain.handle(IPC.resourcesList, (_event, raw: unknown) =>

@@ -106,6 +106,7 @@ export function defaultSettings(): AppSettings {
       "cluster.x-k8s.io/delete-machine": "true",
     },
     labelPresets: {},
+    customColumns: [],
     sidebarGroupOrder: [],
     sidebarExpandedGroups: {},
     sidebarCollapsed: false,

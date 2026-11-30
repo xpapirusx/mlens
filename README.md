@@ -164,6 +164,46 @@ docker run --rm -v "$PWD":/project -w /project electronuserland/builder:22 \
 The container architecture decides the package architecture (x64 unless you run
 on/emulate arm64). Artifacts land in `release/`.
 
+### GitLab CI and Nexus releases
+
+`.gitlab-ci.yml` builds the installers only from **manually started**
+pipelines (CI/CD → Pipelines → Run pipeline): a branch ref builds artifacts for
+testing, a semver tag ref also publishes to the Nexus raw repository and creates
+the release. Pushing to master, a branch or a tag does not start a pipeline.
+Linux and Windows run in Docker on the `dind-vm` runners with
+`electronuserland/builder:22` and `electronuserland/builder:wine` (Windows NSIS
+is cross-built with Wine). macOS is the only native job because electron-builder
+needs macOS tools for the `.app`/DMG; it needs a macOS runner (or run the two
+commands on a Mac and copy the artifacts to the same Nexus directory).
+
+Local `make dist-linux` / `make dist-win` use the same images through the
+Harbor mirror; run `docker login harbor.mms.ru` once with a token that can
+read `hub.docker.com/electronuserland/*`.
+
+Project settings to fill in before the first tag:
+
+- runner tags in `.gitlab-ci.yml` (`dind-vm`, `macos` — replace with the ones
+  this project actually has);
+- `NEXUS_USER` / `NEXUS_PASSWORD` CI variables (mask the password);
+- `NEXUS_HOST`, `NEXUS_REPOSITORY`, `NEXUS_PATH` at the top of the pipeline
+  (defaults: `https://nexus.mms.ru`, `repository/kore-public`, `mlens`);
+- if the runners cannot reach GitHub releases, populate the Electron mirror once
+  from a machine that can (`NEXUS_USER`/`NEXUS_PASSWORD` in the environment):
+
+  ```bash
+  make publish-electron
+  ```
+
+  then set `ELECTRON_MIRROR` in GitLab CI/CD variables to
+  `https://nexus.mms.ru/repository/kore-public/electron/`.
+
+Run the pipeline from the `v2.8.1` tag with **Run pipeline**: it builds all
+platforms, uploads the DMGs/ZIPs, the Windows installer and the Linux
+AppImage/deb plus `SHA256SUMS` to
+`<NEXUS_HOST>/<NEXUS_REPOSITORY>/<NEXUS_PATH>/v2.8.1/`, and creates the GitLab
+release. A manual pipeline from a branch builds the artifacts but never
+publishes.
+
 ### Project layout
 
 ```
@@ -247,7 +287,9 @@ src/renderer
   never duplicated).
 - Tables support live watches and polling with a freshness indicator, counts,
   debounced search with regex, sorting, per-column filters, namespace scope,
-  pinned columns, drag-to-resize columns (double-click to reset), column
+  pinned columns, drag-to-resize columns (double-click the edge to reset,
+  double-click the header to fit the title and its values), sorting from the
+  arrow button next to each column label, column
   visibility/order, keyboard navigation, and optional borderless tables
   (Settings → Data & tables).
 - Column widths and sorting are remembered **per kind tab**

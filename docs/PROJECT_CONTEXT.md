@@ -69,7 +69,9 @@ IPC `clusters.connect` → main создаёт **отдельный `KubeConfig`
 
 `ResourceCatalog` держит индекс `apiVersion|kind → ApiResourceInfo`; discovery
 (`/api`, `/apis`, CRDs) кешируется на 5 минут и дедуплицирует in-flight.
-Kind — не identity: CRD может называть себя `Node`/`Service`, поэтому built-in
+Discovery идёт двумя фазами: `base` (core + встроенные/агрегированные группы),
+затем `full` (только CRD-группы), поэтому стандартный каталог появляется раньше
+CRD-дерева. Kind — не identity: CRD может называть себя `Node`/`Service`, поэтому built-in
 статусы/колонки/действия проверяют API group (`isBuiltinApiVersion`).
 
 ## 5. Поток списка ресурсов
@@ -98,13 +100,23 @@ TableRow (memoized; stable callbacks; layout values memoized)
   Helm (synthetic release secrets) не имеет watch и поллит всегда.
 - P2: при refresh с тем же `uid + resourceVersion` object references
   переиспользуются; `appendPage` не добавляет объект, который watch уже принёс.
+- Main ограничивает строки в list/watch (`boundListPayload`, 4 KiB + маркер):
+  встроенные манифесты Fleet Bundle и длинные сообщения условий не должны
+  доходить до таблицы целиком. Полный объект отдаёт только `resources.get`.
 - `loadAll` включается при поиске/фильтре; страницы идут по continue token,
   максимум 20.
+- Смена namespace scope не очищает строки; последний **All namespaces** снимок
+  кэшируется на вид (до 4 видов / 6000 строк). Возврат в All моложе 15 секунд
+  не перечитывается заново, а продолжает watch с сохранённого resourceVersion;
+  старее — silent refresh.
 - Сортировка: session `kindState.sort` → saved `settings.tableSorts` → default
   Age desc. Возраст сортируется числом; статус/remaining кэшируются.
 - Ширины/порядок колонок — глобальные настройки по
   `<apiVersion>|<kind>|<column>` и `<apiVersion>|<kind>`; при первом ресайзе
   фиксируются все видимые ширины, чтобы соседние колонки не уезжали.
+- Свои колонки из лейблов/аннотаций — `settings.customColumns`, привязаны к
+  `apiVersion|kind` и общие для кластеров; добавляются из Choose columns,
+  сортируются по значению, пустые показывают `–`.
 - Watch-события объединяются в main (`WatchEventBatcher`, ~150 мс/250 событий).
   Не ломать: это защищает от render-per-event.
 - Скрытые cluster workspaces остаются смонтированными, watch живут, polling

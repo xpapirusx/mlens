@@ -4,6 +4,24 @@ import { api, call, errorText } from "../../lib/api";
 import { helmRow } from "../../lib/helm";
 import { appendPage, applyWatchEvents, mergeByUid, reconcileItems } from "./list-reconcile";
 
+/**
+ * Last "All namespaces" rows per kind, so switching a namespace back to All
+ * paints the rows that were already loaded instead of an empty table. Only the
+ * all-namespaces scope is cached; per-namespace lists stay lean.
+ */
+interface AllScopeSnapshot {
+  items: KubeObject[];
+  continueToken?: string;
+  total: number | null;
+  loadedPages: number;
+  resourceVersion?: string;
+  lastUpdated: number | null;
+}
+
+const MAX_ALL_SCOPE_CACHE = 4;
+const MAX_CACHED_ROWS = 5_000;
+const MAX_CACHED_TOTAL_ROWS = 6_000;
+
 export interface ResourceListState {
   items: KubeObject[];
   loading: boolean;
@@ -69,8 +87,22 @@ export function useResourceList(options: {
   /** Whether the next fetch follows a namespace-only change (keep rows, no spinner). */
   const silentScopeChange = useRef(false);
   const previousResourceKey = useRef<string | null>(null);
+  /** A just-restored All scope uses its watch/resume instead of re-listing. */
+  const skipNextRefresh = useRef(false);
   /** Pages already on screen; a manual reload repeats that many pages. */
   const loadedPageCount = useRef(1);
+  /** All-namespaces snapshots, keyed by cluster|apiVersion|kind. */
+  const allScopeCache = useRef<Map<string, AllScopeSnapshot>>(new Map());
+  // Refs are read by the cleanup that saves the All scope when leaving it: the
+  // state values in that closure are still the ones being left behind.
+  const itemsRef = useRef<KubeObject[]>(items);
+  const continueRef = useRef<string | undefined>(continueToken);
+  const totalRef = useRef<number | null>(total);
+  const lastUpdatedRef = useRef<number | null>(lastUpdated);
+  itemsRef.current = items;
+  continueRef.current = continueToken;
+  totalRef.current = total;
+  lastUpdatedRef.current = lastUpdated;
 
   const apiVersion = resource?.apiVersion;
   const kind = resource?.kind;
@@ -79,6 +111,7 @@ export function useResourceList(options: {
   const scopes: Array<string | undefined> =
     !resource?.namespaced || namespaces.length === 0 ? [undefined] : namespaces;
   const scopeKey = `${resource?.apiVersion ?? ""}|${resource?.kind ?? ""}|${[...namespaces].sort().join(",")}`;
+  const allScopeKey = `${clusterId}|${apiVersion ?? ""}|${kind ?? ""}`;
   const multiple = scopes.length > 1;
 
   const fetchPage = useCallback(
@@ -272,17 +305,70 @@ export function useResourceList(options: {
   /** A watch that failed is only polled; this re-opens the live stream. */
   const restartWatch = useCallback(() => setListEpoch((value) => value + 1), []);
 
+  // Save the All-namespaces rows when leaving that scope. Doing this in a
+  // cleanup (instead of an effect on every item update) means a switch to a
+  // namespace cannot overwrite the All cache with the namespace's rows.
+  const allScope = namespaces.length === 0;
+  useEffect(() => {
+    if (!allScope) return;
+    return () => {
+      if (lastUpdatedRef.current === null || itemsRef.current.length > MAX_CACHED_ROWS) return;
+      const cache = allScopeCache.current;
+      const entry: AllScopeSnapshot = {
+        items: itemsRef.current,
+        continueToken: continueRef.current,
+        total: totalRef.current,
+        loadedPages: loadedPageCount.current,
+        resourceVersion: resourceVersionRef.current,
+        lastUpdated: lastUpdatedRef.current,
+      };
+      cache.delete(allScopeKey);
+      cache.set(allScopeKey, entry);
+      let rows = [...cache.values()].reduce((sum, snapshot) => sum + snapshot.items.length, 0);
+      while (cache.size > 1 && (cache.size > MAX_ALL_SCOPE_CACHE || rows > MAX_CACHED_TOTAL_ROWS)) {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) break;
+        rows -= cache.get(oldest)?.items.length ?? 0;
+        cache.delete(oldest);
+      }
+    };
+  }, [allScope, allScopeKey]);
+
   useEffect(() => {
     const resourceKey = `${clusterId}|${apiVersion ?? ""}|${kind ?? ""}`;
     const resourceChanged = previousResourceKey.current !== resourceKey;
     previousResourceKey.current = resourceKey;
-    // A namespace-scope change is not a different kind: keep the current rows
-    // on screen and refetch silently, so clicking a Namespace cell swaps the
-    // data without the central loading spinner. Kind/cluster switches still
-    // clear and show the spinner.
-    silentScopeChange.current = !resourceChanged && loadedOnce.current;
-    loadedPageCount.current = 1;
-    if (!resourceChanged) return;
+    if (!resourceChanged) {
+      // Coming back to All namespaces: paint the previous All rows instead of
+      // an empty table while the refresh is in flight. Per-namespace scopes are
+      // not cached; they are small and change often.
+      if (namespaces.length === 0) {
+        const cached = allScopeCache.current.get(allScopeKey);
+        if (cached) {
+          setItems(cached.items);
+          setContinueToken(cached.continueToken);
+          setTotal(cached.total);
+          setLastUpdated(cached.lastUpdated);
+          loadedPageCount.current = cached.loadedPages;
+          resourceVersionRef.current = cached.resourceVersion;
+          loadedOnce.current = true;
+          silentScopeChange.current = true;
+          // A fresh cached view plus the resumed watch is complete; re-listing
+          // the whole scope again is exactly the "opened from scratch" reload
+          // this cache exists to avoid. Older data still goes through refresh.
+          skipNextRefresh.current = Date.now() - (cached.lastUpdated ?? 0) < 15_000;
+          allScopeCache.current.delete(allScopeKey);
+          allScopeCache.current.set(allScopeKey, cached);
+          return;
+        }
+      }
+      // A namespace-scope change is not a different kind: keep the current rows
+      // on screen and refetch silently, so clicking a Namespace cell swaps the
+      // data without the central loading spinner.
+      silentScopeChange.current = loadedOnce.current;
+      loadedPageCount.current = 1;
+      return;
+    }
     setItems([]);
     setContinueToken(undefined);
     setTotal(null);
@@ -290,7 +376,7 @@ export function useResourceList(options: {
     resourceVersionRef.current = undefined;
     loadedOnce.current = false;
     setListEpoch(0);
-  }, [clusterId, apiVersion, kind, scopeKey]);
+  }, [clusterId, apiVersion, kind, scopeKey, allScopeKey, namespaces.length]);
 
   useEffect(() => {
     if (!resource) {
@@ -300,7 +386,11 @@ export function useResourceList(options: {
     }
     const silent = silentScopeChange.current;
     silentScopeChange.current = false;
-    void refresh(silent);
+    if (skipNextRefresh.current) {
+      skipNextRefresh.current = false;
+    } else {
+      void refresh(silent);
+    }
     // A Create-from-YAML apply in the dock does not know which table is open:
     // every mounted list refetches when this fires.
     const onApplied = () => void refresh(true);

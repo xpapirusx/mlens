@@ -134,6 +134,7 @@ export function SettingsDialog() {
   const open = useCatalogStore((state) => state.settingsOpen);
   const openSettings = useCatalogStore((state) => state.openSettings);
   const settings = useCatalogStore((state) => state.settings);
+  const customColumns = settings?.customColumns ?? [];
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const resetSettings = useCatalogStore((state) => state.resetSettings);
   const themes = useCatalogStore((state) => state.themes);
@@ -406,7 +407,7 @@ export function SettingsDialog() {
         ) : null}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 z-10 border-b border-theme-border bg-theme-surface/95 px-5 py-3 backdrop-blur">
+        <div className="sticky top-0 z-10 border-b border-theme-border bg-theme-surface px-5 py-3">
           <h2 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">{pageLabel}</h2>
         </div>
         <div className="mx-auto max-w-[700px] space-y-4 p-5">
@@ -623,17 +624,21 @@ export function SettingsDialog() {
                 );
               })}
               <label
-                className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-theme-border px-2 text-xs text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary"
+                className="relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-theme-border px-2 text-xs text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary focus-within:ring-1 focus-within:ring-skyhook-500/60"
                 title="Custom accent color"
               >
                 <span
+                  aria-hidden
                   className="h-3.5 w-3.5 rounded-sm border border-theme-border"
                   style={{ background: settings.accentColor || "#3b5bdb" }}
                 />
                 Custom
+                {/* The input covers the whole control so the native picker opens
+                    at the visible swatch instead of an off-screen anchor. */}
                 <input
                   type="color"
-                  className="sr-only"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  title="Custom accent color"
                   value={settings.accentColor || "#3b5bdb"}
                   onChange={(event) => void updateSettings({ accentColor: event.target.value })}
                   aria-label="Custom accent color"
@@ -1142,6 +1147,68 @@ export function SettingsDialog() {
                 Edit {Object.keys(settings.labelPresets ?? {}).length}
               </Button>
             </Field>
+            <Field
+              label="Custom columns"
+              hint="Label/annotation values shown as sortable table columns. Bound to the kind (apiVersion + kind) and shared across every cluster. Add them from Choose columns in a resource table."
+            >
+              <span className="text-[length:var(--type-meta)] tabular-nums text-theme-text-tertiary">
+                {customColumns.length} defined
+              </span>
+            </Field>
+            {customColumns.length > 0 ? (
+              <div className="space-y-3 px-4 py-3">
+                {(["annotation", "label"] as const).map((source) => {
+                  const rows = customColumns.filter((column) => column.source === source);
+                  if (rows.length === 0) return null;
+                  return (
+                    <div key={source}>
+                      <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled">
+                        {source === "annotation" ? "Annotation columns" : "Label columns"} · {rows.length}
+                      </div>
+                      <div className="overflow-hidden rounded-md border border-theme-border">
+                        {rows.map((column) => (
+                          <div
+                            key={column.id}
+                            className="flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 text-[length:var(--type-meta)] last:border-b-0"
+                          >
+                            <span className="badge-sm status-unknown shrink-0">{column.kind}</span>
+                            <span
+                              className="min-w-0 flex-1 truncate font-mono text-theme-text-primary"
+                              title={`${column.apiVersion} ${column.kind} · metadata.${column.source === "label" ? "labels" : "annotations"}.${column.key}`}
+                            >
+                              {column.key}
+                            </span>
+                            {column.name ? (
+                              <span className="max-w-[8rem] shrink-0 truncate text-theme-text-tertiary">
+                                {column.name}
+                              </span>
+                            ) : null}
+                            <button
+                              type="button"
+                              title="Remove custom column"
+                              aria-label={`Remove ${column.source} ${column.key}`}
+                              className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-status-error-bg hover:text-status-error"
+                              onClick={() =>
+                                void updateSettings({
+                                  customColumns: customColumns.filter((entry) => entry.id !== column.id),
+                                })
+                              }
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="px-4 pb-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                No custom columns yet. Open a resource table and use Choose columns → Custom
+                columns.
+              </div>
+            )}
           </Card>
         ) : null}
 

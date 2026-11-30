@@ -15,6 +15,7 @@ import type {
   DebugPodRequest,
   DebugPodResult,
   DeleteResourceRequest,
+  DiscoveryPhase,
   EvictPodRequest,
   ExecRequest,
   HelmCliInfo,
@@ -201,7 +202,11 @@ export interface MlensApi {
     namespaces(id: ClusterId): Promise<NamespaceInfo[]>;
   };
   resources: {
-    discover(clusterId: ClusterId, force?: boolean): Promise<ResourceDiscoveryResult>;
+    discover(
+      clusterId: ClusterId,
+      force?: boolean,
+      phase?: DiscoveryPhase,
+    ): Promise<ResourceDiscoveryResult>;
     list(request: ListResourcesRequest): Promise<ListResourcesResult>;
     get(request: ResourceKey): Promise<KubeObject>;
     watch(request: WatchResourcesRequest): Promise<void>;

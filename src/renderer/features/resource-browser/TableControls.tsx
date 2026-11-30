@@ -1,7 +1,21 @@
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Columns3, FolderOpen, Pin, Search } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Columns3,
+  FolderOpen,
+  Pin,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import type { ApiResourceInfo, CustomColumn } from "@shared/types";
 import { Menu, MenuLabel } from "../../design-system/components/Menu";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { Modal } from "../../design-system/components/Modal";
+import { Button } from "../../design-system/components/Button";
+import { Field, Select, TextInput } from "../../design-system/components/Form";
 import { cn } from "../../lib/cn";
 import { namespacePickerSections, namespaceScopeLabel } from "../../lib/namespace-picker";
 import type { ColumnDef } from "../../lib/columns";
@@ -180,6 +194,10 @@ export function ColumnPicker({
   onMove,
   onTogglePin,
   onReset,
+  resource,
+  customColumns = [],
+  onSaveCustomColumn,
+  onRemoveCustomColumn,
 }: {
   columns: ColumnDef[];
   hidden: Set<string>;
@@ -189,14 +207,45 @@ export function ColumnPicker({
   onTogglePin?: (key: string) => void;
   /** Full reset: visibility, order and pins. Falls back to showing all. */
   onReset?: () => void;
+  /** Current table kind; a custom column is bound to it across clusters. */
+  resource?: ApiResourceInfo;
+  customColumns?: CustomColumn[];
+  onSaveCustomColumn?: (draft: {
+    source: "label" | "annotation";
+    key: string;
+    name?: string;
+  }) => void;
+  onRemoveCustomColumn?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const [customOpen, setCustomOpen] = useState(false);
+  const [source, setSource] = useState<"label" | "annotation">("annotation");
+  const [customKey, setCustomKey] = useState("");
+  const [customName, setCustomName] = useState("");
   const term = search.trim().toLowerCase();
   const visibleColumns = term
     ? columns.filter((column) => column.label.toLowerCase().includes(term))
     : columns;
   const visibleCount = columns.filter((column) => !hidden.has(column.key)).length;
+
+  const openCustom = () => {
+    setSource("annotation");
+    setCustomKey("");
+    setCustomName("");
+    setCustomOpen(true);
+  };
+  const saveCustom = () => {
+    if (!resource || !customKey.trim()) return;
+    onSaveCustomColumn?.({
+      source,
+      key: customKey.trim(),
+      name: customName.trim() || undefined,
+    });
+    setCustomOpen(false);
+  };
+
   return (
+    <>
     <Menu
       width={240}
       align="end"
@@ -324,6 +373,22 @@ export function ColumnPicker({
           <div className="mt-1 border-t border-theme-border pt-1">
             <button
               type="button"
+              disabled={!resource}
+              className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-elevated hover:text-theme-text-primary disabled:opacity-40"
+              onClick={() => {
+                close();
+                openCustom();
+              }}
+            >
+              <Columns3 className="h-3 w-3 shrink-0" />
+              <span className="min-w-0 flex-1">
+                Custom columns
+                {customColumns.length > 0 ? ` · ${customColumns.length}` : ""}
+              </span>
+              <Plus className="h-3 w-3 shrink-0 text-theme-text-tertiary" />
+            </button>
+            <button
+              type="button"
               className="w-full rounded px-2 py-1.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary hover:bg-theme-elevated hover:text-theme-text-primary"
               onClick={close}
             >
@@ -333,5 +398,118 @@ export function ColumnPicker({
         </>
       )}
     </Menu>
+
+    <Modal
+      open={customOpen}
+      onClose={() => setCustomOpen(false)}
+      title="Custom column"
+      subtitle={
+        resource
+          ? `${resource.apiVersion} · ${resource.kind} — shared by every cluster`
+          : "Open a resource table first"
+      }
+      width={520}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setCustomOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!resource || customKey.trim().length === 0}
+            onClick={saveCustom}
+          >
+            {customColumns.some(
+              (column) =>
+                column.source === source && column.key === customKey.trim(),
+            )
+              ? "Update column"
+              : "Add column"}
+          </Button>
+        </>
+      }
+    >
+      {resource ? (
+        <div className="space-y-1">
+          <Field label="Source" hint="Where the value is read from on each object.">
+            <Select
+              value={source}
+              onChange={(event) => setSource(event.target.value as "label" | "annotation")}
+              aria-label="Custom column source"
+            >
+              <option value="annotation">Annotation</option>
+              <option value="label">Label</option>
+            </Select>
+          </Field>
+          <Field
+            label="Key"
+            hint={`metadata.${source === "label" ? "labels" : "annotations"}.<key> — empty values render as –.`}
+          >
+            <TextInput
+              autoFocus
+              value={customKey}
+              onChange={(event) => setCustomKey(event.target.value)}
+              placeholder="minihub.mms.ru/tags"
+              aria-label="Custom column key"
+              className="w-72 font-mono"
+            />
+          </Field>
+          <Field
+            label="Column name"
+            hint="Optional header; defaults to the last key segment."
+          >
+            <TextInput
+              value={customName}
+              onChange={(event) => setCustomName(event.target.value)}
+              placeholder="tags"
+              aria-label="Custom column name"
+              className="w-72"
+            />
+          </Field>
+          <p className="px-4 pb-2 pt-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+            The column is stored per kind ({resource.apiVersion} / {resource.kind}) and
+            appears in every cluster that serves it. Sorting compares the raw values;
+            missing labels/annotations sort as empty.
+          </p>
+          {customColumns.length > 0 ? (
+            <div className="mx-4 mb-2 overflow-hidden rounded-md border border-theme-border">
+              <div className="border-b border-theme-border bg-theme-elevated px-2 py-1.5 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+                Existing for this kind
+              </div>
+              {customColumns.map((column) => (
+                <div
+                  key={column.id}
+                  className="flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 text-[length:var(--type-meta)] last:border-b-0"
+                >
+                  <span className="badge-sm status-unknown shrink-0">
+                    {column.source === "label" ? "Label" : "Annotation"}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-theme-text-primary" title={column.key}>
+                    {column.key}
+                  </span>
+                  {column.name ? (
+                    <span className="shrink-0 truncate text-theme-text-tertiary">{column.name}</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    title="Remove custom column"
+                    aria-label={`Remove ${column.source} ${column.key}`}
+                    className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-status-error-bg hover:text-status-error"
+                    onClick={() => onRemoveCustomColumn?.(column.id)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
+          Open a resource table, then add a label or annotation column.
+        </p>
+      )}
+    </Modal>
+    </>
   );
 }

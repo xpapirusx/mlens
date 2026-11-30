@@ -33,7 +33,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
   return createPortal(
     <div
       className={cn(
-        "fixed inset-0 z-[var(--z-modal)] flex items-start justify-center overflow-y-auto bg-black/40 p-8 backdrop-blur-[1px]",
+        "fixed inset-0 z-[var(--z-modal)] flex items-start justify-center overflow-y-auto overscroll-contain bg-black/40 p-8",
         closing ? "motion-overlay-out pointer-events-none" : "motion-overlay",
       )}
       aria-hidden={closing || undefined}
@@ -46,7 +46,11 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         className={cn(
-          "dialog relative my-12 flex max-h-[calc(100vh-6rem)] w-full flex-col overflow-hidden outline-none",
+          // `overflow-clip` rather than `overflow-hidden`: the rounded clip
+          // keeps the corners without creating a scroll/containing layer that
+          // Chromium can leave blank when a native popup (the colour chooser)
+          // opens over the dialog.
+          "dialog relative flex max-h-[calc(100vh-4.25rem)] w-full flex-col overflow-clip outline-none",
           closing ? "motion-dialog-out" : "motion-dialog",
           className,
         )}

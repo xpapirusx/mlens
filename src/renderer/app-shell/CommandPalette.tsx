@@ -365,7 +365,7 @@ export function CommandPalette({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[var(--z-palette)] flex items-start justify-center bg-black/35 px-6 pt-[12vh] backdrop-blur-[1px]"
+      className="fixed inset-0 z-[var(--z-palette)] flex items-start justify-center bg-black/35 px-6 pt-[12vh]"
       onPointerDown={onClose}
     >
       <div

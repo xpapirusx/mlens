@@ -1,5 +1,5 @@
 import type { KubeConfig } from "@kubernetes/client-node";
-import type { ApiResourceInfo, ResourceDiscoveryResult } from "@shared/types";
+import type { ApiResourceInfo, DiscoveryPhase, ResourceDiscoveryResult } from "@shared/types";
 import { DiscoveryService } from "./discovery";
 
 /** A kind that stayed missing after a forced discovery is not re-discovered for this long. */
@@ -11,8 +11,22 @@ export class ResourceCatalog {
 
   constructor(private readonly discovery: DiscoveryService) {}
 
-  async refresh(force = false, signal?: AbortSignal): Promise<ResourceDiscoveryResult> {
-    const result = await this.discovery.getDetailed(force, signal);
+  async refresh(
+    force = false,
+    signal?: AbortSignal,
+    phase: DiscoveryPhase = "full",
+  ): Promise<ResourceDiscoveryResult> {
+    const result = await this.discovery.getDetailed(force, signal, phase);
+    // The base phase deliberately omits CRD-served groups: merge it so an open
+    // CRD table keeps working while the full tree is still loading. The full
+    // phase replaces the index with the authoritative inventory.
+    if (phase === "base") {
+      for (const resource of result.resources) {
+        this.byKind.set(`${resource.apiVersion}|${resource.kind}`, resource);
+        this.byKind.set(`${resource.apiVersion}|${resource.kind.toLowerCase()}`, resource);
+      }
+      return result;
+    }
     this.byKind.clear();
     for (const resource of result.resources) {
       this.byKind.set(`${resource.apiVersion}|${resource.kind}`, resource);
