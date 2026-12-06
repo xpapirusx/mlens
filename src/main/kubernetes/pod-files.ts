@@ -3,7 +3,6 @@ import { PassThrough, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type {
   PodFilesDownloadRequest,
@@ -12,6 +11,7 @@ import type {
   PodFilesReadResult,
 } from "@shared/types";
 import type { ClusterConnection } from "./session";
+import { createMlensTempDir, releaseMlensTempDir } from "../temp-files";
 import { readExecStatus, socketErrorMessage, type ExecStatus } from "./exec-status";
 import { normalizePodPath } from "@shared/pod-path";
 import {
@@ -125,7 +125,7 @@ export class PodFiles {
       throw new Error(`Cannot download ${request.path}.`);
     }
 
-    const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "mlens-pod-files-"));
+    const tempDir = createMlensTempDir("mlens-pod-files-");
     const tempFile = path.join(tempDir, request.isDirectory ? "download.tar.gz" : "download");
     const stdout = new PassThrough();
     const stderr = new TextSink(STDERR_LIMIT);
@@ -155,7 +155,7 @@ export class PodFiles {
       throw error;
     } finally {
       this.active.delete(request.requestId);
-      await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+      releaseMlensTempDir(tempDir);
     }
   }
 

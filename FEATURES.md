@@ -53,6 +53,13 @@
   Ingress, потребителей PVC, Capacity узла и настройки Pod.
 - Details: labels/annotations с безопасным удалением, owner chain, conditions,
   контейнеры, security context и полные spec/status.
+- Overview и Details начинаются с одинакового отступа; у значений есть **Copy**
+  (появляется при наведении), а стрелки предыдущего/следующего открытого
+  ресурса включаются в Settings → Details (по умолчанию выключены). Там же можно
+  скрыть статус рядом с kind и перенести бейдж namespace от kind к имени.
+  Namespace запоминается для каждого кластера. В **Settings → Resource views**
+  настраиваются порядок и видимость секций Details и Overview и вкладки для
+  каждого вида.
 - Related ищет owners, Services, ConfigMap/Secret и workload'ы; Map рисует те же
   связи графом.
 - Events читаются по всей истории объекта и совпадают с `kubectl get events` по
@@ -63,12 +70,20 @@
 - YAML apply с multi-document/List и серверным dry-run.
 - Редактирование YAML справа или в нижнем доке: Diff черновика с baseline,
   Revert, Compare with server; черновик переживает переключение вкладок и ресурсов.
+  Outline с переходом по ключам (по умолчанию свёрнут) и IntelliSense для
+  типовых полей Kubernetes.
 - Scale, Restart, Pause/Resume, Suspend, Trigger CronJob, Set image, Delete с
   propagation/force/finalize.
-- Guided create для частых видов (если включён); иначе Create сразу открывает
-  YAML-док.
+- Create — меню: **Guided create**, **From snippet** (Deployment, Service,
+  Ingress, ConfigMap, Secret, CronJob, Namespace) или пустой YAML.
 - Пресеты labels/annotations, массовая простановка и удаление отдельного ключа
   из Details.
+- Details → Metadata показывает **Controlled By** (`kind/name` ссылкой), **Managed
+  Fields**, finalizers чипами, кликабельный namespace и Age rel/abs; таблица
+  подсвечивает выбранную строку, сортировку и обновления по watch.
+- Действия строки появляются на hover с задержкой; протоколы и порты — отдельными
+  тонами бейджей; Helm values/manifests открываются в лёгком CodeViewer; Node
+  Capacity показывает точность значения (`=`/`?`).
 
 ## Логи
 

@@ -120,7 +120,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
   const showLegacyEndpoints = Boolean(slices.error) || (!slices.loading && sliceData.views.length === 0);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {type === "LoadBalancer" && lbIngress.length === 0 ? (
         <Notice tone="warning" title="Load balancer pending">
           The external IP/hostname has not been assigned yet. Check the Events tab for cloud-provider messages.
@@ -169,11 +169,15 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                       <span className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                         {port.name || `port-${index + 1}`}
                       </span>
-                      <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{protocol}</span>
-                      <span className="font-mono text-[length:var(--type-meta)] text-theme-text-secondary">
-                        {port.port}
-                        {port.targetPort != null && port.targetPort !== port.port ? ` → ${port.targetPort}` : ""}
-                        {port.nodePort ? ` (NodePort: ${port.nodePort})` : ""}
+                      <span className="badge-sm badge-protocol">{protocol}</span>
+                      <span className="flex flex-wrap items-center gap-1 font-mono text-[length:var(--type-meta)] text-theme-text-secondary">
+                        <span>{port.port}</span>
+                        {port.targetPort != null && port.targetPort !== port.port ? (
+                          <span>→ {port.targetPort}</span>
+                        ) : null}
+                        {port.nodePort ? (
+                          <span className="badge-sm badge-structural font-mono">NodePort {port.nodePort}</span>
+                        ) : null}
                       </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">

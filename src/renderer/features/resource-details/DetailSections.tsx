@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import type { DetailSectionPrefs } from "@shared/types";
+import { Check, Clock3, Copy } from "lucide-react";
 import { stringify } from "yaml";
 import { cn } from "../../lib/cn";
 import { CollapseSection } from "../../design-system/components/Collapse";
@@ -11,12 +12,43 @@ import { formatRelativeTime, formatTimestamp, formatAge } from "../../lib/format
 import { copyText } from "../../lib/clipboard";
 
 export function PropertyList({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("space-y-1.5", className)}>{children}</div>;
+  return <div className={cn("space-y-2", className)}>{children}</div>;
 }
 
 /** `Age` property with the exact creation timestamp on hover. */
-export function AgeProperty({ timestamp }: { timestamp?: string }) {
+export function AgeProperty({
+  timestamp,
+  toggleable = false,
+}: {
+  timestamp?: string;
+  /** Offer a small relative/absolute toggle next to the value. */
+  toggleable?: boolean;
+}) {
+  const [absolute, setAbsolute] = useState(false);
   if (!timestamp) return <Property label="Age" value="–" />;
+  const value = absolute ? formatTimestamp(timestamp) : formatAge(timestamp);
+  if (toggleable) {
+    return (
+      <Property
+        label="Age"
+        value={
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate">{value}</span>
+            <button
+              type="button"
+              className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
+              title={absolute ? "Show relative age" : "Show absolute time"}
+              aria-label={absolute ? "Show relative age" : "Show absolute time"}
+              aria-pressed={absolute}
+              onClick={() => setAbsolute((current) => !current)}
+            >
+              <Clock3 className="h-3 w-3" />
+            </button>
+          </span>
+        }
+      />
+    );
+  }
   return (
     <Property
       label="Age"
@@ -30,10 +62,51 @@ export function AgeProperty({ timestamp }: { timestamp?: string }) {
             </div>
           }
         >
-          <span>{formatAge(timestamp)}</span>
+          <span>{value}</span>
         </Tooltip>
       }
     />
+  );
+}
+
+/**
+ * Copy affordance for a value. It is present in the layout from the start and
+ * only fades in on hover/focus, so long rows never shift when the pointer moves
+ * and screen readers still reach it through Tab.
+ */
+export function CopyIconButton({
+  text,
+  label = "Copy value",
+  className,
+  alwaysVisible = false,
+}: {
+  text: string;
+  label?: string;
+  className?: string;
+  /** Keep the icon visible instead of revealing it on row hover. */
+  alwaysVisible?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        "shrink-0 rounded p-0.5 text-theme-text-tertiary transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-ring",
+        alwaysVisible ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        className,
+      )}
+      title={label}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        copyText(text);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
+    </button>
   );
 }
 
@@ -41,36 +114,55 @@ export function Property({
   label,
   value,
   copyable,
+  copyValue,
   mono,
   middle,
   className,
 }: {
   label: ReactNode;
   value: ReactNode;
+  /** Set to false to keep a plain string value without a Copy button. */
   copyable?: boolean;
+  /** Text copied when `value` is a node (a link or a badge) instead of a string. */
+  copyValue?: string;
   mono?: boolean;
   /** Middle-truncate long identifiers; defaults to on for mono string values. */
   middle?: boolean;
   className?: string;
 }) {
-  const [copied, setCopied] = useState(false);
-
   const display = value === undefined || value === null || value === "" ? "–" : value;
   const stringValue =
     typeof display === "string" || typeof display === "number" ? String(display) : null;
   const showMiddle = Boolean(stringValue && (middle ?? mono));
+  // Every plain value is copyable: the full string is copied, never the label.
+  const canCopy = copyable !== false;
+  const copyString =
+    copyValue && copyValue !== "–"
+      ? copyValue
+      : stringValue && stringValue !== "–"
+        ? stringValue
+        : null;
 
   return (
-    <div className={cn("flex items-start gap-2 text-[length:var(--type-body)]", className)}>
+    <div
+      className={cn(
+        "group flex items-start gap-2 text-[length:var(--type-body)]",
+        className,
+      )}
+    >
       <span
-        className="w-36 shrink-0 truncate text-theme-text-tertiary"
+        className="w-40 shrink-0 truncate text-theme-text-tertiary"
         title={typeof label === "string" ? label : undefined}
       >
         {label}
       </span>
       <span
         className={cn(
-          "min-w-0 flex-1 break-words",
+          "min-w-0 break-words",
+          // MiddleEllipsis measures its own width (`w-full`). It needs the
+          // value to take the row's remaining space so widening the card
+          // reveals more of the value instead of freezing at "3…".
+          showMiddle ? "flex-1" : "max-w-full",
           mono ? "font-mono" : "",
           "text-theme-text-primary",
         )}
@@ -84,26 +176,29 @@ export function Property({
           display
         )}
       </span>
-      {copyable && typeof display === "string" ? (
-        <button
-          type="button"
-          className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-          title="Copy value"
-          aria-label="Copy value"
-          onClick={() => {
-            copyText(String(display));
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
-        </button>
-      ) : null}
+      {canCopy && copyString ? <CopyIconButton text={copyString} /> : null}
     </div>
   );
 }
 
+/** Provided by the Details pane so its sections can be reordered/hidden. */
+export const DetailSectionPrefsContext = createContext<DetailSectionPrefs | null>(null);
+
+/** Provided by the Overview so the settings editor can learn its section list. */
+export const DetailSectionCatalogContext = createContext<
+  ((section: { id: string; label: string }) => void) | null
+>(null);
+
+function sectionSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export function DetailSection({
+  id,
+  label: labelProp,
   title,
   icon,
   children,
@@ -111,6 +206,10 @@ export function DetailSection({
   actions,
   count,
 }: {
+  /** Stable section id from `shared/detail-views`; omitted sections ignore prefs. */
+  id?: string;
+  /** Catalog label when `title` is dynamic; defaults to a string title. */
+  label?: string;
   title: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
@@ -118,8 +217,23 @@ export function DetailSection({
   actions?: ReactNode;
   count?: number;
 }) {
-  return (
+  const prefs = useContext(DetailSectionPrefsContext);
+  const catalog = useContext(DetailSectionCatalogContext);
+  // String titles give every Overview section a stable id without touching
+  // every call site; dynamic titles pass `id` (and usually `label`) explicitly.
+  const sectionId = id ?? (typeof title === "string" ? sectionSlug(title) : undefined);
+  const label = labelProp ?? (typeof title === "string" ? title : sectionId ?? "");
+  useEffect(() => {
+    if (sectionId && catalog) catalog({ id: sectionId, label });
+  }, [catalog, label, sectionId]);
+  if (sectionId && prefs?.hidden?.includes(sectionId)) return null;
+  const openPref = sectionId ? prefs?.open?.[sectionId] : undefined;
+  const open = openPref === "open" ? true : openPref === "closed" ? false : defaultOpen;
+  const order = sectionId ? prefs?.order?.indexOf(sectionId) ?? -1 : -1;
+  const section = (
     <CollapseSection
+      // `defaultOpen` is only read on mount; remount when the preference changes.
+      key={`${sectionId ?? "section"}:${open}`}
       title={
         <>
           {title}
@@ -131,11 +245,17 @@ export function DetailSection({
         </>
       }
       icon={icon}
-      defaultOpen={defaultOpen}
+      defaultOpen={open}
       actions={actions}
     >
       {children}
     </CollapseSection>
+  );
+  if (order < 0) return section;
+  return (
+    <div className="min-w-0" style={{ order }}>
+      {section}
+    </div>
   );
 }
 

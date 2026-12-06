@@ -5,6 +5,7 @@ import type {
   ClusterProxySettings,
   CustomColumn,
 } from "@shared/types";
+import { DETAIL_SECTION_IDS, HIDEABLE_DETAIL_TABS } from "@shared/detail-views";
 
 /**
  * Pure settings validation and normalisation, kept out of the Electron store so
@@ -212,6 +213,20 @@ export function sanitizeSettings(
         ]),
     );
   }
+  if (out.lastNamespaces) {
+    out.lastNamespaces = Object.fromEntries(
+      Object.entries(out.lastNamespaces)
+        .filter(([, value]) => Array.isArray(value))
+        .map(([clusterId, value]) => [
+          clusterId,
+          [
+            ...new Set(
+              (value as unknown[]).filter((entry): entry is string => typeof entry === "string" && entry.length > 0),
+            ),
+          ].slice(0, 50),
+        ]),
+    );
+  }
   if (out.catalogSort && !["status", "name", "recent", "source"].includes(out.catalogSort)) {
     delete out.catalogSort;
   }
@@ -290,6 +305,9 @@ export function sanitizeSettings(
   if (out.clusterOverviewStyle !== "cards" && out.clusterOverviewStyle !== "compact") {
     delete out.clusterOverviewStyle;
   }
+  if (out.layoutStyle !== "classic" && out.layoutStyle !== "modern") {
+    delete out.layoutStyle;
+  }
   if (out.cornerStyle !== "square" && out.cornerStyle !== "soft" && out.cornerStyle !== "round") {
     delete out.cornerStyle;
   }
@@ -324,6 +342,124 @@ export function sanitizeSettings(
       ),
     );
   }
+  if (typeof out.detailResourceNav !== "boolean") delete out.detailResourceNav;
+  if (typeof out.detailStatusHidden !== "boolean") delete out.detailStatusHidden;
+  if (out.detailNamespacePlacement !== "top" && out.detailNamespacePlacement !== "bottom") {
+    delete out.detailNamespacePlacement;
+  }
+  if (out.detailSectionPrefs) {
+    const sectionIds = new Set<string>(DETAIL_SECTION_IDS);
+    out.detailSectionPrefs = Object.fromEntries(
+      Object.entries(out.detailSectionPrefs)
+        .filter(([kind, value]) => kind.length > 0 && value !== null && typeof value === "object")
+        .map(([kind, value]) => {
+          const prefs = value as Record<string, unknown>;
+          const order = Array.isArray(prefs.order)
+            ? [...new Set(prefs.order.filter((entry): entry is string => typeof entry === "string" && sectionIds.has(entry)))]
+            : undefined;
+          const hidden = Array.isArray(prefs.hidden)
+            ? [...new Set(prefs.hidden.filter((entry): entry is string => typeof entry === "string" && sectionIds.has(entry)))]
+            : undefined;
+          const open =
+            prefs.open !== null && typeof prefs.open === "object"
+              ? Object.fromEntries(
+                  Object.entries(prefs.open).filter(
+                    ([id, state]) => sectionIds.has(id) && (state === "open" || state === "closed"),
+                  ),
+                )
+              : undefined;
+          return [
+            kind,
+            {
+              ...(order ? { order } : {}),
+              ...(hidden ? { hidden } : {}),
+              ...(open ? { open } : {}),
+            },
+          ];
+        })
+        .filter(([, prefs]) => Object.keys(prefs as object).length > 0),
+    );
+  }
+  if (out.detailTabPrefs) {
+    const tabIds = new Set<string>(HIDEABLE_DETAIL_TABS);
+    out.detailTabPrefs = Object.fromEntries(
+      Object.entries(out.detailTabPrefs)
+        .filter(([kind, value]) => kind.length > 0 && Array.isArray(value))
+        .map(([kind, value]) => [
+          kind,
+          [
+            ...new Set(
+              (value as unknown[]).filter(
+                (entry): entry is string => typeof entry === "string" && tabIds.has(entry),
+              ),
+            ),
+          ],
+        ])
+        .filter(([, tabs]) => (tabs as string[]).length > 0),
+    );
+  }
+  if (out.overviewSectionPrefs) {
+    out.overviewSectionPrefs = Object.fromEntries(
+      Object.entries(out.overviewSectionPrefs)
+        .filter(([kind, value]) => kind.length > 0 && value !== null && typeof value === "object")
+        .map(([kind, value]) => {
+          const prefs = value as Record<string, unknown>;
+          const strings = (input: unknown) =>
+            Array.isArray(input)
+              ? [...new Set(input.filter((entry): entry is string => typeof entry === "string" && entry.length > 0))].slice(0, 100)
+              : undefined;
+          const order = strings(prefs.order);
+          const hidden = strings(prefs.hidden);
+          const open =
+            prefs.open !== null && typeof prefs.open === "object"
+              ? Object.fromEntries(
+                  Object.entries(prefs.open).filter(
+                    ([id, state]) =>
+                      id.length > 0 && (state === "open" || state === "closed"),
+                  ),
+                )
+              : undefined;
+          return [
+            kind,
+            {
+              ...(order ? { order } : {}),
+              ...(hidden ? { hidden } : {}),
+              ...(open ? { open } : {}),
+            },
+          ];
+        })
+        .filter(([, prefs]) => Object.keys(prefs as object).length > 0),
+    );
+  }
+  if (out.overviewSectionCatalog) {
+    out.overviewSectionCatalog = Object.fromEntries(
+      Object.entries(out.overviewSectionCatalog)
+        .filter(([kind, value]) => kind.length > 0 && Array.isArray(value))
+        .map(([kind, value]) => {
+          const seen = new Set<string>();
+          const items = (value as unknown[])
+            .filter(
+              (entry): entry is { id: string; label?: unknown } =>
+                entry !== null &&
+                typeof entry === "object" &&
+                typeof (entry as { id?: unknown }).id === "string" &&
+                ((entry as { id: string }).id.length > 0),
+            )
+            .map((entry) => ({
+              id: entry.id.slice(0, 80),
+              label: typeof entry.label === "string" && entry.label ? entry.label.slice(0, 80) : entry.id,
+            }))
+            .filter((entry) => {
+              if (seen.has(entry.id)) return false;
+              seen.add(entry.id);
+              return true;
+            })
+            .slice(0, 100);
+          return [kind, items];
+        })
+        .filter(([, items]) => (items as unknown[]).length > 0),
+    );
+  }
   if (typeof out.refreshIntervalSeconds === "number") {
     out.refreshIntervalSeconds = clamp(Math.round(out.refreshIntervalSeconds), 0, 300);
   }
@@ -345,6 +481,7 @@ export function sanitizeSettings(
     out.dockFontSize = clamp(Math.round(out.dockFontSize), 10, 16);
   }
   if (typeof out.yamlInDock !== "boolean") delete out.yamlInDock;
+  if (typeof out.yamlOutlineOpen !== "boolean") delete out.yamlOutlineOpen;
   if (typeof out.logsInDock !== "boolean") delete out.logsInDock;
   if (typeof out.colorfulCatalogIcons !== "boolean") delete out.colorfulCatalogIcons;
   if (typeof out.tableRowHeight === "number") {

@@ -114,7 +114,7 @@ export interface EditorState {
   rowSplit: number;
 }
 
-export type ConnectStage = "api" | "namespaces" | "discovery" | "done";
+export type ConnectStage = "api" | "done";
 
 export interface ClusterSession {
   clusterId: ClusterId;
@@ -148,7 +148,7 @@ export interface ClusterSession {
 
 interface SessionStore {
   sessions: Record<ClusterId, ClusterSession>;
-  ensureSession: (id: ClusterId) => ClusterSession;
+  ensureSession: (id: ClusterId, selectedNamespaces?: string[]) => ClusterSession;
   initialize: (id: ClusterId) => Promise<void>;
   /** Re-run a failed connect without unmounting the cluster tab. */
   retryConnect: (id: ClusterId) => Promise<void>;
@@ -467,10 +467,10 @@ function clearClusterCaches(id: ClusterId): void {
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: {},
 
-  ensureSession: (id) => {
+  ensureSession: (id, selectedNamespaces) => {
     const existing = get().sessions[id];
     if (existing) return existing;
-    const session = createSession(id);
+    const session = createSession(id, selectedNamespaces ?? []);
     set((state) => ({ sessions: { ...state.sessions, [id]: session } }));
     return session;
   },
@@ -523,6 +523,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           },
         },
       }));
+
+      // The namespace list is not part of connect (it can take seconds on a
+      // large cluster): fetch it after the workspace opens and fill the
+      // selector. A denied list leaves the saved selection untouched.
+      void get().refreshNamespaces(id).catch(() => undefined);
 
       // Discovery is not part of the connect await: the workspace is visible
       // while it runs, and a partial/failed inventory is retryable from the
@@ -693,6 +698,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
           [id]: {
             ...session,
             namespaces: names,
+            info: session.info ? { ...session.info, namespaces: names } : session.info,
             selectedNamespaces: session.selectedNamespaces.filter((entry) => names.includes(entry)),
           },
         },

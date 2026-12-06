@@ -504,6 +504,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
 
   const beginPointerDrag = (event: React.PointerEvent, clusterId: string) => {
     if (event.button !== 0) return;
+    const sourceSlot = slots.findIndex((entry) => entry?.id === clusterId);
     dragRef.current = { id: clusterId, startX: event.clientX, startY: event.clientY, active: false };
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -525,11 +526,17 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       window.removeEventListener("pointerup", onUp);
       if (state?.active) {
         const target = slotUnderPointer(upEvent.clientX, upEvent.clientY);
-        if (target !== null) moveToSlot(state.id, target);
-        suppressClick.current = true;
-        window.setTimeout(() => {
-          suppressClick.current = false;
-        }, 0);
+        const moved = target !== null && target !== sourceSlot;
+        if (moved) moveToSlot(state.id, target);
+        // A small pointer wobble on a folder/cluster tile must still count as a
+        // click: only a drop on another slot is a drag. Previously any active
+        // pointer movement suppressed the folder's left-click menu.
+        if (moved || target === null) {
+          suppressClick.current = true;
+          window.setTimeout(() => {
+            suppressClick.current = false;
+          }, 0);
+        }
       }
       dragRef.current = null;
       setDragging(null);
@@ -710,21 +717,6 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 >
                   <button
                     type="button"
-                    draggable
-                    onDragStart={(event) => {
-                      dragRef.current = null;
-                      setDragging(folder.id);
-                      suppressClick.current = true;
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", folder.id);
-                    }}
-                    onDragEnd={() => {
-                      setDragging(null);
-                      setDropSlot(null);
-                      window.setTimeout(() => {
-                        suppressClick.current = false;
-                      }, 0);
-                    }}
                     onPointerDown={(event) => beginPointerDrag(event, folder.id)}
                     onClick={(event) => {
                       if (suppressClick.current) return;
@@ -778,21 +770,6 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 >
                   <button
                     type="button"
-                    draggable
-                    onDragStart={(event) => {
-                      dragRef.current = null;
-                      setDragging(cluster.id);
-                      suppressClick.current = true;
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", cluster.id);
-                    }}
-                    onDragEnd={() => {
-                      setDragging(null);
-                      setDropSlot(null);
-                      window.setTimeout(() => {
-                        suppressClick.current = false;
-                      }, 0);
-                    }}
                     onPointerDown={(event) => beginPointerDrag(event, cluster.id)}
                     onClick={() => {
                       if (suppressClick.current) return;
@@ -1009,6 +986,16 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 Rename hotbar name…
               </MenuItem>
               <MenuItem
+                icon={<StarOff className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setMenu(null);
+                  void toggleFavorite(menu.id);
+                }}
+              >
+                Remove from hotbar
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem
                 icon={<Folder className="h-3.5 w-3.5" />}
                 onClick={() => {
                   setMenu(null);
@@ -1106,16 +1093,6 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 }}
               >
                 Disconnect
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                icon={<StarOff className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  setMenu(null);
-                  void toggleFavorite(menu.id);
-                }}
-              >
-                Remove from hotbar
               </MenuItem>
             </>
           );

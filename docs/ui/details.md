@@ -4,6 +4,23 @@ The details pane, per-kind Overview content, logs, YAML (tab, edit mode, dock
 drafts), Files, Events, Related and Map.
 Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 
+- Overview and Details share the same `p-3` inset, so switching tabs never
+  shifts the content. Plain values carry a Copy button that fades in on hover and
+  sits right after the value (a long value keeps it at the row edge, the button
+  never reflows the row). It covers property rows, links and summary cards in
+  Overview, metadata/owner chain and flat specification fields in Details; it
+  copies the value itself, never the label. Labels/annotations copy `key=value`.
+- Settings → **Resource views** configures the Details pane per
+  `apiVersion|kind` (with `*` as the fallback for other/custom kinds): section
+  order, hidden sections, the default expanded/collapsed state and hidden tabs
+  (Events, Related, Map, Logs, Metrics, YAML, Files). It also controls the
+  **Overview** sections of that kind. Overview layouts differ, so their list is
+  discovered per kind while a resource is open and stored in
+  `overviewSectionCatalog`. Defaults are "as now": all sections and tabs stay
+  visible and keep their component `defaultOpen`. The order is applied by the
+  `flex` columns in `DetailsTab`/`OverviewTab`; hiding the active tab falls back
+  to Overview.
+
 - Node overview's **Pods on this node** card has a compact hybrid filter:
   one term matches pod name, namespace or `namespace/name`; the count follows
   the matches and "Show all" expands the filtered list.
@@ -20,6 +37,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   renders only while the section is open. Node **Conditions** follow
   **Addresses** (before Resource usage).
 
+- Pod and workload **Environment** rows size the key column to the longest name
+  (capped at 82% of the card): a long variable stays on one line while it fits,
+  and only a pathologically long name wraps. The value keeps the remaining space.
 - Pod overview has a collapsed **Pod settings** section for `dnsPolicy`,
   `hostNetwork`, `enableServiceLinks` (Enabled/Disabled/default), 
   `preemptionPolicy` and `terminationGracePeriodSeconds`; defaults are labelled
@@ -89,22 +109,40 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   React throws "Objects are not valid as a React child" and blanks the window.
   Chart upgrade/reinstall is available through the optional Helm CLI described
   in AGENTS.md §5; release reading and rollback never need it. There is still no chart
-  repository browser or install-from-repo flow.
+  repository browser or install-from-repo flow. Release notes, values and
+  rendered manifests render through the lightweight `CodeViewer` (pinned line
+  numbers, copy, horizontal scroll) instead of Monaco, so large text opens
+  instantly.
 
 - Details → **Labels / Annotations** entries each have a remove (X) button with a
   confirmation dialog; it sends a merge patch with `null` for just that key. Both
-  blocks use one hairline-separated list (sorted by key): labels read inline as
-  `key=value`, annotations put the value on the next line so long URLs/JSON stay
-  readable. The
+  blocks are one **Related-style bordered list** (sorted by key): labels read
+  inline as `key=value`, annotations put the value on the next line so long
+  URLs/JSON stay readable, rows share a hairline and a hover tint, and Copy/
+  Remove appear on hover. The
   `LabelsAnnotationsDialog` infers deletion when a line is removed from the
   textarea (a key present on the object but absent from the edited text becomes
   `key: null`); do not require the old explicit `-key` syntax only.
 
-- Details → **Specification / Status** flat fields stay a property list; expanding
-  a nested object/array renders `YamlValue` (the `yaml` serializer, `lineWidth:
-  0`), not a JSON pre or a recursive ad-hoc tree. Property values share one
+- Details → Metadata includes a **Controlled By** row: every
+  `metadata.ownerReferences` entry renders as a `kind/name` link (Freelens uses
+  the same label). The **Owner chain** section below still resolves the full
+  ancestor path and follows Related's anatomy: a **This resource** panel followed
+  by one **owned by** panel per level, each a bordered list with kind icon/column,
+  name link, namespace and status on hairline rows. The same block shows
+  **Managed Fields**
+  (`manager: operation (subresource)`, timestamp on hover), finalizers as chips,
+  a clickable **Namespace** (opens the Namespace details) and an **Age** toggle
+  between relative and absolute time.
+- Details → **Specification / Status** fields render as rows in one bordered
+  Related-style list (key column, value, hover, copy); a nested object/array
+  expands into a `card-inner` with `YamlValue` (the `yaml` serializer,
+  `lineWidth: 0`), not a JSON pre or a recursive ad-hoc tree. Property values
+  share one
   value type scale: 14px, with `font-mono` only for identifiers/quantities
-  (never `text-xs`, which made mono values smaller than sans values). Generic
+  (never `text-xs`, which made mono values smaller than sans values). A
+  `MiddleEllipsis` value takes the row's remaining width (`flex-1`), so widening
+  the card reveals more of it instead of leaving a fixed "3…". Generic
   CR Overview omits the old "Status details"/"Specification details" sections
   and points nested values to Details/YAML instead.
 
@@ -132,6 +170,17 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   Reload baseline does the fetch without opening the diff. `YamlDiffEditor`
   reports stats without ever calling `revealFirstDiff` from `onDidUpdateDiff`
   (that combination loops).
+- The YAML editor has an **Outline** panel (`YamlOutline`, toolbar toggle,
+  **collapsed by default**; Settings → Editor → **YAML outline** opens it
+  automatically) built from the document's mapping keys; clicking a row moves
+  the cursor to that line. The outline is deferred (`useDeferredValue`) so
+  typing a large manifest stays responsive. Monaco's stock YAML mode is only a
+  tokenizer, so `lib/yaml-intellisense.ts` registers a completion provider with
+  the common built-in keys/values and the keys already used at the same path.
+  `lib/monaco.ts` must import the **suggest controller** and snippet
+  contributions (`editor/contrib/suggest/...`, `snippetController2`) — the
+  `features/suggest` entry point alone only registers inline completions and
+  the widget never appears.
 
 - Resource YAML opens in the **bottom dock** by default (`settings.yamlInDock`,
   enabled): the header pencil **Edit YAML** creates/activates a resource-scoped
@@ -199,9 +248,23 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   horizontally when the pane is narrow, so Overview/Details never scroll away
   before Scale/Restart/Suspend do. The row has a fixed height that already
   reserves space for the horizontal scrollbar, so the bar stays visible and the
-  row never grows/jumps when it appears. The header
-  starts with previous/next open-resource arrows, then Reload, Edit YAML and
-  Delete; Expand, Minimize and Close form one grouped control at the right end. Reload (clockwise
+  row never grows/jumps when it appears. The first header row holds the kind
+  badge, status and apiVersion; with
+  Settings → Details → **Previous/next resource arrows** on (off by default) the
+  two arrows sit between the status and the apiVersion. **Status badge next to
+  kind** hides the status badge in that row (it is shown by default).
+  **Namespace badge position** puts the namespace next to the kind (top,
+  default) or next to the resource name (bottom). In the top position the row
+  reads kind → apiVersion → namespace → status; in the bottom position
+  apiVersion stays after the arrows and the namespace moves to the name row.
+  The right
+  end starts with Reload, the warm-yellow **Edit YAML** pencil and Delete;
+  Expand, Minimize and Close form one grouped control. The whole icon group
+  (`shrink-0`) never compresses when the pane narrows: the identity text
+  truncates instead (apiVersion first, then the namespace badge, and the resource
+  name last; kind and the icons keep their size), so
+  Reload/Edit YAML/Delete/Expand/Minimize/Close stay clickable down to the
+  editor's 320px minimum. Reload (clockwise
   arrow) only refetches data — Restart uses the counter-clockwise arrow. YAML
   and Related are tabs. Workload Scale also appears in the Overview Status
   section, as in Radar.

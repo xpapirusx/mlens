@@ -69,7 +69,7 @@ export function CollapseSection({
         {actions}
       </div>
       <Collapse open={open}>
-        <div className={variant === "card" ? "p-3" : "pl-5"}>{children}</div>
+        <div className={variant === "card" ? "p-3" : "pl-6"}>{children}</div>
       </Collapse>
     </div>
   );

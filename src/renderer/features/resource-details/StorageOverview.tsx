@@ -48,7 +48,7 @@ function StorageClassView({ object }: { object: any }) {
   const mountOptions = (object.mountOptions ?? []) as string[];
   const allowedTopologies = (object.allowedTopologies ?? []) as Array<Record<string, any>>;
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Configuration" icon={<Database />}>
         <PropertyList>
           <Property label="Provisioner" value={object.provisioner} mono copyable />
@@ -146,7 +146,7 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
     : undefined;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {phase === "Lost" ? (
         <Notice tone="error" title="Claim lost its bound volume">
           The PersistentVolume this claim was bound to is no longer available.
@@ -278,7 +278,7 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
   const nodeTerms = spec.nodeAffinity?.required?.nodeSelectorTerms as any[] | undefined;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {phase === "Failed" ? (
         <Notice tone="error" title="Volume failed">
           The PersistentVolume is in the Failed phase.

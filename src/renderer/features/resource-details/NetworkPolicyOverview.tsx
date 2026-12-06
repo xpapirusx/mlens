@@ -36,7 +36,7 @@ export function NetworkPolicyOverview({
   const podSelector = spec.podSelector ?? {};
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {types.ingress || types.egress ? (
         <DetailSection title="Policy flow" icon={<GitFork />}>
           <PolicyFlow spec={spec} />
@@ -194,7 +194,7 @@ function PolicyFlow({ spec }: { spec: any }) {
   const egressDenied = types.egress && (!egress || egress.length === 0);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {types.ingress ? (
         <div className="space-y-2">
           <FlowHeading label="Ingress" tone="text-status-info" dot="bg-status-info-fill" />

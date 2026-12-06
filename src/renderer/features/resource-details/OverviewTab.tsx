@@ -4,10 +4,12 @@ import { Tooltip } from "../../design-system/components/Tooltip";
 import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
 import { api, call, errorText } from "../../lib/api";
+import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
+import { DETAIL_VIEW_FALLBACK_KEY } from "@shared/detail-views";
 import { copyText } from "../../lib/clipboard";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ApiResourceInfo } from "@shared/types";
-import { ConditionsList, DetailSection, KeyValueList, NestedObject, Property, PropertyList, AgeProperty } from "./DetailSections";
+import { ConditionsList, CopyIconButton, DetailSection, DetailSectionCatalogContext, DetailSectionPrefsContext, KeyValueList, NestedObject, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { ContainerLaunchParams } from "./ContainerLaunchParams";
 import { PodSecuritySection } from "./PodSecuritySection";
 import { formatAge, formatCpu, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
@@ -68,15 +70,18 @@ function ResourceLink({
 }) {
   if (!name) return <>–</>;
   return (
-    <Tooltip content={name} side="bottom" delay={140} wrapperClassName="min-w-0">
-      <button
-        type="button"
-        className="min-w-0 truncate text-accent-text hover:underline"
-        onClick={() => onNavigate(kind, name, namespace)}
-      >
-        {name}
-      </button>
-    </Tooltip>
+    <span className="group inline-flex min-w-0 max-w-full items-center gap-1">
+      <Tooltip content={name} side="bottom" delay={140} wrapperClassName="min-w-0">
+        <button
+          type="button"
+          className="min-w-0 truncate text-accent-text hover:underline"
+          onClick={() => onNavigate(kind, name, namespace)}
+        >
+          {name}
+        </button>
+      </Tooltip>
+      <CopyIconButton text={name} label={`Copy ${kind} name`} />
+    </span>
   );
 }
 
@@ -111,6 +116,70 @@ function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
 }
 
 export function OverviewTab(props: OverviewProps) {
+  const settings = useSettingsSlice((current) => ({
+    overviewSectionPrefs: current?.overviewSectionPrefs,
+    overviewSectionCatalog: current?.overviewSectionCatalog,
+  }));
+  const updateSettings = useCatalogStore((state) => state.updateSettings);
+  const kindKey = `${props.resource.apiVersion}|${props.resource.kind}`;
+  const overviewPrefs =
+    settings?.overviewSectionPrefs?.[kindKey] ??
+    settings?.overviewSectionPrefs?.[DETAIL_VIEW_FALLBACK_KEY] ??
+    null;
+  // Complete a saved partial order with the sections this kind actually
+  // renders, so an unlisted section does not jump to the top of the flex.
+  const catalog = settings?.overviewSectionCatalog?.[kindKey] ?? [];
+  const effectiveOverviewPrefs = overviewPrefs
+    ? {
+        ...overviewPrefs,
+        order: [...new Set([...(overviewPrefs.order ?? []), ...catalog.map((entry) => entry.id)])],
+      }
+    : null;
+
+  // Record the sections this kind actually renders, so Settings → Resource
+  // views can show the right list (Overview layouts differ per kind). Batch a
+  // first render into one settings write instead of one per section.
+  const pendingSections = useRef(new Map<string, { id: string; label: string }>());
+  const flushTimer = useRef<number | null>(null);
+  const onSectionSeen = useCallback(
+    (section: { id: string; label: string }) => {
+      const catalog = useCatalogStore.getState().settings?.overviewSectionCatalog?.[kindKey] ?? [];
+      if (catalog.some((entry) => entry.id === section.id)) return;
+      pendingSections.current.set(section.id, section);
+      if (flushTimer.current !== null) return;
+      flushTimer.current = window.setTimeout(() => {
+        flushTimer.current = null;
+        const added = [...pendingSections.current.values()];
+        pendingSections.current.clear();
+        if (added.length === 0) return;
+        const current = useCatalogStore.getState().settings;
+        const existing = current?.overviewSectionCatalog?.[kindKey] ?? [];
+        const known = new Set(existing.map((entry) => entry.id));
+        const next = [...existing, ...added.filter((entry) => !known.has(entry.id))];
+        if (next.length === existing.length) return;
+        void updateSettings({
+          overviewSectionCatalog: {
+            ...(current?.overviewSectionCatalog ?? {}),
+            [kindKey]: next,
+          },
+        });
+      }, 0);
+    },
+    [kindKey, updateSettings],
+  );
+
+  return (
+    <div className="p-3">
+      <DetailSectionPrefsContext.Provider value={effectiveOverviewPrefs}>
+        <DetailSectionCatalogContext.Provider value={onSectionSeen}>
+          {renderOverview(props)}
+        </DetailSectionCatalogContext.Provider>
+      </DetailSectionPrefsContext.Provider>
+    </div>
+  );
+}
+
+function renderOverview(props: OverviewProps) {
   // CRDs may reuse a built-in kind name (MetalMonk's `Node`); their spec/status
   // is not a Kubernetes node, so they open the generic overview.
   const kind = props.resource.isCrd ? "" : props.resource.kind.toLowerCase();
@@ -284,20 +353,6 @@ function decodeSecret(value: string): string {
   }
 }
 
-function ContainerMetric({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="min-w-0 rounded-md border border-theme-border-subtle bg-theme-base/50 px-2 py-1.5">
-      <div className="text-[length:var(--type-meta)] font-semibold uppercase tracking-[0.04em] text-theme-text-disabled">
-        {label}
-      </div>
-      <div className="mt-0.5 truncate font-mono text-[length:var(--type-chrome)] text-theme-text-primary" title={value}>
-        {value}
-      </div>
-      {hint ? <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{hint}</div> : null}
-    </div>
-  );
-}
-
 function ContainerCard({
   container,
   order,
@@ -338,7 +393,7 @@ function ContainerCard({
   return (
     <div
       className={cn(
-        "rounded-lg border border-theme-border-subtle bg-theme-base/40 p-3",
+        "card-inner-lg min-w-0",
         init && "border-l-2 border-l-status-warning",
       )}
     >
@@ -429,30 +484,27 @@ function ContainerCard({
         })()}
       </div>
       <ContainerLaunchParams container={container} />
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <ContainerMetric
+      <PropertyList className="mt-2">
+        <Property
           label="CPU"
           value={`${formatCpu(parseCpu(container.resources?.requests?.cpu))} / ${formatCpu(parseCpu(container.resources?.limits?.cpu))}`}
-          hint="request / limit"
         />
-        <ContainerMetric
+        <Property
           label="Memory"
           value={`${formatBytes(parseMemory(container.resources?.requests?.memory))} / ${formatBytes(parseMemory(container.resources?.limits?.memory))}`}
-          hint="request / limit"
         />
-        <ContainerMetric
+        <Property
           label="Ports"
           value={
             container.ports?.length
               ? container.ports
                   .map((port: any) => `${port.containerPort}/${port.protocol ?? "TCP"}`)
                   .join(", ")
-              : "—"
+              : "–"
           }
-          hint={container.ports?.length ? "container / protocol" : undefined}
         />
-        <ContainerMetric label="Environment" value={`${container.env?.length ?? 0} vars`} hint="direct env entries" />
-      </div>
+        <Property label="Environment" value={`${container.env?.length ?? 0} vars`} />
+      </PropertyList>
       {status && (state.waiting?.message || state.terminated?.message) ? (
         <div className="mt-2 rounded border border-status-warning-border bg-status-warning-bg px-2 py-1 text-[length:var(--type-meta)] text-status-warning">
           {state.waiting?.message ?? state.terminated?.message}
@@ -556,7 +608,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
         <PropertyList>
           <Property label="Phase" value={<StatusPill object={object} kind="Pod" />} />
@@ -674,12 +726,19 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 const env = (container.env ?? []) as Array<Record<string, any>>;
                 const envFrom = (container.envFrom ?? []) as Array<Record<string, any>>;
                 if (env.length === 0 && envFrom.length === 0) return null;
+                // Fit the longest key on one line where 60% of the card allows
+                // it; only a pathologically long name falls back to wrapping.
+                const envKeyLength = Math.max(
+                  10,
+                  ...env.map((entry) => String(entry.name ?? "").length),
+                );
+                const envKeyWidth = `max(10ch, min(${envKeyLength + 1}ch, 82%))`;
                 return (
                   <div key={container.name} className="card-inner">
                     <div className="mb-1 font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{container.name}</div>
                     {envFrom.map((entry, index) => (
                       <div key={`from-${index}`} className="flex flex-wrap items-center gap-2 py-0.5 text-[length:var(--type-chrome)]">
-                        <span className="w-40 shrink-0 text-theme-text-tertiary">envFrom</span>
+                        <span className="shrink-0 text-theme-text-tertiary" style={{ width: envKeyWidth }}>envFrom</span>
                         <EnvReference
                           clusterId={clusterId}
                           namespace={object.metadata?.namespace}
@@ -702,7 +761,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                                 : undefined;
                       return (
                         <div key={entry.name} className="flex items-start gap-2 py-0.5 text-[length:var(--type-chrome)]">
-                          <span className="w-40 shrink-0 truncate font-mono text-theme-text-tertiary" title={entry.name}>
+                          <span className="shrink-0 break-all font-mono text-[length:var(--type-meta)] text-theme-text-tertiary" style={{ width: envKeyWidth }} title={entry.name}>
                             {entry.name}
                           </span>
                           {entry.valueFrom?.secretKeyRef ? (
@@ -777,7 +836,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   >
                     {port.port}
                   </button>
-                  <span className="text-theme-text-secondary">{port.protocol}</span>
+                  <span className="badge-sm badge-protocol">{port.protocol}</span>
                   <Button size="xs" variant="ghost" onClick={() => onPortForward?.(port.port)}>
                     <Plug className="h-3 w-3" />
                     Forward
@@ -845,7 +904,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 <div
                   key={volume.name}
                   id={`volume-${anchor}-${volumeIndex}`}
-                  className="rounded-md border border-theme-border-subtle bg-theme-base/40 px-2.5 py-2"
+                  className="card-inner"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-[length:var(--type-body)]">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
@@ -985,7 +1044,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                             <div
                               key={`${container.name}-${mount.mountPath}`}
                               id={mountId}
-                              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-theme-border-subtle bg-theme-base/40 px-2 py-1.5 font-mono text-[length:var(--type-meta)]"
+                              className="card-inner flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[length:var(--type-meta)]"
                             >
                               <span
                                 className="min-w-0 flex-1 truncate text-theme-text-primary"
@@ -1103,7 +1162,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
   const containers = (spec.template?.spec?.containers ?? []) as Array<Record<string, any>>;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
         <PropertyList>
           <Property label="Status" value={<StatusPill object={object} kind={object.kind} />} />
@@ -1196,7 +1255,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
   const initContainers = (templateSpec?.initContainers ?? []) as Array<Record<string, any>>;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
         <PropertyList>
           <Property label="Status" value={<StatusPill object={object} kind={object.kind} />} />
@@ -1271,7 +1330,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
 
 function ServiceAccountOverview({ object, clusterId, onNavigate }: OverviewProps) {
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <ServiceAccountRbacSections
         clusterId={clusterId}
         namespace={object.metadata?.namespace}
@@ -1285,7 +1344,7 @@ function ServiceAccountOverview({ object, clusterId, onNavigate }: OverviewProps
 
 function RoleOverview({ object, clusterId, onNavigate }: OverviewProps) {
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <RoleBindingsSection clusterId={clusterId} object={object} onNavigate={onNavigate} />
       <RoleRbacSections object={object} />
     </div>
@@ -1294,7 +1353,7 @@ function RoleOverview({ object, clusterId, onNavigate }: OverviewProps) {
 
 function RoleBindingOverview({ object, clusterId, onNavigate }: OverviewProps) {
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <RoleBindingRbacSections clusterId={clusterId} object={object} onNavigate={onNavigate} />
     </div>
   );
@@ -1303,7 +1362,7 @@ function RoleBindingOverview({ object, clusterId, onNavigate }: OverviewProps) {
 function IngressOverview({ object }: OverviewProps) {
   const spec = object.spec ?? {};
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Ingress" icon={<Network />}>
         <PropertyList>
           <Property label="Class" value={spec.ingressClassName} />
@@ -1461,7 +1520,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
     </>
   );
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {isSecret ? <CertificateSection object={object} /> : null}
       {object.immutable ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-body)] text-status-warning">
@@ -1509,7 +1568,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
 function NamespaceOverview({ object }: OverviewProps) {
   const labels = object.metadata?.labels ?? {};
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Namespace" icon={<Info />}>
         <PropertyList>
           <Property label="Status" value={<StatusPill object={object} kind="Namespace" />} />
@@ -1546,7 +1605,7 @@ function NamespaceOverview({ object }: OverviewProps) {
 function EventOverview({ object, onNavigate }: OverviewProps) {
   const facts = eventFacts(object);
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Event" icon={<Info />}>
         <PropertyList>
           <Property label="Type" value={<StatusPill object={object} kind="Event" />} />
@@ -1586,22 +1645,29 @@ function CrdOverview({ object }: OverviewProps) {
   const conditions = (status.conditions ?? []) as Array<Record<string, any>>;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        {[
-          { label: "Group", value: spec.group ?? "–" },
-          { label: "Kind", value: names.kind ?? "–" },
-          { label: "Scope", value: spec.scope ?? "–" },
-          { label: "Versions", value: String(versions.length) },
-        ].map((card) => (
-          <div key={card.label} className="card-inner min-w-0 px-5">
-            <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
-            <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
-              {card.value}
+    <div className="flex flex-col gap-4">
+      <DetailSection title="Summary" icon={<Info />}>
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { label: "Group", value: spec.group ?? "–" },
+            { label: "Kind", value: names.kind ?? "–" },
+            { label: "Scope", value: spec.scope ?? "–" },
+            { label: "Versions", value: String(versions.length) },
+          ].map((card) => (
+            <div key={card.label} className="card-inner group min-w-0">
+              <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
+              <div className="mt-0.5 flex items-center gap-1">
+                <div className="min-w-0 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
+                  {card.value}
+                </div>
+                {card.value !== "–" ? (
+                  <CopyIconButton text={card.value} label={`Copy ${card.label.toLowerCase()}`} />
+                ) : null}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </DetailSection>
 
       <DetailSection title="Definition" icon={<Settings2 />}>
         <PropertyList>
@@ -1701,7 +1767,7 @@ function HpaOverview({ object }: OverviewProps) {
   const spec = object.spec ?? {};
   const status = object.status ?? {};
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <DetailSection title="Autoscaling" icon={<Settings2 />}>
         <PropertyList>
           <Property label="Status" value={<StatusPill object={object} kind="HorizontalPodAutoscaler" />} />
@@ -1785,7 +1851,7 @@ function AffinityView({ affinity }: { affinity: any }) {
           {terms.map((term, index) => {
             const affinityTerm = term.podAffinityTerm ?? term;
             return (
-              <div key={index} className="rounded-md border border-theme-border-subtle bg-theme-base p-2 text-[length:var(--type-chrome)]">
+              <div key={index} className="card-inner text-[length:var(--type-chrome)]">
                 <div className="flex flex-wrap items-center gap-2 text-theme-text-secondary">
                   {term.weight !== undefined ? <span className="badge-sm status-neutral">weight {term.weight}</span> : null}
                   <span>
@@ -1815,7 +1881,7 @@ function AffinityView({ affinity }: { affinity: any }) {
           </div>
           <div className="space-y-1">
             {requiredTerms.map((term: any, index: number) => (
-              <div key={index} className="rounded-md border border-theme-border-subtle bg-theme-base p-2">
+              <div key={index} className="card-inner">
                 <MatchExpressions selector={{ matchExpressions: term.matchExpressions, matchFields: term.matchFields }} />
               </div>
             ))}
@@ -1830,7 +1896,7 @@ function AffinityView({ affinity }: { affinity: any }) {
           </div>
           <div className="space-y-1">
             {preferredTerms.map((term: any, index: number) => (
-              <div key={index} className="flex flex-wrap items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base p-2">
+              <div key={index} className="card-inner flex flex-wrap items-center gap-2">
                 <span className="badge-sm status-neutral">weight {term.weight}</span>
                 <MatchExpressions selector={{ matchExpressions: term.preference?.matchExpressions, matchFields: term.preference?.matchFields }} />
               </div>
@@ -1920,58 +1986,67 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       return left.localeCompare(right);
     });
 
+  const bare = Object.keys(status).length === 0 && Object.keys(spec).length === 0;
+
   return (
-    <div className="space-y-4">
-      {Object.keys(status).length === 0 && Object.keys(spec).length === 0 ? (
-        <div className="rounded-lg border border-theme-border bg-theme-base p-4">
-          <div className="flex items-start gap-3">
-            <FileSliders className="mt-0.5 h-5 w-5 shrink-0 text-theme-text-tertiary" />
-            <div>
-              <div className="text-[length:var(--type-body)] font-medium text-theme-text-secondary">Custom Resource</div>
-              <div className="mt-1 text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab
-                for the full definition.
+    <div className="flex flex-col gap-4">
+      <DetailSection title="Summary" icon={<Info />}>
+        {bare ? (
+          <div className="card-inner-lg">
+            <div className="flex items-start gap-3">
+              <FileSliders className="mt-0.5 h-5 w-5 shrink-0 text-theme-text-tertiary" />
+              <div>
+                <div className="text-[length:var(--type-body)] font-medium text-theme-text-secondary">Custom Resource</div>
+                <div className="mt-1 text-[length:var(--type-chrome)] text-theme-text-tertiary">
+                  This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab
+                  for the full definition.
+                </div>
               </div>
             </div>
           </div>
+        ) : null}
+
+        <div className={cn("grid grid-cols-2 gap-2", bare && "mt-3")}>
+          {[
+            { label: "Kind", value: resource.kind },
+            { label: "API version", value: resource.apiVersion },
+            { label: "Namespace", value: metadata.namespace ?? "cluster-scoped" },
+            { label: "Age", value: formatAge(metadata.creationTimestamp) },
+          ].map((card) => (
+            <div key={card.label} className="card-inner group min-w-0">
+              <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
+              <div className="mt-0.5 flex items-center gap-1">
+                {card.label === "Age" ? (
+                  <Tooltip
+                    side="top"
+                    content={
+                      <div className="space-y-0.5">
+                        <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
+                        <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
+                          {formatTimestamp(metadata.creationTimestamp)}
+                        </div>
+                      </div>
+                    }
+                  >
+                    <div className="min-w-0 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary">
+                      {card.value}
+                    </div>
+                  </Tooltip>
+                ) : (
+                  <div className="min-w-0 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
+                    {card.value}
+                  </div>
+                )}
+                {card.value !== "–" ? (
+                  <CopyIconButton text={card.value} label={`Copy ${card.label.toLowerCase()}`} />
+                ) : null}
+              </div>
+            </div>
+          ))}
         </div>
-      ) : null}
+      </DetailSection>
 
       <IntegrationSummary object={object} />
-
-      <div className="grid grid-cols-2 gap-2">
-        {[
-          { label: "Kind", value: resource.kind },
-          { label: "API version", value: resource.apiVersion },
-          { label: "Namespace", value: metadata.namespace ?? "cluster-scoped" },
-          { label: "Age", value: formatAge(metadata.creationTimestamp) },
-        ].map((card) => (
-          <div key={card.label} className="card-inner min-w-0 px-5">
-            <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{card.label}</div>
-            {card.label === "Age" ? (
-              <Tooltip
-                side="top"
-                content={
-                  <div className="space-y-0.5">
-                    <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
-                    <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
-                      {formatTimestamp(metadata.creationTimestamp)}
-                    </div>
-                  </div>
-                }
-              >
-                <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary">
-                  {card.value}
-                </div>
-              </Tooltip>
-            ) : (
-              <div className="mt-0.5 truncate font-mono text-[length:var(--type-body)] font-semibold text-theme-text-primary" title={card.value}>
-                {card.value}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
 
       <DetailSection title="Details" icon={<FileSliders />}>
         <PropertyList>

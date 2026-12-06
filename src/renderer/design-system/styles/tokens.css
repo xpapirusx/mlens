@@ -257,6 +257,9 @@
   --duration-dialog: 220ms;
   --duration-drawer: 300ms;
   --duration-dock: 150ms;
+  --duration-hover-reveal-in: 200ms;
+  --duration-hover-reveal-out: 120ms;
+  --delay-hover-intent: 60ms;
 }
 
 .dark {

@@ -45,10 +45,31 @@ const pod = (name, phase) => ({
     creationTimestamp: now,
     labels: { app: "web", tier: "frontend" },
     annotations: { "example.com/keep": "yes", "example.com/remove": "bye" },
+    finalizers: ["example.com/hold"],
+    managedFields: [
+      { manager: "kubectl", operation: "Update", apiVersion: "v1", time: now, fieldsType: "FieldsV1", fieldsV1: {} },
+    ],
+    ownerReferences: [
+      { apiVersion: "apps/v1", kind: "Deployment", name: "web", uid: "uid-web", controller: true },
+    ],
   },
   spec: {
     containers: [
-      { name: "app", image: "nginx:1.27", ports: [{ name: "http", containerPort: 8080, protocol: "TCP" }] },
+      {
+        name: "app",
+        image: "nginx:1.27",
+        env: [
+          {
+            name: "A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_THAT_MUST_WRAP",
+            value: "value",
+          },
+          {
+            name: "SECRET_TOKEN",
+            valueFrom: { secretKeyRef: { name: "web-secret", key: "token" } },
+          },
+        ],
+        ports: [{ name: "http", containerPort: 8080, protocol: "TCP" }],
+      },
       { name: "metrics", image: "nginx:1.27", ports: [{ name: "metrics", containerPort: 9090, protocol: "TCP" }] },
     ],
     nodeName: "fake-node",
@@ -262,6 +283,7 @@ const payload = {
       { name: "services", singularName: "service", namespaced: true, kind: "Service", verbs: ["get", "list", "watch"], shortNames: ["svc"] },
       { name: "events", singularName: "event", namespaced: true, kind: "Event", verbs: ["get", "list", "watch"], shortNames: ["ev"] },
       { name: "configmaps", singularName: "configmap", namespaced: true, kind: "ConfigMap", verbs: ["get", "list", "watch"], shortNames: ["cm"] },
+      { name: "secrets", singularName: "secret", namespaced: true, kind: "Secret", verbs: ["get", "list", "watch"], shortNames: ["secret"] },
     ],
   },
   "/apis": {
@@ -366,6 +388,13 @@ const payload = {
   "/api/v1/services": { kind: "ServiceList", metadata: { resourceVersion: "1" }, items: [] },
   "/api/v1/events": { kind: "EventList", metadata: { resourceVersion: "1" }, items: [] },
   "/api/v1/configmaps": { kind: "ConfigMapList", metadata: { resourceVersion: "1" }, items: [] },
+  "/api/v1/namespaces/default/secrets/web-secret": {
+    apiVersion: "v1",
+    kind: "Secret",
+    metadata: { name: "web-secret", namespace: "default", uid: "secret-web", resourceVersion: "1" },
+    type: "Opaque",
+    data: { token: Buffer.from("s3cr3t").toString("base64") },
+  },
 };
 
 function mergePatch(target, patch) {
@@ -390,6 +419,23 @@ const server = http.createServer((req, res) => {
   if (logMatch) {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end(logStream());
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews") {
+    // The resource browser asks whether Delete/Patch/Create are allowed; the
+    // fake cluster has no RBAC, so grant everything to keep Create actionable.
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
+    req.on("end", () => {
+      res.writeHead(201, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          apiVersion: "authorization.k8s.io/v1",
+          kind: "SelfSubjectAccessReview",
+          status: { allowed: true },
+        }),
+      );
+    });
     return;
   }
   if (req.method === "PATCH") {

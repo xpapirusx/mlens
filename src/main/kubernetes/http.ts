@@ -1,5 +1,5 @@
-import type { KubeConfig } from "@kubernetes/client-node";
-import { HttpMethod, RequestContext } from "@kubernetes/client-node";
+import { KubeConfig, HttpMethod, RequestContext } from "@kubernetes/client-node";
+import child_process, { type ChildProcess } from "node:child_process";
 import http from "node:http";
 import https from "node:https";
 
@@ -126,10 +126,135 @@ export class KubeApiError extends Error {
     message: string,
     readonly statusCode?: number,
     readonly reason?: string,
+    /** Node transport code (ECONNRESET, EPIPE, …) when the request never reached the API. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "KubeApiError";
   }
+}
+
+/**
+ * Exec credential plugins are spawned by `applySecurityAuthentication`. On a
+ * cold start every concurrent request (namespaces, discovery groups, counts)
+ * would otherwise start its own `kubectl oidc-login`, and the plugin's token
+ * cache lock serializes them — the connect then waits minutes instead of
+ * seconds. Queue the calls: the first one refreshes the token, the rest hit
+ * the in-memory cache. The queue is global because client-node shares one
+ * `ExecAuth` and one token cache for every kubeconfig.
+ */
+let authQueue: Promise<unknown> = Promise.resolve();
+
+/** Plugin processes of the auth call that currently holds the queue. */
+let currentExecOwner: Set<ChildProcess> | null = null;
+/** Every exec plugin child this process spawned, for the quit sweep. */
+const execChildren = new Set<ChildProcess>();
+let execAuthPatched = false;
+
+/**
+ * client-node spawns the exec plugin without `KUBERNETES_EXEC_INFO`, so a
+ * plugin with `interactiveMode: IfAvailable` (kubectl oidc-login) starts the
+ * browser/device flow and keeps the token-cache lock open until the user
+ * finishes. cluster-go sets this variable; without it kubectl waits on the
+ * same lock and even a terminal `kubectl` appears to hang. Pass
+ * `interactive: false` so the plugin refreshes silently or fails fast.
+ */
+function patchExecAuth(): void {
+  if (execAuthPatched) return;
+  const authenticators = (KubeConfig as unknown as {
+    authenticators?: Array<Record<string, unknown>>;
+  }).authenticators;
+  const execAuth = authenticators?.find((entry) => typeof entry?.execFn === "function");
+  const originalSpawn = execAuth?.execFn as typeof child_process.spawn | undefined;
+  if (!execAuth || !originalSpawn) return;
+
+  execAuth.execFn = ((command: string, args: string[], options: child_process.SpawnOptions = {}) => {
+    const child = originalSpawn(command, args, {
+      ...options,
+      env: {
+        ...process.env,
+        ...(options.env as NodeJS.ProcessEnv | undefined),
+        KUBERNETES_EXEC_INFO: JSON.stringify({
+          apiVersion: "client.authentication.k8s.io/v1beta1",
+          kind: "ExecCredential",
+          spec: { interactive: false },
+        }),
+      },
+    });
+    const owner = currentExecOwner;
+    owner?.add(child);
+    execChildren.add(child);
+    child.once("close", () => {
+      owner?.delete(child);
+      execChildren.delete(child);
+    });
+    return child;
+  }) as typeof child_process.spawn;
+  execAuthPatched = true;
+}
+
+/** Rejects when `promise` takes longer than `timeoutMs` or `signal` aborts. */
+function withDeadline<T>(promise: Promise<T>, timeoutMs: number, message: string, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) return Promise.reject(new KubeApiError("Connection cancelled."));
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new KubeApiError(message)), timeoutMs);
+    const onAbort = () => reject(new KubeApiError("Connection cancelled."));
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const settle = (callback: () => void) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      callback();
+    };
+    promise.then(
+      (value) => settle(() => resolve(value)),
+      (error) => settle(() => reject(error)),
+    );
+  });
+}
+
+async function authenticate(
+  kc: KubeConfig,
+  context: RequestContext,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  patchExecAuth();
+  let started = false;
+  const owned = new Set<ChildProcess>();
+  const run = async (): Promise<void> => {
+    started = true;
+    currentExecOwner = owned;
+    try {
+      await kc.applySecurityAuthentication(context);
+    } finally {
+      currentExecOwner = null;
+    }
+  };
+  const queued = authQueue.then(run, run);
+  authQueue = queued.catch(() => undefined);
+  try {
+    // The deadline covers the wait behind another caller's credential refresh,
+    // so a stuck plugin cannot hold every request forever.
+    await withDeadline(
+      queued,
+      timeoutMs,
+      "Kubernetes credential plugin timed out. Check the exec command and PATH.",
+      signal,
+    );
+  } catch (error) {
+    if (started && error instanceof KubeApiError && /credential plugin/i.test(error.message)) {
+      // The rejected promise does not stop the child; a live plugin keeps the
+      // token-cache lock and blocks every other kubectl process.
+      for (const child of owned) child.kill("SIGTERM");
+    }
+    throw error;
+  }
+}
+
+/** Kills credential plugins that are still running when the app quits. */
+export function stopExecPlugins(): void {
+  for (const child of execChildren) child.kill("SIGTERM");
+  execChildren.clear();
 }
 
 export interface KubeRequestOptions {
@@ -180,7 +305,7 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
     if (existing) return existing as Promise<T>;
   }
 
-  const execute = async (): Promise<T> => {
+  const executeOnce = async (): Promise<T> => {
     const requestOptions: https.RequestOptions = {
       method: options.method ?? "GET",
       headers: {
@@ -197,7 +322,7 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
     // clients use. This resolves bearer tokens, basic auth and exec credential
     // plugins (EKS, GKE, AKS) and configures the TLS agent.
     const context = new RequestContext(url.toString(), method);
-    await kc.applySecurityAuthentication(context);
+    await authenticate(kc, context, timeoutMs, options.signal);
     for (const [key, value] of Object.entries(context.getHeaders())) {
       (requestOptions.headers as Record<string, string>)[key] = value;
     }
@@ -264,6 +389,14 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       request.on("timeout", () => {
         request.destroy(new KubeApiError("Kubernetes API request timed out."));
       });
+      // `timeout` only starts once a socket is assigned. Enforce an overall
+      // deadline as well: a queued or half-open connection (flaky IPv6,
+      // load balancer dropping idle sockets) could otherwise wait forever.
+      const deadlineTimer = setTimeout(
+        () => request.destroy(new KubeApiError("Kubernetes API request timed out.")),
+        timeoutMs,
+      );
+      request.once("close", () => clearTimeout(deadlineTimer));
       if (options.signal) {
         const signal = options.signal;
         const onAbort = () => request.destroy(new KubeApiError("Connection cancelled."));
@@ -271,11 +404,15 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
         request.on("close", () => signal.removeEventListener("abort", onAbort));
       }
       request.on("error", (error) => {
+        const code = (error as NodeJS.ErrnoException).code;
         reject(
           error instanceof KubeApiError
             ? error
             : new KubeApiError(
                 `Cannot reach the Kubernetes API: ${error.message}. Check the server address, Network and certificates.`,
+                undefined,
+                code,
+                code,
               ),
         );
       });
@@ -283,6 +420,23 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       if (body !== undefined) request.write(body);
       request.end();
     });
+  };
+
+  const execute = async (): Promise<T> => {
+    try {
+      return await executeOnce();
+    } catch (error) {
+      const code =
+        error instanceof KubeApiError
+          ? error.code
+          : (error as NodeJS.ErrnoException | undefined)?.code;
+      const reset = method === HttpMethod.GET && (code === "ECONNRESET" || code === "EPIPE");
+      if (!reset || options.signal?.aborted) throw error;
+      // A pooled keep-alive socket can be closed by the server between two
+      // requests. Go's transport retries an idempotent request on a fresh
+      // connection; do the same once, so discovery does not lose a group.
+      return await executeOnce();
+    }
   };
 
   if (!coalesce) return execute();

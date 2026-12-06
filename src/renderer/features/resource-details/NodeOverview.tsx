@@ -8,6 +8,7 @@ import { ConditionsTooltip, nodeConditionSummary, nodeRoles, nodeTaints, NodeTai
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { ConditionsList, DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
+import { CertaintyGlyph } from "../../design-system/components/CertaintyGlyph";
 import { Collapse } from "../../design-system/components/Collapse";
 import { cn } from "../../lib/cn";
 import type { OverviewProps } from "./OverviewTab";
@@ -366,7 +367,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {conditions.problems.length > 0 ? (
         <Banner tone={conditions.healthy ? "info" : "error"} title="Issues detected">
           {conditions.problems.map((problem) => (
@@ -449,6 +450,10 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                     <span className="text-theme-text-tertiary">{row.detail}</span>
                   </div>
                   <div className="flex items-baseline gap-2">
+                    <CertaintyGlyph
+                      certainty={row.used !== undefined ? "exact" : "unknown"}
+                      title={row.used !== undefined ? "Observed metrics sample" : "No metrics sample for this resource"}
+                    />
                     <span className="font-mono text-lg font-semibold text-theme-text-primary">
                       {row.used !== undefined ? row.format(row.used) : "–"}
                     </span>
@@ -507,6 +512,14 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                   </span>
                 </div>
                 <div className="flex items-baseline gap-2">
+                  <CertaintyGlyph
+                    certainty={usedValue !== undefined ? "exact" : "unknown"}
+                    title={
+                      usedValue !== undefined
+                        ? "Reported in use"
+                        : "Usage is not reported for this resource"
+                    }
+                  />
                   <span className="font-mono text-lg font-semibold text-theme-text-primary">
                     {usedValue !== undefined ? usedValue : "–"}
                   </span>

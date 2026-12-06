@@ -61,6 +61,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   keyboard model is Home/End, PageUp/PageDown, ⌘A/Ctrl+A, Shift+click and
   Shift+Space range selection (the anchor lives in `ResourceTable`).
 
+- Table motion follows Freelens: an inactive sort arrow is hidden and fades in
+  on header hover (150ms), the details/bulk-selected row gets a 4px brand bar on
+  the left, the column resize handle shows a thin line on hover, cell links
+  transition their colour (150ms), and a row flashes for ~1.2s when a watch
+  update changes its `resourceVersion` (the first render never flashes).
 - **Custom columns** read a label or annotation into a sortable table column
   (`settings.customColumns`: `id`, `apiVersion`, `kind`, `source`, `key`,
   optional `name`). They are created from **Choose columns → Custom columns**,
@@ -108,7 +113,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   namespace** so the table does not rebuild its columns under the cursor. The
   picker stays content-sized up to 14rem with 30px extra button padding; the
   table **Search** field is 300px (280px when a namespace is selected) and
-  **Create** is 98px wide. Switching the scope keeps the current rows visible
+  **Create** is 112px wide. It opens a menu with **Guided create…**, **From
+  snippet…** and **Blank YAML**; `settings.guidedCreate` only chooses whether the
+  guided form or the blank YAML editor is listed first (`Guided create first`,
+  off by default). The snippet dialog generates a starting manifest for
+  Deployment, Service, Ingress, ConfigMap, Secret, CronJob or Namespace and
+  opens it in the dock's Create-from-YAML tab. Switching the scope keeps the current rows visible
   (silent refresh, no central spinner). Returning to **All namespaces** restores
   the cached all-namespace view for that kind (at most 4 kinds / 6000 rows); a
   restore younger than 15s skips the re-list and continues from the resumed

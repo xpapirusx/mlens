@@ -39,9 +39,11 @@
   }
   .btn-brand:hover {
     background-color: var(--color-brand-light);
+    box-shadow: var(--shadow-glow-brand-sm);
   }
   .btn-brand:active {
     background-color: light-dark(var(--color-brand-light), var(--color-brand));
+    box-shadow: var(--shadow-glow-brand-md);
   }
   .btn-brand:disabled {
     opacity: 0.5;
@@ -208,18 +210,29 @@
   /* ── Inner cards ─────────────────────────────────────────── */
   /* Document-style sub-section: a hairline, not a card inside a card. */
   .card-inner {
+    background: var(--bg-base);
+    border-radius: 0.375rem;
+    border: 1px solid var(--border-subtle);
+    padding: 0.5rem;
+  }
+  .card-inner-lg {
+    background: var(--bg-base);
+    border-radius: 0.625rem;
+    border: 1px solid var(--border-subtle);
+    padding: 0.75rem;
+  }
+  /* Flat list row for places that are a sequence, not a nested object
+     (owner chain, option rows). Kept separate from .card-inner so the Radar
+     nested-card primitive is not overloaded. */
+  .card-row {
     background: transparent;
-    border-radius: 0;
     border: 0;
     border-top: 1px solid var(--border-subtle);
     padding: 0.5rem 0;
   }
-  .card-inner-lg {
-    background: transparent;
-    border-radius: 0;
-    border: 0;
-    border-top: 1px solid var(--border-subtle);
-    padding: 0.75rem 0;
+  .card-row:first-child {
+    border-top: 0;
+    padding-top: 0;
   }
 
   /* Sticky data cells must be opaque: the table scrolls underneath them.
@@ -233,6 +246,87 @@
   }
   .row-sticky-cell[data-selected="true"] {
     background-color: color-mix(in srgb, var(--color-brand) 16%, var(--bg-surface));
+  }
+
+  /* Radar-style hover reveal: row actions wait for hover intent (60ms) and
+     travel 3px, so sweeping a long list does not make every menu flicker. */
+  .row-hover-action {
+    opacity: 0;
+    transform: translateX(3px);
+    transition:
+      opacity var(--duration-hover-reveal-out) var(--ease-shell) 0ms,
+      transform var(--duration-hover-reveal-out) var(--ease-shell) 0ms;
+  }
+  [data-resource-row="true"]:hover .row-hover-action,
+  [data-resource-row="true"]:focus-within .row-hover-action,
+  [data-resource-row="true"][data-selected="true"] .row-hover-action,
+  .row-hover-action:focus-visible {
+    opacity: 1;
+    transform: none;
+    transition-duration: var(--duration-hover-reveal-in);
+    transition-delay: var(--delay-hover-intent);
+  }
+  @media (hover: none) {
+    .row-hover-action {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Freelens-style selected-row accent: a 4px brand bar on the details row
+     and on rows ticked for a bulk action. */
+  [data-resource-row="true"][data-selected="true"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--color-brand);
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  /* A watch update changed this object in place; flash it once. */
+  @keyframes mlens-row-updated {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  [data-resource-row="true"][data-updated="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--color-brand) 14%, transparent);
+    pointer-events: none;
+    z-index: 4;
+    animation: mlens-row-updated 1.2s ease-out 250ms forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-resource-row="true"][data-updated="true"]::after {
+      animation: none;
+      display: none;
+    }
+  }
+
+  /* Column resize handle: the Freelens thin line that fades in on hover. */
+  [data-resource-table] [role="separator"]::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    top: 0;
+    width: 2px;
+    height: 100%;
+    background: transparent;
+    transition: background-color 200ms ease 100ms;
+    pointer-events: none;
+  }
+  [data-resource-table] [role="separator"]:hover::after {
+    background: var(--color-brand);
+  }
+
+  /* Links inside cells change colour a little more softly than a hard swap. */
+  [data-resource-table] .text-accent-text {
+    transition: color 150ms ease;
   }
 
   /* ── Hairlines ───────────────────────────────────────────── */
@@ -324,6 +418,23 @@
     background-color: var(--status-cyan-bg);
     color: var(--status-cyan-text);
     border-color: var(--status-cyan-border);
+  }
+  /* Badge intents from Radar's taxonomy: a protocol is not a severity, and a
+     port/path/weight is structural data, not a status. */
+  .badge-protocol {
+    background-color: var(--status-violet-bg);
+    color: var(--status-violet-text);
+    border-color: var(--status-violet-border);
+  }
+  .badge-structural {
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+    border-color: var(--border-default);
+  }
+  .badge-note {
+    background-color: color-mix(in srgb, var(--color-brand) 10%, transparent);
+    color: var(--accent-text);
+    border-color: color-mix(in srgb, var(--color-brand) 24%, transparent);
   }
 
   /* Text-only status tones — used by table cells and detail properties. */

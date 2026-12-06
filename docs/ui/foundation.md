@@ -71,6 +71,14 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   condition type/state/reason without the long message so it never fills half
   the screen.
 
+- Badge intents follow Radar's taxonomy: `.badge-protocol` for transport
+  protocols (violet — a protocol is never a severity), `.badge-structural` for
+  ports, paths and weights, `.badge-note` for neutral attention. Do not reuse
+  `status-*` colours for these.
+- Missing numbers carry `CertaintyGlyph`: `=` exact, `≥` at least, `≤` at most,
+  `?` unavailable. A sampled or unavailable quantity must never read as an
+  exact zero; the Node Capacity/Usage cards show it next to the value.
+
 - Every explicit Copy button goes through `lib/clipboard.ts` (`copyText`) so it
   confirms with a success toast and reports a blocked clipboard consistently.
   Secret data rows are base64 until **Reveal**, but the **Copy value** button

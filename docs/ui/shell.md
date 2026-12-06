@@ -43,18 +43,38 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   coloured status dot + Connected / Connecting… / Connection error; the active
   tab has no tooltip. The context is not repeated — the tab already carries the
   cluster name.
-  Tabs shrink like browser tabs (`flex-1`, 7rem min, 14rem max) and only then
-  does the strip scroll. The **new-cluster plus and the split menu sit right
+  Tabs are content-sized (`flex-auto`, `max-w-[max-content]`): with one or two
+  open clusters the full name is visible (no hard 14rem cap), and as more tabs
+  open they shrink like browser tabs toward the 7rem minimum before the strip
+  scrolls. The **new-cluster plus and the split menu sit right
   after the last cluster tab** (not pinned at the far right); the open-count
   stays right-aligned.
+  **Settings → Layout → Layout style** chooses between **Classic** (default) and
+  **Modern**. Classic puts the open resource tabs in a strip above the table
+  toolbar, starting at the table's left edge (the resource catalog sidebar now
+  reaches up to the cluster tabs). A hairline border divides the strip from the
+  toolbar; it is always present (it keeps its height with no tabs) and stays
+  visible when the details pane is minimized. Classic switches resources and
+  hides/shows the details **instantly** — no drawer/fold animation; the
+  resource-card minimize chevron points up. The
+  close-all **×** sits next to the pane overflow menu, and hovering a resource
+  tab shows a tooltip with kind/name/namespace. With split panes a small 1/2
+  switcher chooses which pane's tabs the strip shows. Resource tabs use a
+  slightly rounder chip, a theme-elevated row, a thin outline on inactive tabs
+  and a fainter transparent hover silhouette than cluster tabs; the minimize
+  chevron is flipped only here. Modern keeps the current per-pane tab strips inside the details
+  pane and the restore tray above the dock.
   The table
   toolbar (Create, Search, live status, filters) spans the full content width;
   the editor area starts **under it**, aligned with the table header. It holds
-  1–4 panes (2×2 max), each with its own VS Code-like tab strip:
+  1–4 panes (2×2 max), each with its own VS Code-like tab strip (hidden in
+  Classic, where the top strip replaces it):
   drag to reorder, drop onto another pane to move a tab, middle-click or the
   context menu to close (Close/Close others/Close to the right), Split right /
-  Split down, and an overflow menu with every tab plus split actions. Tabs
-  shrink like browser tabs before the strip scrolls; **Close all tabs** lives in
+  Split down, and an overflow menu with every tab plus split actions. Tabs use
+  the same content-sized flex rule as cluster tabs: full names while there is
+  room, then browser-like shrinking toward 6.5rem before the strip scrolls;
+  **Close all tabs** lives in
   the pane's **⋯** menu, and the minimized tray has a red circled **×** for
   every open resource (shown when more than one tab is open). The area
   resizes on its left edge (down to a 240px table strip, so it can stretch much
@@ -111,7 +131,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   (never a hard-coded 10), or contexts beyond ten can never be persisted.
   **Folders**: a tile's context menu creates a folder or moves the cluster into
   an existing one; the folder tile opens its members (click to connect), rename
-  and ungroup. A folder slot is stored as `folder:<id>` in `hotbarPages`, the
+  and ungroup. A left click still opens the folder after a small pointer wobble:
+  hotbar reordering uses the custom pointer drag (no HTML5 `draggable`), so only
+  a drop on another slot suppresses the click. **Remove from hotbar** sits near
+  the top of the cluster menu, not after the folder/colour/connect sections, so
+  adding folders cannot push it out of view. A folder slot is stored as
+  `folder:<id>` in `hotbarPages`, the
   folder itself in `settings.hotbarFolders`; members stay favourites and are
   never auto-placed as separate tiles. `sanitizeSettings` validates
   `folder:<id>` slots only when the same patch changes `hotbarFolders`; a
@@ -237,7 +262,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   excluded and opens/restores the editor as usual. Switching clusters from the
   cluster tab strip or the hotbar is also excluded, so the previous cluster's
   open resource stays restored when you come back. Dialogs, menus and the
-  restore tray never trigger the auto-minimize. Tray tabs themselves highlight
+  restore tray and the Classic resource-tab bar never trigger the auto-minimize
+  (clicking a top resource tab must not minimize the pane it is switching).
+  Tray tabs themselves highlight
   on hover (surface + border + text), not only their close button, so the
   collapsed strip reads as clickable on every tab.
 - **Motion** follows Freelens' short Animate layer, never a bouncy or long
@@ -255,3 +282,7 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   before unmount; one `--ease-shell` curve drives all of them, and the
   disclosure panel/caret share `--duration-disclosure` (300ms). All new motion
   classes respect `prefers-reduced-motion`.
+- Row hover actions (the table's ⋮ menu) use Radar's hover reveal: 60ms intent
+  delay, 200ms in / 120ms out and 3px travel (`.row-hover-action`). Selected and
+  keyboard-focused rows reveal it immediately; touch devices show it always.
+  Primary brand buttons add `--shadow-glow-brand-sm/md` on hover/active.

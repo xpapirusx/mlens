@@ -189,6 +189,28 @@ Important:
   in Customize catalog; the order is `settings.catalogKindOrder[groupId]`.
   **Favorites** reorder by dragging one pinned kind onto another; dropping any
   kind onto a favorite pins it before that row.
+- The resource header's previous/next open-resource arrows are opt-in
+  (`settings.detailResourceNav`, off by default) and live in Settings → Details;
+  they switch tabs inside the same pane, never across panes. The status badge
+  next to the kind can be hidden with `settings.detailStatusHidden` (shown by
+  default); `settings.detailNamespacePlacement` (`top` default / `bottom`) moves
+  the namespace badge between the kind row and the resource-name row. The
+  right-side icon group is `shrink-0`: when the pane narrows, identity text
+  truncates instead, so Close/Minimize/Expand and the kind actions stay
+  clickable. Both toggles live in Settings → Details.
+- The namespace scope follows the cluster, not the tab: `selectedNamespaces`
+  seeds a new session from `settings.lastNamespaces[clusterId]` (persisted on
+  every change), so Pods, DaemonSets and every other kind reopen on the same
+  namespace after a restart. `recentNamespaces` only feeds the picker's Recent
+  section (newest first, max 5).
+- Settings → **Resource views** stores `settings.detailSectionPrefs`
+  (`{ order, hidden, open }`), `settings.overviewSectionPrefs` (the same shape
+  for Overview blocks) and `settings.detailTabPrefs` (hidden tab ids), keyed by
+  `apiVersion|kind` with `*` as the fallback. `overviewSectionCatalog` records
+  the sections each kind actually rendered (Overview layouts differ), so the
+  editor lists the right blocks. Empty defaults preserve the current layout;
+  `DetailsTab`/`OverviewTab` apply the order with flex columns and clear the
+  active tab to Overview when that tab is hidden.
 - **Session selectors are field-level.** Subscribe to
   `state.sessions[clusterId]?.<field>` with a module-level constant as the
   fallback (`?? []` *inside* a selector allocates a new array on every
@@ -241,15 +263,24 @@ Important:
   request (`AbortController`). Late replies from a cancelled attempt must be
   ignored, and `kube:cluster-connect` returns `{ ok, info|error }` instead of
   throwing so Electron never prints an "Error occurred in handler" stack.
-  `connect` itself awaits only `/version` + namespaces; discovery starts in
-  parallel main-side and the renderer joins it after opening the workspace, so
-  the UI never blocks on enumerating every API group. Discovery has two phases:
+  `connect` itself awaits only `/version`; the namespace list and discovery load
+  after the workspace opens, so the UI never blocks on a large namespace
+  inventory or on enumerating every API group. Discovery has two phases:
   `base` (core + built-in/aggregated groups) then `full` (CRD-served groups only);
   the renderer merges base and replaces it with full, so standard kinds paint
   before a 100+ group CRD inventory.
 - Every REST call goes through `kubeRequest`, which uses
   `RequestContext` + `applySecurityAuthentication` so tokens, client certs,
-  basic auth and exec credential plugins work.
+  basic auth and exec credential plugins work. Credential-plugin calls are
+  queued (client-node shares one `ExecAuth` and token cache), so a cold start
+  refreshes the token once instead of spawning one `kubectl oidc-login` per
+  concurrent request. The plugin is spawned with `KUBERNETES_EXEC_INFO`
+  `spec.interactive: false`, like client-go: oidc-login refreshes silently
+  instead of opening the browser/device flow and holding the token-cache lock
+  (which made even a terminal `kubectl` wait). Every request also has an overall
+  deadline (the socket `timeout` only starts when a socket is assigned), a timed
+  out plugin is killed, and a GET is retried once after a pooled
+  `ECONNRESET`/`EPIPE`.
 - Use discovery (`/api`, `/apis`, CRD list); never hard-code a closed list of
   supported kinds. **Kind alone is not an identity**: a CRD can serve `Node`,
   `Service` or `Event` in its own group. Built-in columns, status mappings,
@@ -372,7 +403,11 @@ Important:
   (`fs.access(X_OK)` or a PATH lookup) and reports `Found: <path>` /
   `Not found on PATH` in the field hint.
 - Terminal shells get a generated, context-pinned kubeconfig (0600) via
-  `KUBECONFIG`; never modify the user's kubeconfig.
+  `KUBECONFIG`; never modify the user's kubeconfig. Generated terminal
+  kubeconfigs and the `mlens-helm-*`/`mlens-pod-files-*` temp dirs are removed on
+  quit (stale leftovers older than an hour are swept), and credential-plugin
+  children are killed. Kubeconfig sources, including pasted
+  `userData/kubeconfigs/imported-*.yaml`, are never swept.
 - Kubeconfig import accepts **any file** (the picker defaults to *All files*,
   no extension is trusted): the file is parsed and must declare at least one
   context. Invalid files are reported individually while valid selections are
@@ -442,8 +477,12 @@ Non-negotiables:
 - The resource table is virtualized with a memoized `TableRow`; layout values and
   row callbacks must stay stable, and sidebar/column drags commit once on
   `pointerup` (no store write per pointermove).
-- Details live in the editor area (resizable column, never a modal or a window),
-  one pane per resource with its own tab strip. Tabs hide themselves when they
+- Details live in the editor area (resizable column, never a modal or a window).
+  `settings.layoutStyle` defaults to **classic**: the open resource tabs live in
+  one strip above the table toolbar, starting after the catalog sidebar (it keeps
+  its height with no tabs, stays while details are minimized, changes resources
+  without animation and has a close-all **×**). **modern** keeps per-pane tab
+  strips, the bottom restore tray and the drawer/fold animation. Tabs hide themselves when they
   have nothing to show; never fake content.
 - No huge components. Split table/controls/filters/dialogs/renderers.
 - No dead buttons. If not implemented, label it explicitly.

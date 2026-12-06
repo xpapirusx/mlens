@@ -60,16 +60,19 @@ import { PresetDialog } from "../resource-browser/PresetDialog";
 import { toast } from "../../design-system/components/Toast";
 import { api } from "../../lib/api";
 import { MyPermissionsPanel } from "./MyPermissionsPanel";
+import { ResourceViewsSettings } from "./ResourceViewsSettings";
 
 /** GNOME-style settings pages: one sidebar entry per group. */
 type SettingsPage =
   | "appearance"
+  | "layout"
   | "hotbar"
   | "catalog"
   | "sidebar"
   | "data"
   | "tables"
   | "details"
+  | "views"
   | "metadata"
   | "editor"
   | "terminal"
@@ -110,12 +113,14 @@ const TABLE_DENSITY_PRESETS = [
 ] as const;
 
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [  { id: "appearance", label: "Appearance", icon: <Sun /> },
+  { id: "layout", label: "Layout", icon: <PanelsTopLeft /> },
   { id: "hotbar", label: "Hotbar", icon: <PanelLeft /> },
   { id: "catalog", label: "Catalog", icon: <FolderTree /> },
   { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose /> },
   { id: "data", label: "Data", icon: <RefreshCw /> },
   { id: "tables", label: "Tables", icon: <Columns3 /> },
   { id: "details", label: "Details", icon: <PanelsTopLeft /> },
+  { id: "views", label: "Resource views", icon: <Settings /> },
   { id: "metadata", label: "Labels & annotations", icon: <Tags /> },
   { id: "editor", label: "Editor", icon: <FileCode /> },
   { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
@@ -792,6 +797,27 @@ export function SettingsDialog() {
         </Card>
         ) : null}
 
+        {page === "layout" ? (
+          <Card>
+            <Field
+              label="Layout style"
+              hint="Classic puts open resource tabs in a full-width strip between the cluster tabs and the table toolbar; the strip stays visible when the details pane is minimized. Modern keeps a tab strip inside each details pane and a restore tray above the dock."
+            >
+              <Select
+                value={settings.layoutStyle ?? "classic"}
+                onChange={(event) =>
+                  void updateSettings({
+                    layoutStyle: event.target.value as "classic" | "modern",
+                  })
+                }
+              >
+                <option value="classic">Classic — resource tabs on top</option>
+                <option value="modern">Modern — tabs inside details</option>
+              </Select>
+            </Field>
+          </Card>
+        ) : null}
+
         {page === "hotbar" ? (
           <Card>
           <Field label="Hotbar icon size" hint="Cluster tile size on the left rail; the lettering and status dot scale with it.">
@@ -994,8 +1020,8 @@ export function SettingsDialog() {
         {page === "tables" ? (
           <Card>
           <Field
-            label="Guided create forms"
-            hint="Create opens a form for common kinds (Deployment, Service, ConfigMap, Secret, Job, CronJob, PVC, Namespace) and preselects the current kind. Off: Create goes straight to the YAML editor."
+            label="Guided create first"
+            hint="Put the guided form first in the Create menu. The menu always offers guided create, snippets and a blank YAML editor; this only sets the order."
           >
             <Switch
               checked={settings.guidedCreate ?? false}
@@ -1106,6 +1132,40 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
+              label="Previous/next resource arrows"
+              hint="Show arrows in the resource header that switch to the previous or next open resource tab. Off by default."
+            >
+              <Switch
+                checked={settings.detailResourceNav ?? false}
+                onChange={(checked) => void updateSettings({ detailResourceNav: checked })}
+              />
+            </Field>
+            <Field
+              label="Status badge next to kind"
+              hint="Show the resource status badge in the header row beside the kind. Turn off to hide it. On by default."
+            >
+              <Switch
+                checked={!(settings.detailStatusHidden ?? false)}
+                onChange={(checked) => void updateSettings({ detailStatusHidden: !checked })}
+              />
+            </Field>
+            <Field
+              label="Namespace badge position"
+              hint="Where the namespace badge sits in the resource header: next to the kind (top) or next to the resource name (bottom). Top by default."
+            >
+              <Select
+                value={settings.detailNamespacePlacement ?? "top"}
+                onChange={(event) =>
+                  void updateSettings({
+                    detailNamespacePlacement: event.target.value === "bottom" ? "bottom" : "top",
+                  })
+                }
+              >
+                <option value="top">Next to kind (top)</option>
+                <option value="bottom">Next to name (bottom)</option>
+              </Select>
+            </Field>
+            <Field
               label="Files tab"
               hint="Show the Pod Files browser. It is only available while the Pod is Running — other phases cannot be browsed reliably. On by default."
             >
@@ -1115,6 +1175,10 @@ export function SettingsDialog() {
               />
             </Field>
           </Card>
+        ) : null}
+
+        {page === "views" ? (
+          <ResourceViewsSettings settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {page === "metadata" ? (
@@ -1260,6 +1324,15 @@ export function SettingsDialog() {
             <Switch
               checked={settings.editorMinimap ?? false}
               onChange={(checked) => void updateSettings({ editorMinimap: checked })}
+            />
+          </Field>
+          <Field
+            label="YAML outline"
+            hint="Open the YAML outline panel by default; it can still be toggled from the editor toolbar. Off by default."
+          >
+            <Switch
+              checked={settings.yamlOutlineOpen ?? false}
+              onChange={(checked) => void updateSettings({ yamlOutlineOpen: checked })}
             />
           </Field>
         </Card>

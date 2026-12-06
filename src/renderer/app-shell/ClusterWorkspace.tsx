@@ -8,6 +8,7 @@ import {
 import { ResourceSidebar } from "../features/navigation/ResourceSidebar";
 import { EditorTray } from "../features/resource-details/ResourceTabs";
 import { EditorArea } from "../features/editor/EditorArea";
+import { ResourceTabsBar } from "../features/editor/ResourceTabsBar";
 import { ResourceBrowser } from "../features/resource-browser/ResourceBrowser";
 import { TerminalDock } from "../features/terminal/TerminalDock";
 import { Button } from "../design-system/components/Button";
@@ -16,8 +17,6 @@ import { copyText } from "../lib/clipboard";
 
 const CONNECT_STEPS = [
   { key: "api", label: "Contacting the API server" },
-  { key: "namespaces", label: "Loading namespaces" },
-  { key: "discovery", label: "Discovering API resources" },
 ] as const;
 
 export function ClusterWorkspace({ clusterId, active }: { clusterId: string; active: boolean }) {
@@ -39,7 +38,9 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   const settings = useSettingsSlice((current) => ({
     sidebarWidth: current?.sidebarWidth,
     sidebarCollapsed: current?.sidebarCollapsed,
+    layoutStyle: current?.layoutStyle,
   }));
+  const classic = (settings?.layoutStyle ?? "classic") === "classic";
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const clusters = useCatalogStore((state) => state.clusters);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
@@ -275,6 +276,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {classic ? <ResourceTabsBar clusterId={clusterId} /> : null}
         <ResourceBrowser
           clusterId={clusterId}
           active={active}
@@ -283,11 +285,12 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
               clusterId={clusterId}
               active={active}
               expanded={editorExpanded && hasTabs}
+              classic={classic}
               onToggleExpanded={toggleEditorExpanded}
             />
           }
         />
-        {editorMinimized && hasTabs ? <EditorTray clusterId={clusterId} /> : null}
+        {!classic && editorMinimized && hasTabs ? <EditorTray clusterId={clusterId} /> : null}
         <TerminalDock clusterId={clusterId} active={active} />
       </div>
     </div>

@@ -202,7 +202,7 @@ export function ClusterTabs() {
             key={id}
             side="bottom"
             disabled={active}
-            wrapperClassName="flex min-w-[7rem] max-w-[14rem] flex-[1_1_14rem]"
+            wrapperClassName="flex min-w-[7rem] max-w-[max-content] flex-auto"
             content={
               <div className="max-w-[280px] space-y-1">
                 <div className="font-medium text-theme-text-primary">{cluster?.name ?? id}</div>

@@ -23,6 +23,8 @@ export interface YamlEditorHandle {
   openFind: () => void;
   /** Opens Monaco's find widget with the replace row visible. */
   openReplace: () => void;
+  /** Moves the cursor to a 1-based line and reveals it in the middle. */
+  revealLine: (line: number) => void;
 }
 
 type EditorInstance = Parameters<NonNullable<React.ComponentProps<typeof Editor>["onMount"]>>[0];
@@ -83,7 +85,21 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
     editor.trigger("mlens", "editor.action.startFindReplaceAction", null);
   };
 
-  useImperativeHandle(ref, () => ({ openFind, openReplace }));
+  useImperativeHandle(ref, () => ({
+    openFind,
+    openReplace,
+    revealLine: (line: number) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const model = editor.getModel();
+      if (model) {
+        const target = Math.min(Math.max(1, line), model.getLineCount());
+        editor.setPosition({ lineNumber: target, column: 1 });
+        editor.revealLineInCenter(target);
+      }
+      editor.focus();
+    },
+  }));
 
   useEffect(() => {
     // Re-layout when the container becomes visible (dock/drawer transitions).

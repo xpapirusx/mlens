@@ -88,6 +88,8 @@ export class ClusterManager {
   private readonly nodePodCache = new Map<ClusterId, { at: number; value: Promise<NodePodCounts> }>();
   /** In-flight connect per cluster; disconnect aborts it so Cancel is immediate. */
   private readonly connecting = new Map<ClusterId, AbortController>();
+  /** One namespace list per cluster at a time (connect opens before it lands). */
+  private readonly namespaceLoads = new Map<ClusterId, Promise<NamespaceInfo[]>>();
   readonly watcher = new ResourceWatcher((id) => this.connection(id));
   readonly logs = new LogStreams((id) => this.connection(id));
   readonly exec = new ExecSessions((id) => this.connection(id));
@@ -142,13 +144,10 @@ export class ClusterManager {
         if (!cancelled()) console.warn("[cluster] discovery failed", errorMessage(error));
       });
 
-      // Discovery and namespaces are permission-sensitive: a restricted user may
-      // still use the cluster even if either call is denied.
-      const namespaces = await this.fetchNamespaces(connection, signal).catch((error) => {
-        if (cancelled()) throw error;
-        console.warn("[cluster] namespace list failed", errorMessage(error));
-        return [] as NamespaceInfo[];
-      });
+      // Namespaces load after the workspace opens: on a large cluster the list
+      // can take seconds, and it must not gate the cluster tab. The renderer
+      // calls `kube:cluster-namespaces` right after connect and fills the
+      // selector when the answer arrives.
       if (cancelled()) throw new Error("Connection cancelled.");
 
       const info: ClusterConnectionInfo = {
@@ -158,7 +157,7 @@ export class ClusterManager {
         server: resolved.kubeConfig.getCurrentCluster()?.server ?? "",
         version: connection.version,
         gitVersion: connection.gitVersion,
-        namespaces: namespaces.map((namespace) => namespace.name),
+        namespaces: [],
         defaultNamespace: resolved.kubeConfig.getContextObject(resolved.contextName)?.namespace ?? "default",
         user: resolved.kubeConfig.getCurrentUser()?.name,
         connectedAt: Date.now(),
@@ -207,7 +206,14 @@ export class ClusterManager {
   }
 
   async namespaces(id: ClusterId): Promise<NamespaceInfo[]> {
-    return this.fetchNamespaces(this.connection(id));
+    const existing = this.namespaceLoads.get(id);
+    if (existing) return existing;
+    const connection = this.connection(id);
+    const pending = this.fetchNamespaces(connection).finally(() => {
+      if (this.namespaceLoads.get(id) === pending) this.namespaceLoads.delete(id);
+    });
+    this.namespaceLoads.set(id, pending);
+    return pending;
   }
 
   private async fetchNamespaces(connection: ClusterConnection, signal?: AbortSignal): Promise<NamespaceInfo[]> {

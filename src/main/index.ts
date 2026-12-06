@@ -12,6 +12,8 @@ import { SettingsStore } from "./settings/store";
 import { KubeconfigManager } from "./kubernetes/kubeconfig";
 import { KubeconfigSync } from "./kubernetes/kubeconfig-sync";
 import { ClusterManager } from "./kubernetes/cluster-manager";
+import { stopExecPlugins } from "./kubernetes/http";
+import { cleanupMlensTempDirs } from "./temp-files";
 import { ThemeStore } from "./theme/store";
 import { PtyManager } from "./terminal/pty-manager";
 import { PortForwardManager } from "./kubernetes/port-forwards";
@@ -303,6 +305,8 @@ if (!singleInstance) {
     clusters?.disposeAll();
     terminals?.closeAll();
     themes?.stop();
+    stopExecPlugins();
+    cleanupMlensTempDirs();
     kubeconfigs?.clearTerminalKubeconfigs(path.join(app.getPath("userData"), "terminal-kubeconfigs"));
   });
 }

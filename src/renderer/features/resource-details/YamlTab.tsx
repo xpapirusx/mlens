@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, FileDiff, Pencil, RefreshCw, Replace, Save, Search, Undo2, X } from "lucide-react";
+import { useEffect, useDeferredValue, useMemo, useRef, useState } from "react";
+import { Check, Copy, FileDiff, ListTree, Pencil, RefreshCw, Replace, Save, Search, Undo2, X } from "lucide-react";
 import type { KubeObject } from "@shared/types";
 import { YamlEditor, type YamlEditorHandle } from "../../design-system/components/YamlEditor";
 import { Button } from "../../design-system/components/Button";
 import { api, call, errorText } from "../../lib/api";
+import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
 import { objectYaml } from "../../lib/object-yaml";
 import { copyText } from "../../lib/clipboard";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { YamlDraftDiffDialog } from "./YamlDraftDiffDialog";
+import { YamlOutline } from "./YamlOutline";
 import { clearYamlDraft, readYamlDraft, writeYamlDraft } from "../../lib/yaml-drafts";
 import { cn } from "../../lib/cn";
 import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
@@ -61,7 +63,13 @@ export function YamlTab({
   const [applyError, setApplyError] = useState<ApplyErrorDetails | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false);
+  const outlineDefault = useCatalogStore((state) => state.settings?.yamlOutlineOpen ?? false);
+  const [outlineOpen, setOutlineOpen] = useState(outlineDefault);
+  useEffect(() => {
+    setOutlineOpen(outlineDefault);
+  }, [outlineDefault]);
   const editorRef = useRef<YamlEditorHandle>(null);
+  const outlineValue = useDeferredValue(value);
   const draftState = useRef({ value, baseline, editing, ignoreServerMetadata });
   draftState.current = { value, baseline, editing, ignoreServerMetadata };
   const dirty = editing && value.trimEnd() !== baseline.trimEnd();
@@ -214,6 +222,17 @@ export function YamlTab({
           <Button
             size="xs"
             variant="ghost"
+            title="Toggle the YAML outline"
+            aria-pressed={outlineOpen}
+            className={outlineOpen ? "text-accent-text" : undefined}
+            onClick={() => setOutlineOpen((current) => !current)}
+          >
+            <ListTree className="h-3 w-3" />
+            Outline
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
             onClick={() => {
               copyText(value);
               setCopied(true);
@@ -291,8 +310,16 @@ export function YamlTab({
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1">
-        <YamlEditor ref={editorRef} value={value} onChange={setValue} readOnly={!editing} />
+      <div className="flex min-h-0 flex-1">
+        {outlineOpen ? (
+          <YamlOutline
+            value={outlineValue}
+            onSelect={(line) => editorRef.current?.revealLine(line)}
+          />
+        ) : null}
+        <div className="min-h-0 min-w-0 flex-1">
+          <YamlEditor ref={editorRef} value={value} onChange={setValue} readOnly={!editing} />
+        </div>
       </div>
 
       <YamlDraftDiffDialog

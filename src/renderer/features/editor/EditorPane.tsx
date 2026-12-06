@@ -13,6 +13,8 @@ export function EditorPane({
   active,
   focused,
   expanded,
+  showTabs = true,
+  foldUp = false,
   onToggleExpanded,
 }: {
   clusterId: string;
@@ -20,6 +22,10 @@ export function EditorPane({
   active: boolean;
   focused: boolean;
   expanded: boolean;
+  /** Classic layout keeps the resource tabs in the top strip instead. */
+  showTabs?: boolean;
+  /** Classic minimizes upward into the top strip. */
+  foldUp?: boolean;
   onToggleExpanded: () => void;
 }) {
   const setActivePane = useSessionStore((state) => state.setActivePane);
@@ -37,7 +43,7 @@ export function EditorPane({
         if (activePaneId !== pane.id) setActivePane(clusterId, pane.id);
       }}
     >
-      <EditorTabs clusterId={clusterId} pane={pane} />
+      {showTabs ? <EditorTabs clusterId={clusterId} pane={pane} /> : null}
       {pane.active ? (
         <ResourceDetails
           clusterId={clusterId}
@@ -46,6 +52,7 @@ export function EditorPane({
           refKey={pane.active}
           tab={pane.tab}
           expanded={expanded}
+          foldUp={foldUp}
           onToggleExpanded={onToggleExpanded}
         />
       ) : null}

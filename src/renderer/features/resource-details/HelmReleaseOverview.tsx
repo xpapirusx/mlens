@@ -16,6 +16,7 @@ import {
 import { DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
+import { CodeViewer } from "../../design-system/components/CodeViewer";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { YamlDiffEditor } from "../../design-system/components/YamlDiffEditor";
 import { HelmUpgradeDialog } from "./HelmUpgradeDialog";
@@ -36,11 +37,7 @@ function stripAnsi(text: string): string {
 
 function TextBlock({ text, empty }: { text: string; empty: string }) {
   if (!text.trim()) return <div className="text-xs text-theme-text-tertiary">{empty}</div>;
-  return (
-    <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-secondary">
-      {text}
-    </pre>
-  );
+  return <CodeViewer value={text} maxHeight={320} label="Helm output" />;
 }
 
 const ROW_BUTTON =
@@ -197,7 +194,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {viewed ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
           <span>
@@ -215,6 +212,8 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       ) : null}
 
       <DetailSection
+        id="release"
+        label="Release"
         title="Release"
         icon={<Info />}
         actions={
@@ -245,7 +244,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title={`Revisions (${revisions.length})`} icon={<History />} count={revisions.length}>
+      <DetailSection id="revisions" label="Revisions" title={`Revisions (${revisions.length})`} icon={<History />} count={revisions.length}>
         {comparePick !== null ? (
           <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
             <span className="flex items-center gap-1.5">
@@ -355,7 +354,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       </DetailSection>
 
       {resources.length > 0 ? (
-        <DetailSection title="Resources" icon={<Box />} count={resources.length}>
+        <DetailSection id="resources" label="Resources" title="Resources" icon={<Box />} count={resources.length}>
           <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
             {visibleResources.map((entry) => (
               <button
@@ -384,6 +383,8 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       ) : null}
 
       <DetailSection
+        id="notes"
+        label="Release notes"
         title={`Release notes · revision ${shownRevision}`}
         icon={<FileText />}
         actions={notes ? <CopyAction copied={copied === "notes"} onClick={() => copy("notes", notes)} /> : undefined}
@@ -392,7 +393,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       </DetailSection>
 
       {hooks.length > 0 ? (
-        <DetailSection title={`Hooks (${hooks.length})`} icon={<GitBranch />} count={hooks.length}>
+        <DetailSection id="hooks" label="Hooks" title={`Hooks (${hooks.length})`} icon={<GitBranch />} count={hooks.length}>
           <div className="space-y-1">
             {hooks.map((hook, index) => (
               <div
@@ -441,6 +442,8 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       ) : null}
 
       <DetailSection
+        id="values"
+        label="Values"
         title={`Values · revision ${shownRevision}`}
         icon={<Box />}
         actions={<CopyAction copied={copied === "values"} onClick={() => copy("values", shownValues)} />}
@@ -449,6 +452,8 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       </DetailSection>
 
       <DetailSection
+        id="manifests"
+        label="Manifests"
         title={`Manifests · revision ${shownRevision}`}
         icon={<FileText />}
         actions={<CopyAction copied={copied === "manifest"} onClick={() => copy("manifest", shownManifest)} />}

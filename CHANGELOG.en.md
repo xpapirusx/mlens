@@ -4,6 +4,154 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v2.9.13 — 04.12.2026, 13:57
+
+- Long mono values in the card (for example Node Deletion Timeout) take the
+  row's full width again and reveal more when the card is widened;
+  `MiddleEllipsis` no longer freezes at "3…".
+
+## v2.9.12 — 04.12.2026, 01:35
+
+- The resource card restores Radar's card anatomy: `.card-inner`/`.card-inner-lg`
+  are nested cards again (base background, subtle border, 6/10px radius), while
+  flat sequences (owner chain) use `.card-row`.
+- Overview and Details now share one rhythm: 24px section indent, 8px property
+  list gap, 160px label column; raw `rounded-* border` blocks in the main
+  surfaces were replaced with the shared primitives.
+- Long environment variable names size the key column to fit on one line while
+  there is room (up to 82% of the card).
+- Generic/CRD summary cards now live in a **Summary** section, and a container's
+  CPU/Memory/Ports/Environment are a `PropertyList` inside its card, without a
+  card inside a card.
+- Details Labels/Annotations use Related's bordered-list rows with hover and
+  Copy/Remove on the right.
+- Owner chain, Specification and Status now follow the same Related-looking
+  anatomy: group headers, bordered lists, hairline rows and hover; nested
+  objects expand into a `card-inner`.
+
+## v2.9.11 — 04.12.2026, 01:27
+
+- Table row actions (⋮) reveal on hover after a 60ms intent delay with 3px
+  travel; primary buttons get a soft brand glow.
+- New badge tones: **protocol** (TCP/UDP), **structural** (ports/paths) and
+  **note**; protocols in Service/Pod no longer borrow status colours.
+- Helm values/notes/manifests open in the lightweight **CodeViewer** with line
+  numbers and copy.
+- Node Capacity/Usage shows **CertaintyGlyph** (`= ≥ ≤ ?`) so an unavailable
+  value never reads as an exact zero.
+
+## v2.9.10 — 04.12.2026, 01:10
+
+- Details → Metadata now has a **Controlled By** row (`kind/name` link, like
+  Freelens); the Owner chain section stays.
+- Metadata also shows **Managed Fields** (`manager: operation`), finalizers as
+  chips, a clickable namespace and an Age toggle between relative and absolute
+  time.
+- Resource table: a 4px accent bar on the selected row, the sort icon fades in on
+  hover, the resize handle gets a hover line, cell links transition colour, and
+  a row briefly flashes when a watch update changes it.
+
+## v2.9.9 — 04.12.2026, 00:35
+
+- The YAML editor has an **Outline** panel with click-to-jump navigation
+  (toolbar toggle).
+- YAML IntelliSense: common Kubernetes keys and values, plus the keys already
+  used in the document.
+- **Create** is now a menu: **Guided create**, **From snippet** and **Blank
+  YAML**. The snippet library covers Deployment, Service, Ingress, ConfigMap,
+  Secret, CronJob and Namespace.
+- The outline is collapsed by default; Settings → Editor → **YAML outline** can
+  open it automatically.
+
+## v2.9.8 — 03.12.2026, 23:31
+
+- Settings → **Resource views** now also controls Overview sections: order,
+  visibility and the state used when the resource opens. The section list is
+  specific to each kind and fills in when you open a resource of that kind.
+
+## v2.9.7 — 03.12.2026, 14:19
+
+- When the resource card narrows, the text truncates in the order apiVersion →
+  namespace → resource name; kind and the buttons keep their size.
+
+## v2.9.6 — 03.12.2026, 13:40
+
+- New Settings → **Resource views**: per kind, reorder or hide Details sections,
+  choose expanded/collapsed by default, and hide Events, Related, Map, Logs,
+  Metrics, YAML and Files. Everything stays as before by default; other/custom
+  resources share a fallback profile.
+
+## v2.9.5 — 03.12.2026, 13:11
+
+- The selected namespace is remembered per cluster and restored on the next
+  connect: Pods, DaemonSets and every other kind reopen in the same scope you
+  used last time.
+- The namespace badge in the resource header sits next to the kind by default;
+  Settings → Details → **Namespace badge position** moves it back to the name.
+- In the top position apiVersion and the namespace swapped: the row now reads
+  kind → apiVersion → namespace → status.
+- When the resource card narrows, Reload, Edit YAML, Delete and the
+  expand/minimize/close buttons keep their size and stay on the right; the text
+  (name, namespace, apiVersion) truncates instead.
+
+## v2.9.4 — 02.12.2026, 22:25
+
+- A cluster opens as soon as `/version` answers: the namespace list and API
+  discovery load in the background and no longer hold the tab.
+- Connecting through an exec credential plugin (`kubectl oidc-login`) no longer
+  hangs: the plugin runs non-interactively with a timeout, so the token refreshes
+  silently, and a stuck process is killed instead of holding the cache lock.
+- A dropped keep-alive connection is retried once, and every API request has an
+  overall deadline instead of only a socket timeout.
+- On quit mLens removes its temporary files (terminal kubeconfigs,
+  `mlens-helm-*` and `mlens-pod-files-*`, including leftovers from a crash) and
+  kills credential plugins that are still running. Imported kubeconfigs,
+  including ones pasted as text, are kept.
+
+## v2.9.3 — 02.12.2026, 21:41
+
+- The previous/next open-resource arrows moved to the left, right after the
+  resource status; Reload, Edit YAML, Delete and the window controls stay on
+  the right.
+- A new Settings → Details → **Status badge next to kind** switch hides the status
+  badge next to the kind in the resource header; it is shown by default.
+
+## v2.9.2 — 02.12.2026, 15:52
+
+- Overview and Details in the resource card now start at the same left and right
+  padding, so switching tabs no longer shifts the content.
+- Values have a **Copy** button at the value's edge: in Overview (properties,
+  links and cards) and in Details (metadata, owner chain, specification).
+  Labels/annotations copy the key and the value. The icon appears on hover and
+  never reflows the content.
+- The previous/next open-resource arrows moved to Settings → Details and are off
+  by default.
+- The **Edit YAML** pencil in the card header got a warm yellow accent.
+
+## v2.9.1 — 01.12.2026, 21:41
+
+- Classic no longer plays the fold/slide animation when switching open
+  resources: the details change instantly. The animation stays in Modern only.
+- Clicking the Classic top tab strip no longer auto-minimizes the details, so the
+  resource table cannot flash between switches.
+- A hotbar folder opens on left click even after a tiny pointer wobble, and
+  **Remove from hotbar** is no longer lost at the bottom of a folder-extended
+  context menu.
+
+## v2.9.0 — 01.12.2026, 20:48
+
+- Cluster and resource tabs are no longer cut to a fixed width when there are
+  few: the full name is shown first, and tabs shrink like browser tabs as more
+  are opened.
+- **Classic** layout (default): open resources live in one strip above the table
+  toolbar, starting at the table's left edge; the catalog now reaches higher.
+  The strip keeps its height with no tabs and stays visible when details are
+  minimized; the content folds upward and the resource-card minimize chevron
+  points up. Inactive tabs have a thin outline so they do not blend into the row.
+  A close-all **×** sits next to the pane menu, and hovering a tab shows its
+  kind/name/namespace. The previous layout is **Modern**, switchable in
+  Settings → Layout.
+
 ## v2.8.3 — 30.11.2026, 22:31
 
 - GitLab release builds run only from **Run pipeline**: pushes to master,

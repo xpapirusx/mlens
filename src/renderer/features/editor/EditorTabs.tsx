@@ -11,6 +11,7 @@ import { cn } from "../../lib/cn";
 import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { ContextMenu } from "../../design-system/components/ContextMenu";
+import { Tooltip } from "../../design-system/components/Tooltip";
 
 const DRAG_MIME = "application/x-mlens-tab";
 
@@ -28,7 +29,16 @@ function tabKey(ref: ResourceKey): string {
  * another pane to move the tab, middle-click to close, right-click for
  * Close/Close others/Close to the right/Split.
  */
-export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: EditorPaneState }) {
+export function EditorTabs({
+  clusterId,
+  pane,
+  variant = "pane",
+}: {
+  clusterId: string;
+  pane: EditorPaneState;
+  /** `global`: the classic top strip, without its own bottom border/height. */
+  variant?: "pane" | "global";
+}) {
   const resources = useSessionStore(
     (state) => state.sessions[clusterId]?.resources ?? EMPTY_RESOURCES,
   );
@@ -86,7 +96,12 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
 
   return (
     <div
-      className="flex h-10 shrink-0 items-center gap-0.5 border-b border-theme-border bg-theme-base px-1"
+      className={cn(
+        "flex shrink-0 items-center gap-0.5",
+        variant === "global"
+          ? "h-9 bg-transparent px-2"
+          : "h-10 border-b border-theme-border bg-theme-base px-1",
+      )}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
@@ -123,7 +138,7 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
           (entry) => entry.apiVersion === tab.apiVersion && entry.kind === tab.kind,
         );
         const Icon = getKindIcon(tab.kind, info?.group);
-        return (
+        const tabNode = (
           <div
             key={tabKey(tab)}
             data-tab-index={index}
@@ -137,12 +152,24 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
             onAuxClick={(event) => {
               if (event.button === 1) closePaneTab(clusterId, pane.id, tab);
             }}
-            title={`${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`}
+            title={
+              variant === "global"
+                ? undefined
+                : `${tab.kind}/${tab.name}${tab.namespace ? ` · ${tab.namespace}` : ""}`
+            }
             className={cn(
-              "group/tab relative flex h-7 min-w-[6.5rem] max-w-[14rem] flex-1 items-center gap-1 rounded-t border border-b-0 px-2 text-[length:var(--type-meta)] transition-colors",
+              "group/tab relative flex h-7 min-w-[6.5rem] max-w-[max-content] flex-auto items-center gap-1 border px-2 text-[length:var(--type-meta)]",
+              // The classic strip switches tabs instantly; only the details
+              // area animates when folding/opening the first resource.
+              variant === "global" ? "rounded border-b" : "rounded-t border-b-0 transition-colors",
               isActive
-                ? "border-theme-border bg-theme-surface text-theme-text-primary"
-                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
+                ? "border-theme-border bg-theme-surface text-theme-text-primary shadow-sm"
+                : variant === "global"
+                  ? // Classic resource tabs sit on the elevated strip: keep a
+                    // visible hairline outline so an inactive tab does not merge
+                    // into the row, then darken it on hover with a faint fill.
+                    "border-theme-border-subtle bg-theme-surface/30 text-theme-text-tertiary hover:border-theme-border hover:bg-theme-hover/40 hover:text-theme-text-secondary"
+                  : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
             )}
           >
             <span
@@ -180,6 +207,30 @@ export function EditorTabs({ clusterId, pane }: { clusterId: string; pane: Edito
               <X className="h-2.5 w-2.5" />
             </button>
           </div>
+        );
+        if (variant !== "global") return tabNode;
+        return (
+          <Tooltip
+            key={tabKey(tab)}
+            side="bottom"
+            delay={160}
+            wrapperClassName="flex min-w-[6.5rem] max-w-[max-content] flex-auto"
+            content={
+              <div className="max-w-[320px] space-y-0.5">
+                <div className="font-medium text-theme-text-primary">
+                  {tab.kind}/{tab.name}
+                </div>
+                {tab.namespace ? (
+                  <div className="text-theme-text-tertiary">{tab.namespace}</div>
+                ) : null}
+                <div className="text-theme-text-disabled">
+                  Click to open · middle-click or × to close
+                </div>
+              </div>
+            }
+          >
+            {tabNode}
+          </Tooltip>
         );
       })}
       </div>

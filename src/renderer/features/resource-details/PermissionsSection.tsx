@@ -73,7 +73,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
 
   if (loading) {
     return (
-      <DetailSection title={title} icon={<Shield />} defaultOpen={false}>
+      <DetailSection id="permissions" label="Permissions via ServiceAccount" title={title} icon={<Shield />} defaultOpen={false}>
         <div className="text-xs text-theme-text-tertiary">Loading RBAC graph…</div>
       </DetailSection>
     );
@@ -83,7 +83,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
     // Reading RBAC bindings is a bonus: a denied read is an expected state and
     // gets a calm note; genuine faults stay visible in red.
     return (
-      <DetailSection title={title} icon={<Shield />} defaultOpen={false}>
+      <DetailSection id="permissions" label="Permissions via ServiceAccount" title={title} icon={<Shield />} defaultOpen={false}>
         <div
           className={
             forbidden
@@ -112,7 +112,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
   const more = Math.max(0, sorted.length - preview.length);
 
   return (
-    <DetailSection title={title} icon={<Shield />} defaultOpen={blast.length > 0}>
+    <DetailSection id="permissions" label="Permissions via ServiceAccount" title={title} icon={<Shield />} defaultOpen={blast.length > 0}>
       {blast.length > 0 ? (
         <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="font-medium">Blast radius</div>

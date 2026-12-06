@@ -319,6 +319,8 @@ export function ServiceAccountRbacSections({
       {inheritedGroups.map((group) => (
         <DetailSection
           key={group.groupName}
+          id={`inherited-${group.groupName}`}
+          label={`Inherited via ${group.groupName}`}
           title={`Inherited via ${group.groupName}`}
           icon={<Users />}
           defaultOpen={false}
@@ -339,6 +341,8 @@ export function ServiceAccountRbacSections({
       ))}
 
       <DetailSection
+        id="effective-permissions"
+        label="Effective permissions"
         title={`Effective permissions${data.truncated ? " (truncated)" : ""}`}
         icon={<Eye />}
         defaultOpen={false}

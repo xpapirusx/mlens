@@ -29,6 +29,7 @@ import {
   WifiOff,
   X,
   Eraser,
+  Wand2,
 } from "lucide-react";
 import type { ApiResourceInfo, CustomColumn, KubeObject, ResourceKey, TableSort } from "@shared/types";
 import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
@@ -67,6 +68,7 @@ import { CopyNamesDialog } from "./CopyNamesDialog";
 import { ResourceDiffDialog } from "./ResourceDiffDialog";
 import { BulkMetadataDialog } from "./BulkMetadataDialog";
 import { GuidedCreateDialog } from "./GuidedCreateDialog";
+import { SnippetDialog } from "./SnippetDialog";
 import { NodeDrainDialog } from "../resource-details/NodeDrainDialog";
 import { NodeDebugDialog } from "../resource-details/NodeDebugDialog";
 import { ExecDialog } from "../terminal/ExecDialog";
@@ -169,6 +171,7 @@ export function ResourceBrowser({
   const sessionInfo = useSessionStore((state) => state.sessions[clusterId]?.info) ?? null;
   const settings = useSettingsSlice((current) => ({
     recentNamespaces: current?.recentNamespaces,
+    lastNamespaces: current?.lastNamespaces,
     refreshIntervalSeconds: current?.refreshIntervalSeconds,
     reduceApiLoad: current?.reduceApiLoad,
     fontScale: current?.fontScale,
@@ -190,6 +193,26 @@ export function ResourceBrowser({
   }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const recentNamespaces = settings?.recentNamespaces?.[clusterId] ?? EMPTY_RECENT_NAMESPACES;
+
+  // Remember the exact scope (including "All namespaces") per cluster. The
+  // session is seeded from this on the next open, so Pods/DaemonSets reopen on
+  // the namespace you used last. Do not wipe a saved scope before the
+  // namespace list has loaded (an unseeded session starts with []).
+  const savedNamespaces = settings?.lastNamespaces?.[clusterId];
+  useEffect(() => {
+    if (!settings) return;
+    const saved = savedNamespaces ?? [];
+    if (selectedNamespaces.length === 0 && saved.length > 0 && namespaces.length === 0) return;
+    if (
+      saved.length === selectedNamespaces.length &&
+      saved.every((name, index) => name === selectedNamespaces[index])
+    ) {
+      return;
+    }
+    void updateSettings({
+      lastNamespaces: { ...(settings.lastNamespaces ?? {}), [clusterId]: [...selectedNamespaces] },
+    });
+  }, [clusterId, namespaces.length, savedNamespaces, selectedNamespaces, settings, updateSettings]);
   const allClusters = useCatalogStore((state) => state.allClusters);
   const compareSelection = useCatalogStore((state) => state.compareSelection);
   const setCompareSelection = useCatalogStore((state) => state.setCompareSelection);
@@ -592,6 +615,7 @@ export function ResourceBrowser({
   const [menu, setMenu] = useState<{ object: KubeObject; x: number; y: number } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [snippetOpen, setSnippetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
@@ -1533,38 +1557,96 @@ export function ResourceBrowser({
           </Menu>
 
           {resource?.kind === "HelmRelease" ? null : (
-            <Tooltip
-              side="bottom"
-              content={
-                <div className="space-y-0.5">
-                  <div className="font-medium text-theme-text-primary">
-                    {canCreate ? "Create resource" : "Not permitted"}
-                  </div>
-                  <div>
-                    {!canCreate
-                      ? "You do not have permission to create resources in this scope."
-                      : settings?.guidedCreate
-                        ? "Open a guided form for the common resource kinds."
-                        : "Open the YAML editor in the bottom dock to create or apply resources."}
-                  </div>
-                </div>
-              }
+            <Menu
+              width={250}
+              align="end"
+              trigger={({ open: menuOpen, toggle }) => (
+                <Button
+                  variant="primary"
+                  size="md"
+                  className="w-[112px] justify-center"
+                  disabled={!canCreate}
+                  title={canCreate ? "Create resource" : "Not permitted"}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={toggle}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden lg:inline">Create</span>
+                  <span className="lg:hidden">New</span>
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              )}
             >
-              <Button
-                variant="primary"
-                size="md"
-                className="w-[98px] justify-center"
-                disabled={!canCreate}
-                onClick={() => {
-                  if (settings?.guidedCreate) setCreateOpen(true);
-                  else openYamlTab(clusterId);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Create</span>
-                <span className="lg:hidden">New</span>
-              </Button>
-            </Tooltip>
+              {({ close }) => (
+                <>
+                  <MenuLabel>Create</MenuLabel>
+                  {settings?.guidedCreate ? (
+                    <>
+                      <MenuItem
+                        icon={<Wand2 className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          setCreateOpen(true);
+                          close();
+                        }}
+                      >
+                        Guided create…
+                      </MenuItem>
+                      <MenuItem
+                        icon={<FileCode className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          setSnippetOpen(true);
+                          close();
+                        }}
+                      >
+                        From snippet…
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem
+                        icon={<FileCode className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          openYamlTab(clusterId);
+                          close();
+                        }}
+                      >
+                        Blank YAML
+                      </MenuItem>
+                    </>
+                  ) : (
+                    <>
+                      <MenuItem
+                        icon={<FileCode className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          openYamlTab(clusterId);
+                          close();
+                        }}
+                      >
+                        Blank YAML
+                      </MenuItem>
+                      <MenuItem
+                        icon={<FileCode className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          setSnippetOpen(true);
+                          close();
+                        }}
+                      >
+                        From snippet…
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem
+                        icon={<Wand2 className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          setCreateOpen(true);
+                          close();
+                        }}
+                      >
+                        Guided create…
+                      </MenuItem>
+                    </>
+                  )}
+                </>
+              )}
+            </Menu>
           )}
         </div>
           </>
@@ -2289,6 +2371,16 @@ export function ResourceBrowser({
         initialKind={resource?.kind}
         onOpenYaml={(yaml) => {
           setCreateOpen(false);
+          openYamlTab(clusterId, undefined, undefined, yaml);
+        }}
+      />
+
+      <SnippetDialog
+        open={snippetOpen}
+        onClose={() => setSnippetOpen(false)}
+        defaultNamespace={selectedNamespaces.length === 1 ? selectedNamespaces[0] : "default"}
+        onOpenYaml={(yaml) => {
+          setSnippetOpen(false);
           openYamlTab(clusterId, undefined, undefined, yaml);
         }}
       />

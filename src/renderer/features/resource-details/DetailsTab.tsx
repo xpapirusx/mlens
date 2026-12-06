@@ -1,8 +1,9 @@
-import type { KubeObject } from "@shared/types";
+import type { DetailSectionPrefs, KubeObject } from "@shared/types";
 import { ArrowUp, ChevronRight, Database, ExternalLink, FileSliders, Tags, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { formatTimestamp } from "../../lib/format";
-import { DetailSection, Property, PropertyList, AgeProperty, YamlValue } from "./DetailSections";
+import { getKindIcon } from "../../lib/icons";
+import { CopyIconButton, DetailSection, DetailSectionPrefsContext, Property, PropertyList, AgeProperty, YamlValue } from "./DetailSections";
 import { cn } from "../../lib/cn";
 import { toneClass, type Tone } from "../../lib/status";
 import { Spinner } from "../../design-system/components/Spinner";
@@ -115,16 +116,32 @@ export function DetailsTab({
   clusterId,
   onNavigate,
   onMetadataChanged,
+  sectionPrefs,
 }: {
   object: KubeObject;
   clusterId?: string;
   onNavigate?: Navigate;
   /** Called after labels/annotations were written, so the drawer can refetch. */
   onMetadataChanged?: () => void;
+  /** Per-kind section order/hide/default state from Settings → Resource views. */
+  sectionPrefs?: DetailSectionPrefs | null;
 }) {
   const metadata = object.metadata ?? {};
   const labels = metadata.labels ?? {};
   const annotations = metadata.annotations ?? {};
+  const managedFields = ((metadata.managedFields ?? []) as Array<{
+    manager?: unknown;
+    operation?: unknown;
+    subresource?: unknown;
+    time?: unknown;
+  }>).filter(
+    (entry): entry is { manager: string; operation: string; subresource?: string; time?: string } =>
+      typeof entry.manager === "string" &&
+      entry.manager.length > 0 &&
+      typeof entry.operation === "string" &&
+      entry.operation.length > 0,
+  );
+  const ResourceIcon = getKindIcon(object.kind);
   const [metaOpen, setMetaOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<{
     field: "labels" | "annotations";
@@ -167,18 +184,78 @@ export function DetailsTab({
   };
 
   return (
-    <div className="space-y-4 p-3">
-      <DetailSection title="Metadata" icon={<FileSliders />}>
+    <DetailSectionPrefsContext.Provider value={sectionPrefs ?? null}>
+      <div className="flex flex-col gap-4 p-3">
+        <DetailSection id="metadata" title="Metadata" icon={<FileSliders />}>
         <PropertyList>
           <Property label="Name" value={metadata.name} copyable mono />
-          <Property label="Namespace" value={metadata.namespace ?? "cluster-scoped"} copyable />
+          <Property
+            label="Namespace"
+            value={
+              metadata.namespace ? (
+                <RefLink
+                  target={{ kind: "Namespace", name: metadata.namespace, apiVersion: "v1" }}
+                  onNavigate={onNavigate}
+                >
+                  <span className="font-mono">{metadata.namespace}</span>
+                </RefLink>
+              ) : (
+                "cluster-scoped"
+              )
+            }
+            copyValue={metadata.namespace ?? undefined}
+          />
           <Property label="Kind" value={object.kind} />
           <Property label="API version" value={object.apiVersion} mono />
           <Property label="UID" value={metadata.uid} copyable mono />
           <Property label="Created" value={formatTimestamp(metadata.creationTimestamp)} />
-          <AgeProperty timestamp={metadata.creationTimestamp} />
+          <AgeProperty timestamp={metadata.creationTimestamp} toggleable />
           <Property label="Resource version" value={metadata.resourceVersion} mono copyable />
           <Property label="Generation" value={metadata.generation ?? "–"} />
+          {metadata.ownerReferences?.length ? (
+            <Property
+              label="Controlled By"
+              value={
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  {metadata.ownerReferences.map((ref) => (
+                    <RefLink
+                      key={`${ref.apiVersion}|${ref.kind}|${ref.name}`}
+                      target={{
+                        kind: ref.kind,
+                        name: ref.name,
+                        namespace: CLUSTER_SCOPED.has(ref.kind) ? undefined : metadata.namespace,
+                        apiVersion: ref.apiVersion,
+                      }}
+                      onNavigate={onNavigate}
+                    >
+                      <span className="font-mono">
+                        {ref.kind}/{ref.name}
+                      </span>
+                    </RefLink>
+                  ))}
+                </span>
+              }
+            />
+          ) : null}
+          {managedFields.length > 0 ? (
+            <Property
+              label="Managed Fields"
+              value={
+                <span className="flex max-h-40 min-w-0 flex-col gap-0.5 overflow-y-auto pr-1">
+                  {managedFields.map((entry, index) => (
+                    <span
+                      key={`${entry.manager}|${entry.operation}|${entry.subresource ?? ""}|${index}`}
+                      className="min-w-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-secondary"
+                      title={entry.time ? formatTimestamp(entry.time) : undefined}
+                    >
+                      {entry.manager}: {entry.operation}
+                      {entry.subresource ? ` (${entry.subresource})` : ""}
+                    </span>
+                  ))}
+                </span>
+              }
+            />
+          ) : null}
           {metadata.deletionTimestamp ? (
             <Property
               label="Deleting since"
@@ -187,7 +264,18 @@ export function DetailsTab({
             />
           ) : null}
           {metadata.finalizers?.length ? (
-            <Property label="Finalizers" value={metadata.finalizers.join(", ")} mono />
+            <Property
+              label="Finalizers"
+              value={
+                <span className="flex flex-wrap gap-1">
+                  {metadata.finalizers.map((finalizer) => (
+                    <span key={finalizer} className="badge-sm status-neutral font-mono">
+                      {finalizer}
+                    </span>
+                  ))}
+                </span>
+              }
+            />
           ) : null}
         </PropertyList>
       </DetailSection>
@@ -195,6 +283,7 @@ export function DetailsTab({
 
 
       <DetailSection
+        id="labels"
         title="Labels"
         icon={<Tags />}
         count={Object.keys(labels).length}
@@ -213,6 +302,7 @@ export function DetailsTab({
       </DetailSection>
 
       <DetailSection
+        id="annotations"
         title="Annotations"
         icon={<FileSliders />}
         count={Object.keys(annotations).length}
@@ -229,7 +319,7 @@ export function DetailsTab({
           onRemove={(key, value) => setRemoveTarget({ field: "annotations", key, value })}
         />
       </DetailSection>
-      <DetailSection title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
+      <DetailSection id="owner-chain" title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
         {!metadata.ownerReferences?.length ? (
           <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No owner references.</div>
         ) : loading && levels.length === 0 ? (
@@ -237,65 +327,94 @@ export function DetailsTab({
             <Spinner label="Resolving owner chain…" />
           </div>
         ) : (
-          <div className="max-h-64 space-y-1 overflow-y-auto pr-1">
-            <div className="card-inner flex items-center gap-2 text-[length:var(--type-body)]">
-              <span className="badge-sm status-neutral shrink-0">{object.kind}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-theme-text-primary">{metadata.name}</span>
-              <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">this resource</span>
+          <div className="space-y-3">
+            <div className="@container">
+              <div className="mb-1.5 text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
+                This resource
+              </div>
+              <div className="group flex items-center gap-2 overflow-hidden rounded-md border border-theme-border px-2 py-1.5">
+                <ResourceIcon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
+                <span
+                  className="w-28 shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-tertiary"
+                  title={object.kind}
+                >
+                  {object.kind}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-body)] text-theme-text-primary">
+                  {metadata.name}
+                </span>
+                <CopyIconButton text={metadata.name} label="Copy resource name" />
+                <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">current</span>
+              </div>
             </div>
             {levels.map((level, levelIndex) => (
-              <div key={levelIndex}>
-                <div className="my-0.5 flex items-center gap-1 pl-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
+              <div key={levelIndex} className="@container">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                   <ArrowUp className="h-3 w-3" />
                   owned by
                 </div>
-                <div className="space-y-1">
-                  {level.map((entry) => (
-                    <div
-                      key={`${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`}
-                      className="card-inner flex items-center gap-2 text-[length:var(--type-body)]"
-                    >
-                      <span className="badge-sm status-unknown shrink-0">{entry.kind}</span>
-                      {entry.note ? (
+                <div className="divide-y divide-theme-border-subtle overflow-hidden rounded-md border border-theme-border">
+                  {level.map((entry) => {
+                    const Icon = getKindIcon(entry.kind);
+                    return (
+                      <div
+                        key={`${entry.apiVersion}|${entry.kind}|${entry.namespace ?? ""}|${entry.name}`}
+                        className="group flex items-center gap-2 px-2 py-1.5 transition-colors hover:bg-theme-hover/100"
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
                         <span
-                          className="min-w-0 flex-1 truncate font-mono text-theme-text-tertiary"
-                          title={entry.note}
+                          className="w-28 shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-tertiary"
+                          title={entry.kind}
                         >
-                          {entry.name}
+                          {entry.kind}
                         </span>
-                      ) : (
-                        <span className="min-w-0 flex-1">
-                          <RefLink
-                            target={{
-                              kind: entry.kind,
-                              name: entry.name,
-                              namespace: entry.namespace,
-                              apiVersion: entry.apiVersion,
-                            }}
-                            onNavigate={onNavigate}
+                        {entry.note ? (
+                          <span
+                            className="min-w-0 flex-1 truncate font-mono text-theme-text-tertiary"
+                            title={entry.note}
                           >
-                            <span className="truncate font-mono text-theme-text-primary">{entry.name}</span>
-                          </RefLink>
-                        </span>
-                      )}
-                      {entry.namespace && entry.namespace !== metadata.namespace ? (
-                        <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-tertiary">{entry.namespace}</span>
-                      ) : null}
-                      {entry.status ? (
-                        <span className={cn("badge-sm shrink-0", toneClass(entry.status.tone as Tone))}>
-                          {entry.status.text}
-                        </span>
-                      ) : null}
-                      {entry.note ? (
-                        <span
-                          className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled"
-                          title={entry.note}
-                        >
-                          {entry.note === "Owner no longer exists" ? "gone" : "unreadable"}
-                        </span>
-                      ) : null}
-                    </div>
-                  ))}
+                            {entry.name}
+                          </span>
+                        ) : (
+                          <span className="min-w-0 flex-1">
+                            <RefLink
+                              target={{
+                                kind: entry.kind,
+                                name: entry.name,
+                                namespace: entry.namespace,
+                                apiVersion: entry.apiVersion,
+                              }}
+                              onNavigate={onNavigate}
+                            >
+                              <span className="truncate font-mono text-theme-text-primary">{entry.name}</span>
+                            </RefLink>
+                          </span>
+                        )}
+                        <CopyIconButton text={entry.name} label="Copy owner name" />
+                        {entry.namespace && entry.namespace !== metadata.namespace ? (
+                          <span
+                            className="hidden max-w-[8rem] shrink-0 truncate text-[length:var(--type-meta)] text-theme-text-disabled @[440px]:block"
+                            title={entry.namespace}
+                          >
+                            {entry.namespace}
+                          </span>
+                        ) : null}
+                        {entry.status ? (
+                          <span className={cn("badge-sm shrink-0", toneClass(entry.status.tone as Tone))}>
+                            {entry.status.text}
+                          </span>
+                        ) : null}
+                        {entry.note ? (
+                          <span
+                            className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled"
+                            title={entry.note}
+                          >
+                            {entry.note === "Owner no longer exists" ? "gone" : "unreadable"}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -307,7 +426,7 @@ export function DetailsTab({
           </div>
         )}
       </DetailSection>
-      <DetailSection title="Specification" icon={<Database />} defaultOpen>
+      <DetailSection id="specification" title="Specification" icon={<Database />} defaultOpen>
         {object.spec ? (
           <StructuredFields value={object.spec as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
@@ -315,7 +434,7 @@ export function DetailsTab({
         )}
       </DetailSection>
 
-      <DetailSection title="Status" icon={<Database />} defaultOpen>
+      <DetailSection id="status" title="Status" icon={<Database />} defaultOpen>
         {object.status ? (
           <StructuredFields value={object.status as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
@@ -376,7 +495,8 @@ export function DetailsTab({
           ) : null
         }
       />
-    </div>
+      </div>
+    </DetailSectionPrefsContext.Provider>
   );
 }
 
@@ -404,12 +524,18 @@ function MetadataList({
   }
 
   return (
-    <div className="divide-y divide-theme-border-subtle">
-      {entries.map(([key, value]) => (
-        <div key={key} className="group flex items-start gap-2 py-1.5 first:pt-0 last:pb-0">
+    <div className="overflow-hidden rounded-md border border-theme-border">
+      {entries.map(([key, value], index) => (
+        <div
+          key={key}
+          className={cn(
+            "group flex items-start gap-2 px-2 py-1.5 transition-colors hover:bg-theme-hover/100",
+            index > 0 && "border-t border-theme-border-subtle",
+          )}
+        >
           <div className="min-w-0 flex-1">
             {kind === "label" ? (
-              <div className="flex items-baseline gap-1 font-mono text-[length:var(--type-meta)] leading-5">
+              <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 font-mono text-[length:var(--type-meta)] leading-5">
                 <span className="min-w-0 break-all text-theme-text-tertiary">{key}</span>
                 <span className="shrink-0 text-theme-text-disabled">=</span>
                 <span className="min-w-0 break-all text-theme-text-primary">{value === "" ? '""' : value}</span>
@@ -425,15 +551,18 @@ function MetadataList({
               </>
             )}
           </div>
-          <button
-            type="button"
-            title={`Remove ${kind} ${key}`}
-            aria-label={`Remove ${kind} ${key}`}
-            onClick={() => onRemove(key, value)}
-            className="mt-0.5 shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-60 transition-all hover:bg-status-error-bg hover:text-status-error group-hover:opacity-100 focus-visible:opacity-100"
-          >
-            <X className="h-3 w-3" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <CopyIconButton text={`${key}=${value}`} label={`Copy ${kind} key and value`} />
+            <button
+              type="button"
+              title={`Remove ${kind} ${key}`}
+              aria-label={`Remove ${kind} ${key}`}
+              onClick={() => onRemove(key, value)}
+              className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-status-error-bg hover:text-status-error focus-visible:opacity-100 group-hover:opacity-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
         </div>
       ))}
     </div>
@@ -456,9 +585,6 @@ function StructuredFields({
   if (entries.length === 0) {
     return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No fields.</div>;
   }
-
-  const flat = entries.filter(([, entry]) => entry === null || typeof entry !== "object");
-  const nested = entries.filter(([, entry]) => entry !== null && typeof entry === "object");
 
   const display = (key: string, entry: unknown) => {
     const target = refTarget(key, entry, namespace);
@@ -485,34 +611,8 @@ function StructuredFields({
     });
 
   return (
-    <div className="space-y-3">
-      {flat.length > 0 ? (
-        <div className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
-          {flat.map(([key, entry]) => {
-            const valueMono =
-              typeof entry === "string" && /^[a-z0-9./:_-]+$/i.test(entry) && entry.length < 80;
-            return (
-              <Fragment key={key}>
-                <span
-                  className="truncate font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-tertiary"
-                  title={key}
-                >
-                  {key}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 break-words text-[length:var(--type-body)] leading-5 text-theme-text-primary",
-                    valueMono && "font-mono",
-                  )}
-                >
-                  {display(key, entry)}
-                </span>
-              </Fragment>
-            );
-          })}
-        </div>
-      ) : null}
-      {nested.map(([key, entry]) => {
+    <div className="@container divide-y divide-theme-border-subtle overflow-hidden rounded-md border border-theme-border">
+      {entries.map(([key, entry]) => {
         const isArray = Array.isArray(entry);
         // Arrays of pure references (imagePullSecrets, secrets, …) become links.
         const refItems =
@@ -522,65 +622,131 @@ function StructuredFields({
         const singleRef = !isArray ? refTarget(key, entry, namespace) : null;
         const open = expanded.has(key);
         const count = isArray ? entry.length : Object.keys(entry as object).length;
+        const valueMono =
+          typeof entry === "string" && /^[a-z0-9./:_-]+$/i.test(entry) && entry.length < 80;
+
+        if (!isArray && !singleRef && !refItems && (entry === null || typeof entry !== "object")) {
+          return (
+            <div
+              key={key}
+              className="group flex items-start gap-3 px-2 py-1.5 text-[length:var(--type-body)] transition-colors hover:bg-theme-hover/100"
+            >
+              <span
+                className="w-40 shrink-0 truncate font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-tertiary"
+                title={key}
+              >
+                {key}
+              </span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                <span
+                  className={cn(
+                    "min-w-0 break-words text-[length:var(--type-body)] leading-5 text-theme-text-primary",
+                    valueMono && "font-mono",
+                  )}
+                >
+                  {display(key, entry)}
+                </span>
+                {typeof entry === "string" || typeof entry === "number" || typeof entry === "boolean" ? (
+                  <CopyIconButton text={String(entry)} label={`Copy ${key}`} />
+                ) : null}
+              </span>
+            </div>
+          );
+        }
 
         if (singleRef) {
           return (
-            <Property
+            <div
               key={key}
-              label={key}
-              value={
+              className="group flex items-start gap-3 px-2 py-1.5 text-[length:var(--type-body)] transition-colors hover:bg-theme-hover/100"
+            >
+              <span
+                className="w-40 shrink-0 truncate font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-tertiary"
+                title={key}
+              >
+                {key}
+              </span>
+              <span className="flex min-w-0 flex-1 items-baseline gap-1">
                 <RefLink target={singleRef} onNavigate={onNavigate}>
                   <span className="font-mono">
                     {singleRef.kind}/{singleRef.name}
                     {singleRef.namespace ? ` · ${singleRef.namespace}` : ""}
                   </span>
                 </RefLink>
-              }
-            />
+                <CopyIconButton text={singleRef.name} label={`Copy ${key}`} />
+              </span>
+            </div>
           );
         }
 
         if (refItems) {
           return (
-            <div key={key} className="min-w-0 overflow-hidden rounded-md border border-theme-border-subtle bg-theme-base">
-              <div className="flex h-7 items-center gap-1.5 px-2">
-                <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{key}</span>
-                <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled">{refItems.length} items</span>
+            <div key={key}>
+              <div className="flex items-center gap-3 px-2 py-1.5 text-[length:var(--type-body)]">
+                <span
+                  className="w-40 shrink-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
+                  title={key}
+                >
+                  {key}
+                </span>
+                <span className="text-[length:var(--type-meta)] text-theme-text-disabled">{refItems.length} items</span>
               </div>
-              <div className="border-t border-theme-border-subtle">
-                {refItems.map((item, index) => {
-                  const target = refTarget(key, item, namespace)!;
-                  return (
-                    <div key={`${key}-${index}`} className="flex items-center gap-2 px-2 py-1 text-[length:var(--type-meta)]">
+              {refItems.map((item, index) => {
+                const target = refTarget(key, item, namespace)!;
+                const Icon = getKindIcon(target.kind);
+                return (
+                  <div
+                    key={`${key}-${index}`}
+                    className="group flex items-center gap-2 border-t border-theme-border-subtle py-1 pl-6 pr-2 text-[length:var(--type-meta)] transition-colors hover:bg-theme-hover/100"
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
+                    <span className="w-28 shrink-0 truncate text-theme-text-tertiary" title={target.kind}>
+                      {target.kind}
+                    </span>
+                    <span className="min-w-0 flex-1">
                       <RefLink target={target} onNavigate={onNavigate}>
-                        <span className="font-mono">{target.name}</span>
+                        <span className="truncate font-mono">{target.name}</span>
                       </RefLink>
-                      <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled">{target.kind}</span>
-                    </div>
-                  );
-                })}
-              </div>
+                    </span>
+                    <CopyIconButton text={target.name} label={`Copy ${key} item`} />
+                    {target.namespace ? (
+                      <span className="hidden max-w-[8rem] shrink-0 truncate text-theme-text-disabled @[440px]:block">
+                        {target.namespace}
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           );
         }
 
         return (
-          <div key={key} className="min-w-0 overflow-hidden rounded-md border border-theme-border-subtle bg-theme-base">
+          <div key={key}>
             <button
               type="button"
-              className="flex h-7 w-full items-center gap-1.5 px-2 text-left hover:bg-theme-hover/75"
+              className="group flex w-full items-start gap-3 px-2 py-1.5 text-left text-[length:var(--type-body)] transition-colors hover:bg-theme-hover/100"
               onClick={() => toggle(key)}
               aria-expanded={open}
             >
-              <ChevronRight className={cn("h-3 w-3 shrink-0 text-theme-text-tertiary collapse-chevron", open && "rotate-90")} />
-              <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{key}</span>
-              <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-disabled">
+              <span
+                className="w-40 shrink-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
+                title={key}
+              >
+                {key}
+              </span>
+              <span className="flex flex-1 items-center gap-1 text-[length:var(--type-meta)] text-theme-text-disabled">
+                <ChevronRight
+                  className={cn("h-3 w-3 shrink-0 text-theme-text-tertiary collapse-chevron", open && "rotate-90")}
+                />
                 {isArray ? `${count} item${count === 1 ? "" : "s"}` : `${count} field${count === 1 ? "" : "s"}`}
               </span>
             </button>
             {open ? (
-              <div className="border-t border-theme-border-subtle p-2">
-                <YamlValue value={entry} />
+              <div className="border-t border-theme-border-subtle px-2 py-2">
+                <div className="card-inner">
+                  <YamlValue value={entry} />
+                </div>
               </div>
             ) : null}
           </div>

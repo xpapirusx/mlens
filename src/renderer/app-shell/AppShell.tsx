@@ -180,7 +180,7 @@ export function AppShell() {
       // a resource row (which opens a resource instead), dialogs and menus.
       if (
         !target ||
-        target.closest("[data-editor-area], [data-editor-tray], [data-terminal-dock], [data-resource-row], [data-cluster-switcher], [role='dialog'], .menu-surface")
+        target.closest("[data-editor-area], [data-editor-tray], [data-resource-tabs-bar], [data-terminal-dock], [data-resource-row], [data-cluster-switcher], [role='dialog'], .menu-surface")
       ) {
         return;
       }

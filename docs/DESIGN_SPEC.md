@@ -615,8 +615,14 @@ gradients except the catalog hero background and cluster avatar tiles.
   no fill).
 - **Tables**: fixed layout, explicit column widths, hairline 0.5px row dividers,
   sticky header, hover row tint, `selection-strong` for the open resource.
-- **Sections**: `.card-inner` / `.card-inner-lg`; collapsible sections use the
-  grid-rows disclosure primitive, not native `<details>`.
+- **Sections**: `.card-inner` / `.card-inner-lg` are Radar's nested cards (base
+  background, subtle border, 6/10px radius, 8/12px padding); use `.card-row` for
+  flat sequences (owner chain, option rows), never for nested objects.
+  Top-level sections are flat (a single bottom hairline) and every section keeps
+  the same header/content rhythm; cards are reserved for nested objects, so a
+  card never sits directly on the page surface.
+  Collapsible sections use the grid-rows disclosure primitive, not native
+  `<details>`.
 - **Menus/dialogs**: `.menu-surface`, `.dialog`; portal, focus return on close,
   Escape closes. A modal never scrolls its own backdrop: with the 2rem overlay
   padding the dialog is capped at `100vh - 4.25rem`, so wheeling over the title,

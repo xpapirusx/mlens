@@ -177,7 +177,7 @@ needs macOS tools for the `.app`/DMG; it needs a macOS runner (or run the two
 commands on a Mac and copy the artifacts to the same Nexus directory).
 
 Local `make dist-linux` / `make dist-win` use the same images through the
-Harbor mirror; run `docker login harbor.mms.ru` once with a token that can
+Harbor mirror; run `docker login harbor.mws-team.ru` once with a token that can
 read `hub.docker.com/electronuserland/*`.
 
 Project settings to fill in before the first tag:
@@ -186,7 +186,7 @@ Project settings to fill in before the first tag:
   this project actually has);
 - `NEXUS_USER` / `NEXUS_PASSWORD` CI variables (mask the password);
 - `NEXUS_HOST`, `NEXUS_REPOSITORY`, `NEXUS_PATH` at the top of the pipeline
-  (defaults: `https://nexus.mms.ru`, `repository/kore-public`, `mlens`);
+  (defaults: `https://nexus.mws-team.ru`, `repository/kore-public`, `mlens`);
 - if the runners cannot reach GitHub releases, populate the Electron mirror once
   from a machine that can (`NEXUS_USER`/`NEXUS_PASSWORD` in the environment):
 
@@ -195,7 +195,7 @@ Project settings to fill in before the first tag:
   ```
 
   then set `ELECTRON_MIRROR` in GitLab CI/CD variables to
-  `https://nexus.mms.ru/repository/kore-public/electron/`.
+  `https://nexus.mws-team.ru/repository/kore-public/electron/`.
 
 Run the pipeline from the `v2.8.1` tag with **Run pipeline**: it builds all
 platforms, uploads the DMGs/ZIPs, the Windows installer and the Linux
@@ -333,7 +333,10 @@ src/renderer
 - Each editor pane shows Overview / Details / Events / Related / Map / Logs /
   Metrics / YAML / Files, with kind actions in a right-aligned row under the resource name. Pod Overview includes **Volume
   mounts** — per container
-  (init marked) mount path, volume, `subPath` and read-only flag.
+  (init marked) mount path, volume, `subPath` and read-only flag. Overview and
+  Details share the same inset, plain values reveal a **Copy** button on hover
+  (it copies the value, not the label), and the previous/next open-resource
+  arrows are opt-in in Settings → **Details** (off by default).
 - **Files** (Pods) browses the container filesystem through `pods/exec`.
   Settings → **Details → Files tab** controls it (on by default); it is shown
   only while the Pod is Running and at least one app or ephemeral container is

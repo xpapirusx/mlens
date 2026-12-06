@@ -64,8 +64,11 @@ main (ESM, Node)
 `openCluster(id)` в `lib/cluster-actions.ts` → `catalog-store.connect()` →
 IPC `clusters.connect` → main создаёт **отдельный `KubeConfig`** под контекст,
 `ClusterConnection` с discovery/catalog. Renderer `session-store.initialize()`
-проходит стадии `api → namespaces → discovery → done`; каждая стадия видна на
-экране Connecting.
+ждёт только `/version` (стадия `api`), затем вкладка кластера открывается;
+список namespaces и discovery догружаются фоном и больше не блокируют
+workspace. Для exec-плагинов авторизация сериализуется и запускается
+неинтерактивно: первый запрос обновляет токен, остальные ждут его и попадают в
+кеш, а не запускают свой `kubectl` и не открывают браузер.
 
 `ResourceCatalog` держит индекс `apiVersion|kind → ApiResourceInfo`; discovery
 (`/api`, `/apis`, CRDs) кешируется на 5 минут и дедуплицирует in-flight.
@@ -141,6 +144,10 @@ TableRow (memoized; stable callbacks; layout values memoized)
 
 - Ресурс открывается в editor area: 1–4 panes, per-pane tab strip, история,
   Split right/down, minimize в tray. Details — не модалка.
+- `settings.layoutStyle` (default **classic**): в Classic открытые ресурсы — одна
+  полоса над toolbar (между cluster tabs и namespace/search/columns), строка
+  остаётся при пустых вкладках, переключает ресурсы без анимации; в Modern —
+  текущие per-pane вкладки, tray над доком и анимация drawer.
 - Tabs: Overview / Details / Events / Related / Map / Logs (Pod) / Metrics / YAML /
   Files (Pod). Custom resources по умолчанию открывают Details; built-in — Overview.
 - Overview содержит kind-specific секции; Details — metadata/owner/spec/status;

@@ -5,6 +5,15 @@ import "monaco-editor/languages/definitions/yaml/register.js";
 // contributions, so this import is what makes the shortcut work (Radar
 // registers the same file).
 import "monaco-editor/features/find/register.js";
+// Suggestions (Ctrl+Space, quick suggestions) and the completion UI. The
+// api entry point registers neither, so without this the YAML IntelliSense
+// provider has no widget to show up in.
+import "monaco-editor/features/suggest/register.js";
+// The suggest *controller* (widget, Ctrl+Space, quick suggestions) is not part
+// of the features/suggest entry point above; the YAML completion provider needs
+// it explicitly. Snippets let inserted templates place the cursor.
+import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
+import "monaco-editor/editor/contrib/snippet/browser/snippetController2.js";
 // Indentation folding: the gutter fold controls and Ctrl+Shift+[ / ] folding
 // of YAML blocks. Without this contribution `folding: true` does nothing.
 import "monaco-editor/editor/contrib/folding/browser/folding.js";
@@ -20,6 +29,7 @@ import "monaco-editor/editor/contrib/comment/browser/comment.js";
 // the raw `base/...` CSS path does not.
 import "monaco-editor/features/codicon/register.js";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import { registerYamlIntellisense } from "./yaml-intellisense";
 
 // Monaco runs its language services in a worker. YAML highlighting is token
 // based, so the generic editor worker is all mLens needs (no CDN, no LSP).
@@ -861,5 +871,9 @@ monaco.editor.defineTheme("mlens-high-contrast", {
     "editorCursor.foreground": "#ffff00",
   },
 });
+
+// Kubernetes keys and values for YAML; Monaco's bundled YAML mode is only a
+// tokenizer, so this is what makes Ctrl+Space useful in manifests.
+registerYamlIntellisense(monaco);
 
 export { monaco };

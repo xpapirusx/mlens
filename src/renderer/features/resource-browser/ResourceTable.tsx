@@ -150,6 +150,8 @@ interface TableRowProps {
   /** This row's checkbox is ticked. */
   checked: boolean;
   highlighted: boolean;
+  /** The object changed on a watch tick; play a short background flash. */
+  updated: boolean;
   selectionMode: boolean;
   hideRowMenu?: boolean;
   showNamespace: boolean;
@@ -189,6 +191,7 @@ const TableRow = memo(function TableRow({
   selected,
   checked,
   highlighted,
+  updated,
   selectionMode,
   hideRowMenu,
   showNamespace,
@@ -215,15 +218,19 @@ const TableRow = memo(function TableRow({
       aria-rowindex={index + 2}
       data-index={index}
       data-resource-row="true"
+      data-selected={selected || checked ? "true" : undefined}
+      data-updated={updated ? "true" : undefined}
       className={cn(
         "group/row absolute left-0 top-0 grid w-full cursor-pointer transition-colors",
         borders && "border-b-subtle",
         animateTop && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
         selected
           ? "selection-strong"
-          : highlighted
-            ? "selection selection-ring"
-            : "hover:bg-theme-hover/100",
+          : checked
+            ? "selection"
+            : highlighted
+              ? "selection selection-ring"
+              : "hover:bg-theme-hover/100",
       )}
       style={{
         top,
@@ -324,7 +331,7 @@ const TableRow = memo(function TableRow({
             data-row-menu="true"
             aria-label={`Actions for ${object.metadata?.name ?? "resource"}`}
             title="Actions"
-            className="rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
+            className="row-hover-action rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             onClick={(event) => {
               event.stopPropagation();
               onRowMenu?.(object, event);
@@ -458,6 +465,42 @@ export function ResourceTable({
     const timer = window.setTimeout(() => setShiftRows(false), 200);
     return () => window.clearTimeout(timer);
   }, [rows]);
+
+  // Watch updates change `metadata.resourceVersion`; flash that row briefly so
+  // an in-place status change is noticed in a large table. The first render of
+  // a row never flashes, and sorting/filtering keeps the same version.
+  const [updatedRows, setUpdatedRows] = useState<Map<string, number>>(() => new Map());
+  const rowVersions = useRef(new Map<string, string>());
+  useEffect(() => {
+    const next = new Map<string, string>();
+    const changed: string[] = [];
+    for (const row of rows) {
+      const key = row.metadata?.uid ?? `${row.metadata?.namespace}/${row.metadata?.name}`;
+      const version = String(row.metadata?.resourceVersion ?? "");
+      next.set(key, version);
+      const previous = rowVersions.current.get(key);
+      if (previous !== undefined && version && previous !== version) changed.push(key);
+    }
+    rowVersions.current = next;
+    if (changed.length === 0) return;
+    const expiresAt = Date.now() + 1200;
+    setUpdatedRows((current) => {
+      const map = new Map(current);
+      for (const key of changed) map.set(key, expiresAt);
+      return map;
+    });
+  }, [rows]);
+  useEffect(() => {
+    if (updatedRows.size === 0) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setUpdatedRows((current) => {
+        const next = new Map([...current].filter(([, at]) => at > now));
+        return next.size === current.size ? current : next;
+      });
+    }, 1250);
+    return () => window.clearTimeout(timer);
+  }, [updatedRows]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -856,8 +899,8 @@ export function ResourceTable({
                     aria-label={`Sort by ${column.label}`}
                     title={`Sort by ${column.label}`}
                     className={cn(
-                      "flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring-inset",
-                      active ? "text-accent-text" : "text-theme-text-tertiary opacity-50 group-hover/th:opacity-100",
+                      "flex h-5 w-5 shrink-0 items-center justify-center rounded transition-[color,opacity] duration-150 hover:bg-theme-hover hover:text-theme-text-primary focus-ring-inset",
+                      active ? "text-accent-text opacity-100" : "text-theme-text-tertiary opacity-0 group-hover/th:opacity-100",
                     )}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -1018,6 +1061,7 @@ export function ResourceTable({
                   selected={selected}
                   checked={selectedKeys.has(key)}
                   highlighted={virtualRow.index === highlight}
+                  updated={updatedRows.has(key)}
                   selectionMode={selectionMode}
                   hideRowMenu={hideRowMenu}
                   showNamespace={showNamespace}

@@ -43,6 +43,12 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
     confirmBeforeDelete: true,
     showSystemNamespaces: false,
     recentNamespaces: {},
+    lastNamespaces: {},
+    detailNamespacePlacement: "top",
+    detailSectionPrefs: {},
+    overviewSectionPrefs: {},
+    overviewSectionCatalog: {},
+    detailTabPrefs: {},
     sidebarWidth: 224,
     dockHeight: 340,
     dockFontSize: 13,
@@ -171,6 +177,90 @@ describe("sanitizeSettings — enums and identifiers", () => {
     ).toEqual({
       recentNamespaces: {
         c1: ["a", "b", "c", "d", "e"],
+      },
+    });
+  });
+
+  it("keeps the last namespace scope per cluster", () => {
+    expect(
+      sanitizeSettings({
+        lastNamespaces: {
+          c1: ["a", "a", "", "b"],
+          c2: "bad" as never,
+        } as never,
+      }),
+    ).toEqual({
+      lastNamespaces: {
+        c1: ["a", "b"],
+      },
+    });
+  });
+
+  it("accepts only top and bottom namespace placement", () => {
+    expect(sanitizeSettings({ detailNamespacePlacement: "bottom" })).toMatchObject({
+      detailNamespacePlacement: "bottom",
+    });
+    expect(sanitizeSettings({ detailNamespacePlacement: "left" as never })).not.toHaveProperty(
+      "detailNamespacePlacement",
+    );
+  });
+
+  it("validates per-kind Details section and tab preferences", () => {
+    expect(
+      sanitizeSettings({
+        detailSectionPrefs: {
+          "v1|Pod": {
+            order: ["status", "metadata", "status", "nope"],
+            hidden: ["labels", "nope"],
+            open: { status: "closed", metadata: "sideways" },
+          },
+          "": { order: ["status"] },
+          "v1|Bad": "no" as never,
+        } as never,
+        detailTabPrefs: {
+          "v1|Pod": ["events", "nope", "events"],
+          "": ["events"],
+          "v1|Bad": "no" as never,
+        } as never,
+      }),
+    ).toEqual({
+      detailSectionPrefs: {
+        "v1|Pod": { order: ["status", "metadata"], hidden: ["labels"], open: { status: "closed" } },
+      },
+      detailTabPrefs: {
+        "v1|Pod": ["events"],
+      },
+    });
+  });
+
+  it("validates per-kind Overview preferences and the discovered section catalog", () => {
+    expect(
+      sanitizeSettings({
+        overviewSectionPrefs: {
+          "v1|Pod": {
+            order: ["containers", "status", "containers", 3],
+            hidden: ["policy", 7],
+            open: { status: "closed", containers: "sideways" },
+          },
+          "": { order: ["status"] },
+          "v1|Bad": "no" as never,
+        } as never,
+        overviewSectionCatalog: {
+          "v1|Pod": [
+            { id: "status", label: "Status" },
+            { id: "status", label: "Duplicate" },
+            { id: "", label: "empty" },
+            5,
+          ],
+          "": [{ id: "status", label: "Status" }],
+        } as never,
+      }),
+    ).toEqual({
+      overviewSectionPrefs: {
+        "v1|Pod": { order: ["containers", "status"], hidden: ["policy"], open: { status: "closed" } },
+      },
+      overviewSectionCatalog: {
+        "v1|Pod": [{ id: "status", label: "Status" }],
       },
     });
   });
@@ -353,6 +443,12 @@ describe("sanitizeSettings — hotbar", () => {
       mapTab: expect.anything(),
       filesTab: expect.anything(),
     });
+  });
+
+  it("accepts only the two layout styles", () => {
+    expect(sanitizeSettings({ layoutStyle: "classic" })).toMatchObject({ layoutStyle: "classic" });
+    expect(sanitizeSettings({ layoutStyle: "modern" })).toMatchObject({ layoutStyle: "modern" });
+    expect(sanitizeSettings({ layoutStyle: "neon" as never })).not.toHaveProperty("layoutStyle");
   });
 
   it("normalises custom columns, dedupes them and drops invalid entries", () => {

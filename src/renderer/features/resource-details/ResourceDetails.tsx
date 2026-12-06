@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { DETAIL_VIEW_FALLBACK_KEY } from "@shared/detail-views";
 import {
   Ban,
   Box,
@@ -6,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Maximize2,
   Minimize2,
@@ -107,6 +109,7 @@ function DrawerStatus({ object, kind }: { object: KubeObject; kind?: string }) {
 // Stable fallbacks: selector results must keep their identity (React #185).
 const EMPTY_RESOURCES: ApiResourceInfo[] = [];
 const EMPTY_TABS: ResourceKey[] = [];
+const EMPTY_HIDDEN_TABS: string[] = [];
 
 export function ResourceDetails({
   clusterId,
@@ -115,6 +118,7 @@ export function ResourceDetails({
   refKey,
   tab: activeTab,
   expanded,
+  foldUp = false,
   onToggleExpanded,
 }: {
   clusterId: string;
@@ -123,6 +127,8 @@ export function ResourceDetails({
   refKey: ResourceKey;
   tab: DetailTab;
   expanded: boolean;
+  /** Classic layout collapses into the top tab strip, so the chevron points up. */
+  foldUp?: boolean;
   onToggleExpanded: () => void;
 }) {
   // Stable fallbacks: a fresh `[]` per notification re-renders while the
@@ -151,6 +157,11 @@ export function ResourceDetails({
     yamlInDock: current?.yamlInDock,
     logsInDock: current?.logsInDock,
     detailActionsCollapsed: current?.detailActionsCollapsed,
+    detailResourceNav: current?.detailResourceNav,
+    detailStatusHidden: current?.detailStatusHidden,
+    detailNamespacePlacement: current?.detailNamespacePlacement,
+    detailSectionPrefs: current?.detailSectionPrefs,
+    detailTabPrefs: current?.detailTabPrefs,
     refreshIntervalSeconds: current?.refreshIntervalSeconds,
     reduceApiLoad: current?.reduceApiLoad,
     mapTab: current?.mapTab,
@@ -166,6 +177,16 @@ export function ResourceDetails({
 
   // Alias kept so the (large) drawer body keeps reading `details.ref`.
   const details = { ref: refKey };
+  // Per-kind Details layout: an exact `apiVersion|kind` entry wins over `*`.
+  const viewKindKey = `${details.ref.apiVersion}|${details.ref.kind}`;
+  const sectionPrefs =
+    settings?.detailSectionPrefs?.[viewKindKey] ??
+    settings?.detailSectionPrefs?.[DETAIL_VIEW_FALLBACK_KEY] ??
+    null;
+  const hiddenTabs =
+    settings?.detailTabPrefs?.[viewKindKey] ??
+    settings?.detailTabPrefs?.[DETAIL_VIEW_FALLBACK_KEY] ??
+    EMPTY_HIDDEN_TABS;
   const apiResource = resources.find(
     (entry) => entry.apiVersion === refKey.apiVersion && entry.kind === refKey.kind,
   );
@@ -434,7 +455,7 @@ export function ResourceDetails({
 
   const detailTabs = useMemo(() => {
     if (isHelmRelease) return [{ id: "overview" as const, label: "Overview" }];
-    return [
+    const tabs = [
       { id: "overview" as const, label: "Overview" },
       { id: "details" as const, label: "Details" },
       ...(showEventsTab
@@ -465,6 +486,7 @@ export function ResourceDetails({
       { id: "yaml" as const, label: "YAML" },
       ...(filesAvailable ? [{ id: "files" as const, label: "Files" }] : []),
     ] as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>;
+    return tabs.filter((entry) => !hiddenTabs.includes(entry.id));
   }, [
     isHelmRelease,
     showEventsTab,
@@ -476,7 +498,15 @@ export function ResourceDetails({
     isNode,
     logsInDock,
     filesAvailable,
+    hiddenTabs,
   ]);
+
+  // Hiding the tab that is currently open (from Settings) must not leave the
+  // pane blank; fall back to the always-present Overview.
+  const activeTabHidden = hiddenTabs.includes(tab);
+  useEffect(() => {
+    if (activeTabHidden) setPaneTab(clusterId, paneId, "overview");
+  }, [activeTabHidden, clusterId, paneId, setPaneTab]);
 
   const actionTarget = () => ({
     clusterId,
@@ -601,6 +631,16 @@ export function ResourceDetails({
     }
   };
 
+  const namespacePlacement = settings?.detailNamespacePlacement ?? "top";
+  const namespaceBadge = details.ref.namespace ? (
+    <span
+      className="min-w-0 shrink-[20] truncate rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
+      title={`Namespace ${details.ref.namespace}`}
+    >
+      {details.ref.namespace}
+    </span>
+  ) : null;
+
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface"
@@ -608,43 +648,63 @@ export function ResourceDetails({
       aria-label="Resource details"
     >
       <div className="shrink-0 border-b border-theme-border">
-        {/* Row 1: kind, status, apiVersion and the top utility controls. */}
+        {/* Row 1: kind, apiVersion, namespace, status and the top utility controls. */}
         <div className="flex items-center gap-1.5 px-3 pt-2.5">
-          <span
-            className={cn("kind-outline", kindColor(details.ref.kind))}
-            title={`${details.ref.apiVersion} ${details.ref.kind}`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {kindLabel(details.ref.kind, resource?.plural)}
-          </span>
-          {object ? <DrawerStatus object={object} kind={details.ref.kind} /> : null}
-          <span className="ml-1 font-mono text-[length:var(--type-meta)] text-theme-text-disabled">
-            {details.ref.apiVersion}
-          </span>
+          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+            <span
+              className={cn("kind-outline shrink-0", kindColor(details.ref.kind))}
+              title={`${details.ref.apiVersion} ${details.ref.kind}`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{kindLabel(details.ref.kind, resource?.plural)}</span>
+            </span>
+            {namespacePlacement === "top" ? (
+              <span
+                className="min-w-0 shrink-[40] truncate font-mono text-[length:var(--type-meta)] text-theme-text-disabled"
+                title={details.ref.apiVersion}
+              >
+                {details.ref.apiVersion}
+              </span>
+            ) : null}
+            {namespacePlacement === "top" ? namespaceBadge : null}
+            {object && !settings?.detailStatusHidden ? <DrawerStatus object={object} kind={details.ref.kind} /> : null}
+            {settings?.detailResourceNav ? (
+              <div className="flex shrink-0 items-center gap-0.5">
+                <Tooltip content="Previous open resource">
+                  <button
+                    type="button"
+                    className="shell-icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                    onClick={() => switchResource(-1)}
+                    disabled={paneTabs.length < 2}
+                    aria-label="Previous open resource"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                </Tooltip>
+                <Tooltip content="Next open resource">
+                  <button
+                    type="button"
+                    className="shell-icon-button h-7 w-7 shrink-0 disabled:opacity-30"
+                    onClick={() => switchResource(1)}
+                    disabled={paneTabs.length < 2}
+                    aria-label="Next open resource"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </Tooltip>
+              </div>
+            ) : null}
+            {namespacePlacement === "bottom" ? (
+              <span
+                className="ml-1 min-w-0 shrink-[40] truncate font-mono text-[length:var(--type-meta)] text-theme-text-disabled"
+                title={details.ref.apiVersion}
+              >
+                {details.ref.apiVersion}
+              </span>
+            ) : null}
+          </div>
 
-          <div className="ml-auto flex items-center gap-0.5">
-            <Tooltip content="Previous open resource">
-              <button
-                type="button"
-                className="shell-icon-button h-8 w-8 disabled:opacity-30"
-                onClick={() => switchResource(-1)}
-                disabled={paneTabs.length < 2}
-                aria-label="Previous open resource"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-            </Tooltip>
-            <Tooltip content="Next open resource">
-              <button
-                type="button"
-                className="shell-icon-button h-8 w-8 disabled:opacity-30"
-                onClick={() => switchResource(1)}
-                disabled={paneTabs.length < 2}
-                aria-label="Next open resource"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </Tooltip>
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <DetailIcon
               icon={<RotateCw />}
               title="Reload data"
@@ -654,6 +714,7 @@ export function ResourceDetails({
             <DetailIcon
               icon={<Pencil />}
               title="Edit YAML"
+              accent
               onClick={() => {
                 if (yamlInDock) {
                   openYamlTab(clusterId, refKey, true);
@@ -675,15 +736,15 @@ export function ResourceDetails({
                 }}
               />
             )}
-            <div className="ml-1 flex items-center gap-0.5 rounded-md border border-theme-border bg-theme-base/40 p-0.5">
+            <div className="ml-1 flex shrink-0 items-center gap-0.5 rounded-md border border-theme-border bg-theme-base/40 p-0.5">
               <DetailIcon
                 icon={expanded ? <Minimize2 /> : <Maximize2 />}
                 title={expanded ? "Restore editor area" : "Expand editor area"}
                 onClick={onToggleExpanded}
               />
               <DetailIcon
-                icon={<ChevronDown />}
-                title="Minimize editor area"
+                icon={foldUp ? <ChevronUp /> : <ChevronDown />}
+                title={foldUp ? "Minimize editor area (fold up)" : "Minimize editor area"}
                 onClick={() => minimizeDetails(clusterId)}
               />
               <DetailIcon
@@ -697,7 +758,7 @@ export function ResourceDetails({
 
         {/* Row 2: resource name and context. */}
         <div className="flex items-center gap-2 px-3 pb-2 pt-1">
-          <div className="group/name flex min-w-0 items-center gap-0.5">
+          <div className="group/name flex min-w-0 shrink-[1] items-center gap-0.5">
             <h2
               className="min-w-0 truncate text-[length:var(--type-title)] font-semibold text-theme-text-primary"
               title={details.ref.name}
@@ -714,14 +775,7 @@ export function ResourceDetails({
               <Copy className="h-3 w-3" />
             </button>
           </div>
-          {details.ref.namespace ? (
-            <span
-              className="shrink-0 rounded bg-theme-elevated px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
-              title={`Namespace ${details.ref.namespace}`}
-            >
-              {details.ref.namespace}
-            </span>
-          ) : null}
+          {namespacePlacement === "bottom" ? namespaceBadge : null}
           {object ? (
             <span
               className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled"
@@ -949,6 +1003,7 @@ export function ResourceDetails({
                 clusterId={clusterId}
                 onNavigate={navigate}
                 onMetadataChanged={() => void data.refresh()}
+                sectionPrefs={sectionPrefs}
               />
             ) : null}
             {tab === "yaml" ? (
@@ -1421,12 +1476,15 @@ function DetailIcon({
   onClick,
   disabled,
   danger,
+  accent,
 }: {
   icon: React.ReactNode;
   title: string;
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Warm accent for the primary editing action (Edit YAML). */
+  accent?: boolean;
 }) {
   return (
     <Tooltip content={title}>
@@ -1436,8 +1494,10 @@ function DetailIcon({
         disabled={disabled}
         onClick={onClick}
         className={cn(
-          "flex h-7 w-7 items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 focus-ring",
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-theme-text-primary transition-colors hover:bg-theme-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4 focus-ring",
           danger && "text-danger hover:bg-danger-bg hover:text-danger",
+          accent &&
+            "text-[color:var(--status-warning-fill)] hover:bg-status-warning-bg hover:text-[color:var(--status-warning-fill)]",
         )}
       >
         {icon}

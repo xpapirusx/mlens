@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { HelmCliInfo, HelmUpgradeRequest, HelmUpgradeResult } from "@shared/types";
+import { createMlensTempDir, releaseMlensTempDir } from "../temp-files";
 
 /**
  * Optional Helm CLI bridge for chart upgrade/reinstall.
@@ -119,7 +119,7 @@ export async function helmUpgrade(
   if (!isChartPath(chartPath)) {
     throw new Error("Choose a .tgz/.tar.gz chart archive (or an unpacked chart directory).");
   }
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "mlens-helm-"));
+  const workDir = createMlensTempDir("mlens-helm-");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     KUBECONFIG: request.kubeconfigPath,
@@ -148,6 +148,6 @@ export async function helmUpgrade(
     if (result.error) return { ok: false, output: result.error };
     return { ok: result.code === 0, output: result.output.trim() };
   } finally {
-    fs.rmSync(workDir, { recursive: true, force: true });
+    releaseMlensTempDir(workDir);
   }
 }

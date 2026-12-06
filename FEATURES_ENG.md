@@ -54,6 +54,12 @@ a kubeconfig, open a cluster from the catalog, and work from one window.
   Ingress routes, PVC consumers, Node capacity and Pod settings.
 - Details includes labels and annotations with safe removal, owner chain,
   conditions, containers, security context and full spec/status properties.
+- Overview and Details share one inset; plain values expose a hover **Copy**
+  button, and the previous/next open-resource arrows are opt-in in
+  Settings → Details. The status badge next to the kind can be hidden there too,
+  and the namespace badge can move between the kind and the name. The namespace
+  scope is remembered per cluster. **Settings → Resource views** controls the
+  Details and Overview section order/visibility and tabs per kind.
 - Related follows owners, services, referenced ConfigMaps/Secrets and workloads;
   Map draws the same relationships as a graph.
 - Events are fetched for the whole object history and match
@@ -64,11 +70,19 @@ a kubeconfig, open a cluster from the catalog, and work from one window.
 - YAML apply with multi-document/List support and a server dry-run first.
 - YAML editing in the right pane or bottom dock, with draft-vs-baseline Diff,
   Revert, Compare with server and draft persistence across tab/resource switches.
+  Outline with click-to-jump (collapsed by default) and IntelliSense for common
+  Kubernetes fields.
 - Scale, restart, pause/resume, suspend, CronJob trigger, Set image, Delete with
   propagation/force/finalize modes.
-- Guided create for common kinds when enabled; otherwise Create goes straight to
-  the YAML dock.
+- Create is a menu: **Guided create**, **From snippet** (Deployment, Service,
+  Ingress, ConfigMap, Secret, CronJob, Namespace) or blank YAML.
 - Labels and annotations presets, bulk stamping, and per-key removal from Details.
+- Details → Metadata shows **Controlled By** (`kind/name` links), **Managed
+  Fields**, finalizers as chips, a clickable namespace and an Age rel/abs toggle;
+  the table highlights the selected row, sorting and watch updates.
+- Row actions reveal on hover with an intent delay; protocols and ports use
+  dedicated badge tones; Helm values/manifests open in the lightweight
+  CodeViewer; Node Capacity marks exact and unavailable values.
 
 ## Logs
 

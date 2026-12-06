@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
-import { FileCode } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { FileCode, ListTree } from "lucide-react";
 import type { ResourceKey } from "@shared/types";
-import { YamlEditor } from "../../design-system/components/YamlEditor";
+import { YamlEditor, type YamlEditorHandle } from "../../design-system/components/YamlEditor";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { YamlTab } from "../resource-details/YamlTab";
+import { YamlOutline } from "../resource-details/YamlOutline";
+import { useCatalogStore } from "../../stores/catalog-store";
 import { useResourceObject } from "../resource-details/useDetailsData";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
@@ -60,6 +62,13 @@ export function YamlDockTab({
 }) {
   const data = useResourceObject(clusterId, target ?? null, 0, active);
   const [yaml, setYaml] = useState(initialYaml ?? "");
+  const outlineDefault = useCatalogStore((state) => state.settings?.yamlOutlineOpen ?? false);
+  const [outlineOpen, setOutlineOpen] = useState(outlineDefault);
+  useEffect(() => {
+    setOutlineOpen(outlineDefault);
+  }, [outlineDefault]);
+  const outlineValue = useDeferredValue(yaml);
+  const editorRef = useRef<YamlEditorHandle>(null);
   const [applied, setApplied] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -172,6 +181,16 @@ export function YamlDockTab({
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            className={outlineOpen ? BUTTON_PRIMARY : BUTTON}
+            aria-pressed={outlineOpen}
+            title="Toggle the YAML outline"
+            onClick={() => setOutlineOpen((current) => !current)}
+          >
+            <ListTree className="mr-1 inline h-3 w-3" />
+            Outline
+          </button>
+          <button
+            type="button"
             className={BUTTON}
             disabled={busy || !yaml}
             onClick={() => {
@@ -190,15 +209,24 @@ export function YamlDockTab({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1">
-        <YamlEditor
-          value={yaml}
-          onChange={(next) => {
-            setYaml(next);
-            setApplied(false);
-          }}
-          readOnly={false}
-        />
+      <div className="flex min-h-0 flex-1">
+        {outlineOpen ? (
+          <YamlOutline
+            value={outlineValue}
+            onSelect={(line) => editorRef.current?.revealLine(line)}
+          />
+        ) : null}
+        <div className="min-h-0 min-w-0 flex-1">
+          <YamlEditor
+            ref={editorRef}
+            value={yaml}
+            onChange={(next) => {
+              setYaml(next);
+              setApplied(false);
+            }}
+            readOnly={false}
+          />
+        </div>
       </div>
 
       <div className="flex h-6 shrink-0 items-center gap-3 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-tertiary">

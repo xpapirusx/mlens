@@ -8,8 +8,9 @@ export async function openCluster(clusterId: string): Promise<void> {
   const sessions = useSessionStore.getState();
 
   // The session must exist before the tab switch so the workspace has state
-  // to render (an `idle` session shows the connecting animation).
-  sessions.ensureSession(clusterId);
+  // to render (an `idle` session shows the connecting animation). Restore the
+  // namespace scope this cluster used last time, before the first table load.
+  sessions.ensureSession(clusterId, catalog.settings?.lastNamespaces?.[clusterId] ?? []);
 
   // Switch to the cluster's tab immediately: the workspace mounts and plays
   // the connecting animation while discovery runs, instead of the catalog

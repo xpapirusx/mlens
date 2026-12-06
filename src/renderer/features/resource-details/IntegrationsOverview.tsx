@@ -565,7 +565,7 @@ export function IntegrationSummary({ object }: { object: AnyObject }) {
         </span>
       </div>
       {rows.length ? (
-        <DetailSection title={`${integrationLabel(family)} summary`} icon={<Activity />}>
+        <DetailSection id="integration-summary" label="Integration summary" title={`${integrationLabel(family)} summary`} icon={<Activity />}>
           <PropertyList>
             {rows.map((row) => (
               <Property key={row.label} label={row.label} value={row.value} mono={row.mono} />

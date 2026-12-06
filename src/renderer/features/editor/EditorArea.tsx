@@ -21,11 +21,14 @@ export const EditorArea = memo(function EditorArea({
   clusterId,
   active,
   expanded,
+  classic,
   onToggleExpanded,
 }: {
   clusterId: string;
   active: boolean;
   expanded: boolean;
+  /** Classic mode puts the resource tabs in a top strip; hide pane tabs and fold upward. */
+  classic: boolean;
   onToggleExpanded: () => void;
 }) {
   const editor = useSessionStore((state) => state.sessions[clusterId]?.editor ?? null);
@@ -118,6 +121,17 @@ export const EditorArea = memo(function EditorArea({
   const displayed = hasContent && editor ? { editor, panes } : lastContent.current;
 
   useEffect(() => {
+    // Classic has the tabs in a top strip; switching resources must not replay
+    // the drawer/fold animation. Mount/unmount the details instantly and leave
+    // the animation to Modern only.
+    if (classic) {
+      setFolding(false);
+      setRestoring(false);
+      wasMinimized.current = Boolean(editor?.minimized);
+      setMounted(hasContent);
+      setShown(hasContent);
+      return;
+    }
     if (hasContent) {
       const restoredFromTray = wasMinimized.current;
       wasMinimized.current = false;
@@ -154,7 +168,7 @@ export const EditorArea = memo(function EditorArea({
     }
     const timer = window.setTimeout(() => setMounted(false), EDITOR_LEAVE_DOWN_MS);
     return () => window.clearTimeout(timer);
-  }, [hasContent, editor?.minimized]);
+  }, [hasContent, editor?.minimized, classic]);
 
   if (!editor || !mounted || !displayed) return null;
 
@@ -171,9 +185,10 @@ export const EditorArea = memo(function EditorArea({
       aria-hidden={!hasContent || undefined}
       className={cn(
         "flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-theme-border bg-theme-surface shadow-drawer",
-        "transition-[transform,opacity] will-change-transform motion-reduce:transition-none",
-        folding && "editor-fold-down",
-        restoring && "editor-fold-up",
+        // Classic switches instantly; only Modern keeps the drawer/fold motion.
+        !classic && "transition-[transform,opacity] will-change-transform motion-reduce:transition-none",
+        !classic && folding && "editor-fold-down",
+        !classic && restoring && "editor-fold-up",
         shown
           ? "translate-x-0 translate-y-0 opacity-100"
           : fall === "down"
@@ -185,7 +200,13 @@ export const EditorArea = memo(function EditorArea({
       )}
       style={{
         width: expanded ? "100%" : width,
-        transitionDuration: resizing ? "0ms" : shown ? `${EDITOR_ENTER_MS}ms` : `${EDITOR_LEAVE_DOWN_MS}ms`,
+        transitionDuration: classic
+          ? "0ms"
+          : resizing
+            ? "0ms"
+            : shown
+              ? `${EDITOR_ENTER_MS}ms`
+              : `${EDITOR_LEAVE_DOWN_MS}ms`,
         transitionTimingFunction: shown ? "ease-out" : "ease-in",
       }}
       aria-label="Resource editor"
@@ -234,6 +255,8 @@ export const EditorArea = memo(function EditorArea({
               active={active}
               focused={editor.activePaneId === pane.id && panes.length > 1}
               expanded={expanded}
+              showTabs={!classic}
+              foldUp={classic}
               onToggleExpanded={onToggleExpanded}
             />
           </div>

@@ -573,6 +573,9 @@ export type CatalogCountsMode = "active" | "none" | "all";
 /** Cluster overview presentation: cards or a compact list. */
 export type OverviewStyle = "cards" | "compact";
 
+/** Classic: resource tabs in a top strip. Modern: tabs inside each details pane. */
+export type LayoutStyle = "classic" | "modern";
+
 /** Regex → colour rule for cluster avatars/tiles (checked top to bottom). */
 export interface ClusterColorRule {
   pattern: string;
@@ -685,6 +688,20 @@ export interface CustomColumn {
   name?: string;
 }
 
+export interface DetailSectionPrefs {
+  /** Full section order for this kind; omitted sections keep their natural place. */
+  order?: string[];
+  hidden?: string[];
+  /** Per-section default; a missing entry keeps the section's own default. */
+  open?: Record<string, "open" | "closed">;
+}
+
+/** One Overview section discovered while a resource of that kind was open. */
+export interface OverviewSectionInfo {
+  id: string;
+  label: string;
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   colorTheme: ColorTheme;
@@ -709,6 +726,8 @@ export interface AppSettings {
   catalogCountsMode: CatalogCountsMode;
   /** Cluster overview layout: cards (default) or a compact list. */
   clusterOverviewStyle: OverviewStyle;
+  /** Resource-tab placement: classic top strip (default) or modern pane tabs. */
+  layoutStyle: LayoutStyle;
   /** Manual colour per cluster (hotbar context menu); wins over regex rules. */
   clusterColors: Record<ClusterId, string>;
   /** Custom hotbar tile name per cluster; empty means derive from the name. */
@@ -773,12 +792,16 @@ export interface AppSettings {
   showSystemNamespaces: boolean;
   /** Cluster id → the last namespaces chosen in the tables (newest first, max 5). */
   recentNamespaces: Record<ClusterId, string[]>;
+  /** Cluster id → the namespace scope used last time, restored on the next connect. */
+  lastNamespaces: Record<ClusterId, string[]>;
   sidebarWidth: number;
   dockHeight: number;
   /** Font size for the terminal dock's tab strip and toolbar. */
   dockFontSize: number;
   /** Open resource YAML for editing in the bottom dock instead of the right panel. */
   yamlInDock: boolean;
+  /** Show the YAML outline panel when an editor opens. Off by default. */
+  yamlOutlineOpen: boolean;
   /** Open Pod logs in the bottom dock instead of the right panel. */
   logsInDock: boolean;
   tableRowHeight: number;
@@ -788,6 +811,20 @@ export interface AppSettings {
   tableTextSize: number;
   /** `apiVersion|kind` → the details action strip is collapsed. */
   detailActionsCollapsed: Record<string, boolean>;
+  /** Show previous/next open-resource arrows in the resource header. Off by default. */
+  detailResourceNav: boolean;
+  /** Hide the status badge next to the kind in the resource header. Off by default. */
+  detailStatusHidden: boolean;
+  /** Where the namespace badge sits in the resource header: next to the kind (top) or the name (bottom). */
+  detailNamespacePlacement: "top" | "bottom";
+  /** `apiVersion|kind` (or `*`) → Details section order, hidden sections and default state. */
+  detailSectionPrefs: Record<string, DetailSectionPrefs>;
+  /** `apiVersion|kind` (or `*`) → Overview section order, hidden sections and default state. */
+  overviewSectionPrefs: Record<string, DetailSectionPrefs>;
+  /** `apiVersion|kind` → sections seen in the Overview, for the settings editor. */
+  overviewSectionCatalog: Record<string, OverviewSectionInfo[]>;
+  /** `apiVersion|kind` (or `*`) → Details tabs hidden by the user. */
+  detailTabPrefs: Record<string, string[]>;
   /** Show the `Filter by …` shortcut buttons in the resource table toolbar. */
   tableFilterButtons: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
