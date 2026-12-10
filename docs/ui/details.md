@@ -23,7 +23,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 
 - Node overview's **Pods on this node** card has a compact hybrid filter:
   one term matches pod name, namespace or `namespace/name`; the count follows
-  the matches and "Show all" expands the filtered list.
+  the matches and "Show all" expands the filtered list. While the section is
+  open it leads with the **segment bar** — one segment per pod
+  status tone with the count inside (healthy / warning / failed / other),
+  tooltips per segment; the component is the shared `SegmentBar`
+  (`design-system/components/SegmentBar.tsx`) also used by the cluster
+  overview's Nodes-ready card.
 - Node **Capacity** is collapsed by default and sits after **Resource usage**.
   It lists Pods, Ephemeral storage and every other
   `status.capacity`/`status.allocatable` key (GPU and other extended resources,
@@ -84,13 +89,16 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   rows. The font-size `lineHeight` on the scroll container is enough for
   `ResizeObserver` to remeasure. Compact/Expanded is a global mode: a per-line
   expand override resets when `defaultExpanded` changes, so the dock and the
-  right pane behave the same after a mode switch. With `logTheme: "match"` the
-  log palette is `LOG_PALETTE_THEME`, built from `--bg-*`, `--text-*`,
-  `--status-*` and ANSI tokens, so White, Black, GitHub Light, named and user
-  themes recolour the console. The **level ramp** (ERROR/WARN/INFO/DEBUG text,
-  badges and filter chips) is overlaid from `LOG_PALETTE_DARK/LIGHT` so it stays
-  vivid red/amber/blue; do not use the muted status text tokens for level
-  colours. `dark`/`light` remain forced slate palettes.
+  right pane behave the same after a mode switch. The log palette is
+  `LOG_PALETTE_THEME`, built from `--bg-*`, `--text-*`, `--status-*` and ANSI
+  tokens, so White, Black, GitHub Light, named and user themes recolour the
+  console. The **level ramp** (ERROR/WARN/INFO/DEBUG text, badges and filter
+  chips) is overlaid from `LOG_PALETTE_DARK/LIGHT` so it stays vivid
+  red/amber/blue; do not use the muted status text tokens for level colours.
+  **Settings → Logs → Theme override** can render the whole log surface with
+  another colour theme: the root carries `.theme-<name>` (+ `.dark` for dark
+  themes), so its token block applies locally while portal menus stay on the app
+  theme.
 
 - **Helm releases are synthetic**: the sidebar group carries
   `HELM_RELEASES_RESOURCE`, and the browser/drawer read them through
@@ -103,7 +111,13 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   `revisions`, `resources`, `viewedRevision`, `notes` and `hooks`; dropping them
   silently empties the history/resources sections. `YamlDiffEditor` opens at the
   first changed line (`revealFirstDiff`) and its diff colours come from
-  `DIFF_COLORS` in `lib/monaco.ts` — Monaco's stock alpha is nearly invisible.
+  `DIFF_COLORS_LIGHT` / `DIFF_COLORS_DARK` in `lib/monaco.ts` — Monaco's stock
+  alpha is nearly invisible, and the two palettes keep the same alphas readable
+  on light and dark canvases. The palettes also set `diffEditor.diagonalFill`
+  and `diffEditor.border`: Monaco's stock grey hatch on the deleted-lines side
+  ignored the theme and read as a stray stripe. The editor keeps
+  `useInlineViewWhenSpaceIsLimited: false`, so a comparison is always
+  side-by-side and scrolls instead of silently collapsing to one column.
   Helm stores `hooks[].last_run` as an **object** (`started_at`, `completed_at`,
   `phase`), not a string; map it to `lastRun` and render the phase/timestamp, or
   React throws "Objects are not valid as a React child" and blanks the window.
@@ -137,7 +151,10 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 - Details → **Specification / Status** fields render as rows in one bordered
   Related-style list (key column, value, hover, copy); a nested object/array
   expands into a `card-inner` with `YamlValue` (the `yaml` serializer,
-  `lineWidth: 0`), not a JSON pre or a recursive ad-hoc tree. Property values
+  `lineWidth: 0`), not a JSON pre or a recursive ad-hoc tree. Status values in
+  Related rows, the details header and Overview status properties render
+  through the shared **`StatusPill`** (badge + solid tone circle with a
+  `--status-on-fill` glyph); Related rows use the `sm` size. Property values
   share one
   value type scale: 14px, with `font-mono` only for identifiers/quantities
   (never `text-xs`, which made mono values smaller than sans values). A
@@ -150,7 +167,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   show **Owner** in the Status block, next to the replica counts, as a
   `ResourceLink` when `metadata.ownerReferences[0]` exists. This keeps the
   Pod → ReplicaSet → Deployment path clickable from each overview; the old
-  collapsed "Ownership" section was easy to miss.
+  collapsed "Ownership" section was easy to miss. The Status card opens with
+  the replica **segment bar** (Ready / Unavailable, counts inside) whenever the
+  split is real; the same `SplitSummary` shows container readiness on a Pod and
+  Succeeded/Active/Failed pods on a Job, and hides itself when everything is
+  healthy so the property list stays quiet.
 
 - The details **YAML tab** hides server-managed metadata by default behind an
   "Ignore server metadata" checkbox (`lib/object-yaml.ts`: `uid`,
@@ -170,6 +191,14 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   Reload baseline does the fetch without opening the diff. `YamlDiffEditor`
   reports stats without ever calling `revealFirstDiff` from `onDidUpdateDiff`
   (that combination loops).
+- Open Details sections use `content-visibility: auto` with
+  `contain-intrinsic-size: auto 220px` (`.cv-auto`), so off-screen sections are
+  not laid out or painted. An expanded menu inside a section forces
+  `content-visibility: visible` so popovers are never clipped. Large
+  multi-document diffs are progressive: over two documents and 80 KB the
+  diff dialog lists documents with a changed dot and mounts Monaco only for the
+  selected one; **Full diff** shows everything. Small manifests keep the familiar
+  full diff.
 - The YAML editor has an **Outline** panel (`YamlOutline`, toolbar toggle,
   **collapsed by default**; Settings → Editor → **YAML outline** opens it
   automatically) built from the document's mapping keys; clicking a row moves

@@ -1,5 +1,7 @@
 import { Box, Copy, Cpu, Database, Download, ExternalLink, Eye, EyeOff, FileSliders, FolderTree, Info, Network, Pause, Play, Plug, Settings2, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/components/Button";
+import { StatusPill } from "../../design-system/components/Badge";
+import { SegmentBar, type SegmentBarSegment } from "../../design-system/components/SegmentBar";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
@@ -14,7 +16,7 @@ import { ContainerLaunchParams } from "./ContainerLaunchParams";
 import { PodSecuritySection } from "./PodSecuritySection";
 import { formatAge, formatCpu, formatTimestamp, parseCpu, parseMemory } from "../../lib/format";
 import { eventFacts } from "../../lib/events";
-import { resourceStatus, toneClass } from "../../lib/status";
+import { certExpirySeverity, resourceStatus, toneClass } from "../../lib/status";
 import { ConditionsTooltip } from "../../lib/columns";
 import { formatBytes } from "../../lib/format";
 import { cn } from "../../lib/cn";
@@ -85,10 +87,12 @@ function ResourceLink({
   );
 }
 
-function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
+/** Status property pill: the shared StatusPill (badge + solid
+ * status circle) with the resource's status detail and conditions on hover. */
+function ResourceStatusPill({ object, kind }: { object: AnyObject; kind: string }) {
   const status = resourceStatus(object, kind);
   const conditions = (object.status?.conditions ?? []) as Array<Record<string, any>>;
-  const badge = <span className={`badge ${toneClass(status.tone)}`}>{status.text}</span>;
+  const badge = <StatusPill tone={status.tone}>{status.text}</StatusPill>;
   if (!status.detail && conditions.length === 0) return badge;
   return (
     <Tooltip
@@ -112,6 +116,30 @@ function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
     >
       {badge}
     </Tooltip>
+  );
+}
+
+/**
+ * A status split at the top of an Overview section (stacked status bar):
+ * a meta label, then the segments with their counts inside. Renders nothing
+ * when there is no real split, so a fully healthy workload keeps its quiet
+ * property list.
+ */
+function SplitSummary({
+  label,
+  segments,
+  format,
+}: {
+  label: string;
+  segments: SegmentBarSegment[];
+  format?: (value: number) => string;
+}) {
+  if (segments.filter((segment) => segment.value > 0).length < 2) return null;
+  return (
+    <div className="mb-3">
+      <div className="mb-1 text-[length:var(--type-meta)] text-theme-text-tertiary">{label}</div>
+      <SegmentBar segments={segments} format={format} ariaLabel={label} />
+    </div>
   );
 }
 
@@ -610,8 +638,27 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
   return (
     <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
+        <SplitSummary
+          label="Containers"
+          segments={[
+            {
+              label: "Ready",
+              value: containerStatuses.filter(
+                (entry) => entry.ready && mainContainers.some((container) => container.name === entry.name),
+              ).length,
+              tone: "success",
+            },
+            {
+              label: "Not ready",
+              value: containerStatuses.filter(
+                (entry) => !entry.ready && mainContainers.some((container) => container.name === entry.name),
+              ).length,
+              tone: "error",
+            },
+          ]}
+        />
         <PropertyList>
-          <Property label="Phase" value={<StatusPill object={object} kind="Pod" />} />
+          <Property label="Phase" value={<ResourceStatusPill object={object} kind="Pod" />} />
           <Property
             label="Node"
             value={<ResourceLink kind="Node" name={object.spec?.nodeName} onNavigate={onNavigate} />}
@@ -1160,12 +1207,26 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
   const spec = object.spec ?? {};
   const status = object.status ?? {};
   const containers = (spec.template?.spec?.containers ?? []) as Array<Record<string, any>>;
+  // Deployment/StatefulSet/ReplicaSet report readyReplicas against spec.replicas;
+  // DaemonSets report desiredNumberScheduled/numberReady. Same split either way.
+  const desiredReplicas = Number(
+    status.desiredNumberScheduled ?? spec.replicas ?? status.replicas ?? 0,
+  );
+  const readyReplicas = Number(status.readyReplicas ?? status.numberReady ?? 0);
+  const unavailableReplicas = Math.max(desiredReplicas - readyReplicas, 0);
 
   return (
     <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
+        <SplitSummary
+          label="Replicas"
+          segments={[
+            { label: "Ready", value: readyReplicas, tone: "success" },
+            { label: "Unavailable", value: unavailableReplicas, tone: "error" },
+          ]}
+        />
         <PropertyList>
-          <Property label="Status" value={<StatusPill object={object} kind={object.kind} />} />
+          <Property label="Status" value={<ResourceStatusPill object={object} kind={object.kind} />} />
           <Property label="Desired replicas" value={spec.replicas ?? 1} />
           <Property label="Ready replicas" value={status.readyReplicas ?? 0} />
           <Property label="Available replicas" value={status.availableReplicas ?? 0} />
@@ -1257,8 +1318,18 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
   return (
     <div className="flex flex-col gap-4">
       <DetailSection title="Status" icon={<Info />}>
+        {!isCron ? (
+          <SplitSummary
+            label="Pods"
+            segments={[
+              { label: "Succeeded", value: Number(status.succeeded ?? 0), tone: "success" },
+              { label: "Active", value: Number(status.active ?? 0), tone: "info" },
+              { label: "Failed", value: Number(status.failed ?? 0), tone: "error" },
+            ]}
+          />
+        ) : null}
         <PropertyList>
-          <Property label="Status" value={<StatusPill object={object} kind={object.kind} />} />
+          <Property label="Status" value={<ResourceStatusPill object={object} kind={object.kind} />} />
           {isCron ? (
             <>
               <Property label="Schedule" value={<span className="font-mono">{spec.schedule}</span>} />
@@ -1424,29 +1495,34 @@ function CertificateSection({ object }: { object: AnyObject }) {
     );
   }
   const days = daysUntil(info.notAfter) ?? 0;
-  const expired = days < 0;
-  const critical = !expired && days <= 7;
-  const soon = !expired && !critical && days <= 30;
+  // Severity ramp (lib/status.ts): expired/≤7d critical (red), ≤30d high
+  // (orange), <90d medium (amber) — the table's Expires column shows the same
+  // graduation.
+  const severity = certExpirySeverity(days);
+  const critical = severity === "critical";
+  const high = severity === "high";
+  const medium = severity === "medium";
   return (
     <>
-      {expired || critical || soon ? (
+      {critical || high || medium ? (
         <div
           className={cn(
             "rounded-lg border px-3 py-2 text-[length:var(--type-body)]",
-            expired || critical
+            critical
               ? "border-status-error-border bg-status-error-bg text-status-error"
-              : "border-status-warning-border bg-status-warning-bg text-status-warning",
+              : high
+                ? "border-status-orange-border bg-status-orange-bg text-status-orange"
+                : "border-status-warning-border bg-status-warning-bg text-status-warning",
           )}
         >
           <div className="font-medium">
-            {expired
+            {days < 0
               ? `Certificate expired ${Math.abs(days)}d ago`
-              : critical
-                ? `Certificate expires in ${days}d`
-                : `Certificate expires in ${days}d`}
+              : `Certificate expires in ${days}d`
+            }
           </div>
           <div className="mt-1 text-[length:var(--type-chrome)]">
-            {expired
+            {days < 0
               ? "Replace the certificate or check the renewal controller."
               : "Check that cert-manager or your CA is renewing this certificate."}
           </div>
@@ -1482,11 +1558,13 @@ function CertificateSection({ object }: { object: AnyObject }) {
             value={
               <span
                 className={cn(
-                  expired || critical
+                  critical
                     ? "text-status-error"
-                    : soon
-                      ? "text-status-warning"
-                      : "text-status-success",
+                    : high
+                      ? "text-status-orange"
+                      : medium
+                        ? "text-status-warning"
+                        : "text-status-success",
                 )}
               >
                 {formatTimestamp(info.notAfter.toISOString())} ({days}d)
@@ -1571,7 +1649,7 @@ function NamespaceOverview({ object }: OverviewProps) {
     <div className="flex flex-col gap-4">
       <DetailSection title="Namespace" icon={<Info />}>
         <PropertyList>
-          <Property label="Status" value={<StatusPill object={object} kind="Namespace" />} />
+          <Property label="Status" value={<ResourceStatusPill object={object} kind="Namespace" />} />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />
           <Property label="Labels" value={Object.keys(labels).length} />
         </PropertyList>
@@ -1608,7 +1686,7 @@ function EventOverview({ object, onNavigate }: OverviewProps) {
     <div className="flex flex-col gap-4">
       <DetailSection title="Event" icon={<Info />}>
         <PropertyList>
-          <Property label="Type" value={<StatusPill object={object} kind="Event" />} />
+          <Property label="Type" value={<ResourceStatusPill object={object} kind="Event" />} />
           <Property label="Reason" value={facts.reason} />
           <Property label="Message" value={facts.message} />
           <Property label="Count" value={facts.count} />
@@ -1770,7 +1848,7 @@ function HpaOverview({ object }: OverviewProps) {
     <div className="flex flex-col gap-4">
       <DetailSection title="Autoscaling" icon={<Settings2 />}>
         <PropertyList>
-          <Property label="Status" value={<StatusPill object={object} kind="HorizontalPodAutoscaler" />} />
+          <Property label="Status" value={<ResourceStatusPill object={object} kind="HorizontalPodAutoscaler" />} />
           <Property label="Target" value={`${spec.scaleTargetRef?.kind}/${spec.scaleTargetRef?.name}`} />
           <Property label="Min replicas" value={spec.minReplicas ?? 1} />
           <Property label="Max replicas" value={spec.maxReplicas} />

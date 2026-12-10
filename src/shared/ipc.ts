@@ -3,6 +3,7 @@ import type {
   AppInfo,
   AppMenuCommand,
   AppMetrics,
+  AppPerfStats,
   AppSettings,
   ApplyYamlRequest,
   ApplyYamlResult,
@@ -79,6 +80,7 @@ import type {
 export const IPC = {
   appInfo: "app:info",
   appMetrics: "app:metrics",
+  appPerfStats: "app:perf-stats",
   appOpenExternal: "app:open-external",
   appMinimize: "app:window-minimize",
   appMaximize: "app:window-maximize",
@@ -177,6 +179,7 @@ export interface MlensApi {
   app: {
     info(): Promise<AppInfo>;
     metrics(): Promise<AppMetrics>;
+    perfStats(): Promise<AppPerfStats>;
     openExternal(url: string): Promise<void>;
     minimize(): Promise<void>;
     maximize(): Promise<void>;

@@ -30,23 +30,27 @@
   }
 
   .btn-brand {
-    background-color: var(--color-brand);
+    background-color: var(--btn-brand-bg);
     color: var(--brand-contrast);
     border-radius: 0.375rem;
     transition:
-      background-color var(--duration-hover) ease,
-      box-shadow var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      box-shadow var(--duration-hover) linear;
   }
   .btn-brand:hover {
-    background-color: var(--color-brand-light);
+    background-color: var(--btn-brand-bg-hover);
     box-shadow: var(--shadow-glow-brand-sm);
   }
   .btn-brand:active {
-    background-color: light-dark(var(--color-brand-light), var(--color-brand));
+    background-color: var(--btn-brand-bg-active);
     box-shadow: var(--shadow-glow-brand-md);
   }
   .btn-brand:disabled {
-    opacity: 0.5;
+    /* Disabled reads as an explicit disabled control, never a faded hover. */
+    background-color: var(--bg-disabled);
+    color: var(--text-disabled);
+    box-shadow: none;
+    opacity: 1;
     pointer-events: none;
   }
 
@@ -57,27 +61,36 @@
     background-color: color-mix(in srgb, var(--color-brand) 45%, black);
     color: #ffffff;
     border-radius: 0.375rem;
-    transition: background-color var(--duration-hover) ease;
+    transition: background-color var(--duration-hover) linear;
   }
   .btn-brand-muted:hover {
     background-color: color-mix(in srgb, var(--color-brand) 50%, black);
   }
+  .btn-brand-muted:disabled {
+    background-color: var(--bg-disabled);
+    color: var(--text-disabled);
+    opacity: 1;
+    pointer-events: none;
+  }
 
   .btn-secondary {
-    border: 1px solid var(--border-default);
-    background-color: var(--bg-surface);
+    border: 1px solid var(--btn-secondary-border);
+    background-color: var(--btn-secondary-bg);
     color: var(--text-primary);
     border-radius: 0.375rem;
     transition:
-      background-color var(--duration-hover) ease,
-      border-color var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      border-color var(--duration-hover) linear;
   }
   .btn-secondary:hover {
-    background-color: var(--bg-hover);
-    border-color: var(--border-light);
+    background-color: var(--btn-secondary-bg-hover);
+    border-color: var(--btn-secondary-border-hover);
   }
   .btn-secondary:disabled {
-    opacity: 0.5;
+    background-color: var(--bg-disabled);
+    border-color: var(--border-default);
+    color: var(--text-disabled);
+    opacity: 1;
     pointer-events: none;
   }
 
@@ -85,51 +98,57 @@
     color: var(--text-secondary);
     border-radius: 0.375rem;
     transition:
-      background-color var(--duration-hover) ease,
-      color var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      color var(--duration-hover) linear;
   }
   .btn-ghost:hover {
-    background-color: var(--bg-hover);
+    background-color: var(--btn-ghost-bg-hover);
     color: var(--text-primary);
   }
   .btn-ghost:disabled {
     color: var(--text-disabled);
+    opacity: 1;
     pointer-events: none;
   }
 
   .btn-subtle {
-    background-color: var(--bg-elevated);
+    background-color: var(--btn-subtle-bg);
     color: var(--text-secondary);
     border: 1px solid transparent;
     border-radius: 0.375rem;
     transition:
-      background-color var(--duration-hover) ease,
-      color var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      color var(--duration-hover) linear;
   }
   .btn-subtle:hover {
-    background-color: var(--bg-hover);
+    background-color: var(--btn-subtle-bg-hover);
     color: var(--text-primary);
   }
   .btn-subtle:disabled {
-    opacity: 0.5;
+    background-color: var(--bg-disabled);
+    color: var(--text-disabled);
+    opacity: 1;
     pointer-events: none;
   }
 
   .btn-danger {
     color: var(--danger-text);
-    border: 1px solid var(--danger-border);
-    background-color: var(--danger-bg);
+    border: 1px solid var(--btn-danger-border);
+    background-color: var(--btn-danger-bg);
     border-radius: 0.375rem;
     transition:
-      background-color var(--duration-hover) ease,
-      border-color var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      border-color var(--duration-hover) linear;
   }
   .btn-danger:hover {
-    background-color: var(--danger-bg-hover);
+    background-color: var(--btn-danger-bg-hover);
     border-color: var(--status-error-text);
   }
   .btn-danger:disabled {
-    opacity: 0.5;
+    background-color: transparent;
+    border-color: var(--border-default);
+    color: var(--text-disabled);
+    opacity: 1;
     pointer-events: none;
   }
 
@@ -484,11 +503,11 @@
     border-radius: 0.375rem;
     color: var(--text-secondary);
     transition:
-      background-color var(--duration-hover) ease,
-      color var(--duration-hover) ease;
+      background-color var(--duration-hover) linear,
+      color var(--duration-hover) linear;
   }
   .shell-icon-button:hover {
-    background-color: var(--bg-hover);
+    background-color: var(--overlay-hover);
     color: var(--text-primary);
   }
   .shell-icon-button:focus-visible {
@@ -541,7 +560,8 @@
   }
   .menu-item:disabled {
     cursor: default;
-    opacity: 0.4;
+    color: var(--text-disabled);
+    opacity: 1;
   }
   .menu-item[data-danger="true"] {
     color: light-dark(#b91c1c, #f87171);
@@ -569,7 +589,7 @@
     position: absolute;
     inset: 0 1px;
     background: transparent;
-    transition: background-color var(--duration-hover) ease;
+    transition: background-color var(--duration-hover) linear;
   }
   .shell-resize-handle-x:hover::after,
   .shell-resize-handle-x[data-resizing="true"]::after {
@@ -587,7 +607,7 @@
     position: absolute;
     inset: 1px 0;
     background: transparent;
-    transition: background-color var(--duration-hover) ease;
+    transition: background-color var(--duration-hover) linear;
   }
   .shell-resize-handle-y:hover::after,
   .shell-resize-handle-y[data-resizing="true"]::after {
@@ -608,7 +628,7 @@
     white-space: nowrap;
   }
   .dock-tab:hover {
-    background-color: color-mix(in srgb, var(--bg-elevated) 60%, transparent);
+    background-color: var(--overlay-hover);
     color: var(--text-secondary);
   }
   .dock-tab:focus-visible {
@@ -622,7 +642,8 @@
     box-shadow: inset 0 -2px 0 var(--color-brand);
   }
 
-  /* Keyboard hint */
+  /* Keyboard hint — pressed-key anatomy: a hairline along the inner bottom
+     edge makes the chip read as a physical key. */
   .kbd {
     display: inline-flex;
     align-items: center;
@@ -632,11 +653,95 @@
     border: 0.5px solid var(--border-default);
     border-bottom-width: 1px;
     border-radius: 0.25rem;
+    box-shadow: 0 -1px 0 var(--border-emphasis) inset;
     background: var(--bg-elevated);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-size: var(--type-meta);
     line-height: 1.125rem;
+  }
+
+  /* ── Status dot with surface cutout ────────────────────────
+     A status LED that carries a 2px ring of whatever surface it floats on,
+     so it reads on hotbar tiles, avatars, tabs and headers alike. Set
+     --led-ring on the parent when that surface is not the sidebar. */
+  .status-led {
+    border: 2px solid var(--led-ring, var(--bg-sidebar));
+  }
+
+  /* StatusPill's solid status circle: the glyph takes --status-on-fill so it
+     stays readable on every tone's saturated fill (light tint behind, deep
+     tone in the text). */
+  .status-pill-dot {
+    color: var(--status-on-fill);
+  }
+
+  /* ── Cluster avatar scale ──────────────────────────────────
+     One size→radius→glyph recipe for every cluster avatar. The shape is the
+     hotbar tile's rounded square (6px at the two working sizes), never a
+     circle — the coloured square is the cluster's identity in the shell.
+     Geometry is fixed, so the glyph is fixed too: it does NOT follow
+     --font-scale (a 20px letter in a 24px tile overflows). Three initials fit
+     from 24px up at these sizes; a very wide combination ("WWW") is clipped
+     inside the tile instead of escaping it. */
+  .cluster-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .cluster-avatar-16 {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 4px;
+    font-size: 8px;
+  }
+  .cluster-avatar-20 {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 5px;
+    font-size: 9px;
+  }
+  .cluster-avatar-24 {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 6px;
+    font-size: 10px;
+  }
+  .cluster-avatar-32 {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+  .cluster-avatar-40 {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  /* ── Blend-mode hairline ───────────────────────────────────
+     One ink line that adapts to any surface: multiply over light chrome,
+     color-dodge over dark. Used for section dividers that sit on tinted or
+     user-themed backgrounds. Themes force their mode through html.dark, so
+     the mode switch rides the same class. */
+  .hairline-blend {
+    height: 1px;
+    border: 0;
+    background-color: var(--text-primary);
+    mix-blend-mode: multiply;
+    opacity: 0.16;
+  }
+  .dark .hairline-blend {
+    mix-blend-mode: color-dodge;
+    opacity: 0.12;
   }
 }
 
@@ -760,31 +865,112 @@
   to { opacity: 0; transform: translateY(6px); }
 }
 
+/* Off-screen content is not laid out/painted until it approaches the viewport.
+   Used by Details sections and progressive YAML documents; an open menu inside
+   the section disables it so popovers are never clipped. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+.cv-hidden {
+  content-visibility: hidden;
+}
+.cv-auto:has([aria-expanded="true"]),
+.cv-auto:has(.menu-surface) {
+  content-visibility: visible;
+}
+
+/* Enter/exit use transitions + @starting-style instead of keyframes: the first
+   style update starts from the initial state, so the very first frame never
+   flashes the final position. Exit classes are kept by `useAnimatedPresence`
+   for one short frame budget. */
 .motion-overlay {
-  animation: mlens-overlay-in 120ms var(--ease-shell);
+  opacity: 1;
+  transition: opacity var(--duration-enter) var(--ease-out-cubic);
+}
+@starting-style {
+  .motion-overlay {
+    opacity: 0;
+  }
 }
 .motion-overlay-out {
-  animation: mlens-overlay-out 160ms var(--ease-shell) forwards;
+  opacity: 0;
+  transition: opacity var(--duration-exit) var(--ease-out-cubic);
 }
 .motion-dialog {
-  animation: mlens-dialog-in var(--duration-dialog) var(--ease-shell);
+  opacity: 1;
+  transform: scale(1);
   transform-origin: center top;
+  transition:
+    opacity var(--duration-enter) var(--ease-out-cubic),
+    transform var(--duration-enter) var(--ease-out-cubic);
+}
+@starting-style {
+  .motion-dialog {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 .motion-dialog-out {
-  animation: mlens-dialog-out 160ms var(--ease-shell) forwards;
+  opacity: 0;
+  transform: scale(0.98);
+  transition:
+    opacity var(--duration-exit) var(--ease-out-cubic),
+    transform var(--duration-exit) var(--ease-out-cubic);
 }
 .motion-menu {
-  animation: mlens-menu-in var(--duration-menu) var(--ease-shell);
+  opacity: 1;
+  transform: scale(1);
   transform-origin: top center;
+  transition:
+    opacity var(--duration-menu) var(--ease-out-cubic),
+    transform var(--duration-menu) var(--ease-out-cubic);
+}
+@starting-style {
+  .motion-menu {
+    opacity: 0;
+    transform: scale(0.96) translateY(-2px);
+  }
 }
 .motion-menu-out {
-  animation: mlens-menu-out 100ms var(--ease-shell) forwards;
+  opacity: 0;
+  transform: scale(0.98);
+  transition:
+    opacity var(--duration-exit) var(--ease-out-cubic),
+    transform var(--duration-exit) var(--ease-out-cubic);
 }
 .motion-toast {
-  animation: mlens-toast-in 160ms var(--ease-shell);
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--duration-enter) var(--ease-out-cubic),
+    transform var(--duration-enter) var(--ease-out-cubic);
+}
+@starting-style {
+  .motion-toast {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .motion-toast-out {
-  animation: mlens-toast-out 200ms var(--ease-shell) forwards;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--duration-exit) var(--ease-out-cubic),
+    transform var(--duration-exit) var(--ease-out-cubic);
+}
+.motion-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--duration-hover) linear,
+    transform var(--duration-hover) linear;
+}
+@starting-style {
+  .motion-tooltip {
+    opacity: 0;
+    transform: translateY(3px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -795,8 +981,9 @@
   .motion-menu,
   .motion-menu-out,
   .motion-toast,
-  .motion-toast-out {
-    animation-duration: 1ms;
+  .motion-toast-out,
+  .motion-tooltip {
+    transition-duration: 1ms;
   }
 }
 
@@ -873,4 +1060,29 @@ html .font-mono {
 .focus-ring-inset:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--focus-ring-strong);
+}
+
+/* Windows High Contrast / forced-colors mode: restore system-ink outlines for
+   surfaces and chips that otherwise communicate through colour or a hairline
+   alone. */
+@media (forced-colors: active) {
+  .menu-surface,
+  .dialog,
+  .shell-panel,
+  .card-inner,
+  .card-inner-lg {
+    border-color: CanvasText;
+  }
+  .badge,
+  .badge-sm,
+  .kind-outline,
+  .inline-code,
+  .kbd,
+  .status-led {
+    border-color: CanvasText;
+  }
+  .status-pill-dot,
+  .cluster-avatar {
+    outline: 1px solid CanvasText;
+  }
 }

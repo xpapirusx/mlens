@@ -14,6 +14,7 @@ import { podCommandArgv } from "../../lib/command-line";
 import { toast } from "../../design-system/components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { SHORTCUTS, matchesShortcut, terminalCopySpec } from "../../lib/shortcuts";
+import { isForcedLightTheme } from "../../lib/theme";
 
 const RADAR_TERMINAL_THEME = {
   background: "#0b1322",
@@ -872,14 +873,23 @@ function customTerminalFor(colors: Record<string, string>, dark: boolean) {
 }
 
 
-export function TerminalView({ target, active }: { target: TerminalTarget; active: boolean }) {
+export function TerminalView({
+  target,
+  active,
+  onClose,
+}: {
+  target: TerminalTarget;
+  active: boolean;
+  /** Rendered as the header's close button (the welcome page passes this). */
+  onClose?: () => void;
+}) {
   const settings = useSettingsSlice((current) => ({
     terminalCopyOnSelect: current?.terminalCopyOnSelect,
     terminalFontSize: current?.terminalFontSize,
     fontScale: current?.fontScale,
     terminalFontFamily: current?.terminalFontFamily,
     colorTheme: current?.colorTheme,
-    terminalTheme: current?.terminalTheme,
+    terminalThemeOverride: current?.terminalThemeOverride,
     customTheme: current?.customTheme,
     defaultShell: current?.defaultShell,
   }));
@@ -905,7 +915,7 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
   const fontSize = Math.max(6, Math.round((settings?.terminalFontSize ?? 13) * (settings?.fontScale ?? 1)));
   const fontFamily = settings?.terminalFontFamily ?? "DM Mono";
   const themeName = settings?.colorTheme ?? "radar";
-  const terminalMode = settings?.terminalTheme ?? "match";
+  const terminalThemeOverride = settings?.terminalThemeOverride ?? "";
   // The shell applies `.dark` from AppShell; watch it so "match" follows the
   // Light/Dark/System button (and OS changes) without remounting the terminal.
   const [shellDark, setShellDark] = useState(
@@ -923,17 +933,27 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
     ? themes.find((theme) => theme.metadata.name === settings.customTheme)
     : undefined;
   const terminalTheme = useMemo(() => {
+    // An explicit theme for the terminal wins over the app theme (and a user
+    // theme file). Its own forced light/dark variant picks the palette.
+    if (terminalThemeOverride) {
+      // Radar ("Default") is the light/dark pair, so it follows the shell;
+      // the other named themes pin their own variant.
+      const dark =
+        terminalThemeOverride === "radar"
+          ? shellDark
+          : !isForcedLightTheme(terminalThemeOverride);
+      return terminalThemeFor(terminalThemeOverride, "match", dark);
+    }
     if (customTheme) {
-      const wantDark = terminalMode === "dark" || (terminalMode !== "light" && shellDark);
-      const variant = wantDark
+      const variant = shellDark
         ? (customTheme.spec.dark ?? customTheme.spec.light)
         : (customTheme.spec.light ?? customTheme.spec.dark);
-      const darkBase = Boolean(customTheme.spec.dark) && (wantDark || !customTheme.spec.light);
+      const darkBase = Boolean(customTheme.spec.dark) && (shellDark || !customTheme.spec.light);
       if (variant?.terminalColors) return customTerminalFor(variant.terminalColors, darkBase);
       return darkBase ? RADAR_TERMINAL_THEME : LIGHT_TERMINAL_THEME;
     }
-    return terminalThemeFor(themeName, terminalMode, shellDark);
-  }, [customTheme, themeName, terminalMode, shellDark]);
+    return terminalThemeFor(themeName, "match", shellDark);
+  }, [customTheme, themeName, terminalThemeOverride, shellDark]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1186,6 +1206,17 @@ export function TerminalView({ target, active }: { target: TerminalTarget; activ
         >
           <Search className="h-3 w-3" />
         </button>
+        {onClose ? (
+          <button
+            type="button"
+            className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
+            title="Close terminal"
+            aria-label="Close terminal"
+            onClick={onClose}
+          >
+            <X className="h-3 w-3" />
+          </button>
+        ) : null}
         {searchOpen ? (
           <div className="absolute right-2 top-1 z-20 flex items-center gap-1 rounded border border-theme-border bg-theme-surface px-1 py-0.5 shadow-lg">
             <input

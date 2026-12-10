@@ -1,7 +1,9 @@
 # mLens
 
-**mLens is a OpenSource desktop Kubernetes IDE.** One Electron app written
-entirely in TypeScript and React —  kubectl or Helm installation required by end users.
+**mLens is an open-source desktop Kubernetes IDE.** One Electron app written
+entirely in TypeScript and React — **no kubectl, Helm, Docker, Go backend or
+separate server is required**. End users only need a kubeconfig: mLens talks to
+the Kubernetes API itself.
 
 ![mLens cluster catalog](licenses/ide3.png)
 
@@ -18,8 +20,9 @@ its own shell, data layer and UI. See
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · project map and data flows:
   [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) · release history:
   [`CHANGELOG.md`](CHANGELOG.md) · English highlights:
-  [`CHANGELOG.en.md`](CHANGELOG.en.md) · feature tour:
+  [`CHANGELOG.en.md`](CHANGELOG.en.md) · newcomer FAQ:
   [`FEATURES.md`](FEATURES.md) / [`FEATURES_ENG.md`](FEATURES_ENG.md) ·
+  test harness: [`tests/README.md`](tests/README.md) ·
   contributor rules: [`AGENTS.md`](AGENTS.md).
 
 ---
@@ -29,6 +32,10 @@ its own shell, data layer and UI. See
 - **Multi-cluster by design.** Each cluster gets an isolated session with its own
   Kubernetes client, auth context, namespaces, table state, editor tabs and
   terminal PTYs. Switching clusters never disconnects the previous one.
+- **Nothing to install beside it.** Kubernetes API calls, watches, logs, exec and
+  port forwarding are implemented in the app over the HTTPS/WebSocket API, so a
+  day-one user needs only a kubeconfig. kubectl and Helm are optional and matter
+  only for their own workflows in the terminal.
 - **Cross-cluster split screen.** The split button in the cluster strip opens a
   picker: **Split right** shows the second open cluster side by side (vertical
   divider), **Split down** stacks it below (horizontal divider). Both keep two
@@ -37,6 +44,9 @@ its own shell, data layer and UI. See
   right of the table: 1–4 panes in a 2×2 grid, per-pane tab strips with
   drag-to-reorder, drag between panes, middle-click close, Close others / Close
   to the right, Split right / Split down, and a per-pane overflow menu.
+- **Inspect and move fast.** The status-bar CPU/RAM opens a **Performance**
+  panel with User Timing and the per-cluster request governor; every shortcut is
+  rebindable in Settings.
 - **Dense tables.** 36px rows by default (24–52px, with Compact/Standard/
   Comfortable presets), uppercase 12px headers, status language,
   per-column filters, regex search, pinned columns, virtualised rows and paged
@@ -48,8 +58,8 @@ its own shell, data layer and UI. See
   the UI says so; missing metric samples render `–`, never invented values.
 
 New here? Click the **mLens version** in the status bar: the dialog opens the
-changelog, an English release summary, and **Features** tours (Russian and
-English) of everything currently available.
+changelog, an English release summary, and a **Features** FAQ (Russian and
+English) covering what the app can do and how to use it.
 
 ---
 
@@ -58,7 +68,7 @@ English) of everything currently available.
 ### Requirements (development)
 
 - Node.js 22+
-- pnpm 10+ (npm also works, but the lockfile is pnpm)
+- pnpm 12+ (the workspace relies on `allowBuilds`; the lockfile is pnpm)
 - Xcode command line tools on macOS (for the node-pty prebuilt check)
 
 ```bash
@@ -197,10 +207,10 @@ Project settings to fill in before the first tag:
   then set `ELECTRON_MIRROR` in GitLab CI/CD variables to
   `https://nexus.mws-team.ru/repository/kore-public/electron/`.
 
-Run the pipeline from the `v2.8.1` tag with **Run pipeline**: it builds all
+Run the pipeline from the `v3.1.0` tag with **Run pipeline**: it builds all
 platforms, uploads the DMGs/ZIPs, the Windows installer and the Linux
 AppImage/deb plus `SHA256SUMS` to
-`<NEXUS_HOST>/<NEXUS_REPOSITORY>/<NEXUS_PATH>/v2.8.1/`, and creates the GitLab
+`<NEXUS_HOST>/<NEXUS_REPOSITORY>/<NEXUS_PATH>/v3.1.0/`, and creates the GitLab
 release. A manual pipeline from a branch builds the artifacts but never
 publishes.
 
@@ -246,8 +256,9 @@ src/renderer
   the original seeded colour is kept.
 - Cluster tabs, concurrent sessions, and a connecting screen with a real
   three-step checklist (API → namespaces → discovery), percentage and Cancel.
-- Per-cluster **Overview**: nodes ready, pod/workload counts, warning events,
-  CPU/memory capacity, API/CRD surface and quick links into kinds.
+- Per-cluster **Overview**: nodes ready (with a Ready/Not ready segment bar),
+  pod/workload counts, warning events, CPU/memory capacity with used/free bars,
+  API/CRD surface and quick links into kinds.
 
 ### Workspace, tabs and hotbar
 
@@ -256,6 +267,10 @@ src/renderer
   divider (20–80%), close the split from the chip. Closing either pane promotes
   the other.
 - **Editor area** beside the table, starting under the full-width toolbar:
+  - Three layouts (Settings → Layout & position → **Layout style**): *Classic —
+    above* (one strip over the table, default), *Classic — below* (the same strip
+    under the table, above the dock) and *Modern* (per-pane strips + restore
+    tray).
   - 1–4 panes in a 2×2 grid, resizable on the left edge (down to a 240px table).
   - Per-pane tab strips: drag to reorder, drop onto another pane to move,
     middle-click or context menu to close, Close others/right, Split
@@ -352,7 +367,8 @@ src/renderer
   "Ignore server metadata" toggle; Apply still merges live metadata and the
   correct resourceVersion. In edit mode **Diff** compares the draft with the
   baseline (and can reload it from the server), with added/removed line counts
-  and **Revert**.
+  and **Revert**. The editor has syntax highlighting, an optional outline with
+  click-to-jump and IntelliSense for the common Kubernetes fields.
 - **Events** are real Kubernetes events for the object and follow every page;
   timestamps/counts fold `events.k8s.io/v1` (`series`, `eventTime`) and core
   `v1` like `kubectl get events`. The tab is hidden while the object has no
@@ -365,7 +381,11 @@ src/renderer
   clicking a node opens it and stays on the Map tab.
 - Status badges and condition cards explain themselves through tooltips with
   conditions sorted newest-first, reason/message, relative age and the exact
-  `lastTransitionTime`.
+  `lastTransitionTime`. Status surfaces use a pill with a solid status circle
+  (check / warning / cross), and measurements with more than two steps —
+  TLS certificate expiry, policy findings — follow a three-step severity ramp
+  (red → orange → amber). Pod container readiness, workload replicas and Job
+  pods open their Status card with a stacked segment bar when the counts split.
 - **Helm releases** are synthetic rows parsed from `owner=helm` Secrets — no Helm
   binary required. The drawer shows the revision timeline (view any revision,
   compare manifests/values as a Monaco diff, rollback), stored release notes,
@@ -390,14 +410,19 @@ src/renderer
 
 - Themes: Default (light/dark/system), Dracula, Teal, Proton, Synthwave '84, Dark
   Islands, GitHub, GitHub Light, White, Night Owl, Material, One Dark Pro, One
-  Dark, Catppuccin (Mocha), Jellybeans, Adwaita, Copilot, Min, Aura, Slack
-  Aubergine, Bluloco Dark, Om Theme and Vim — each with its own editor theme and
-  terminal palette. The theme picker applies a theme immediately on click.
-- UI font: any bundled family — DM Sans, Ubuntu, Tinos, DM Mono, Ubuntu Mono,
-  JetBrains Mono, Fira Code, Source Code Pro — or System UI; font scale,
-  terminal and editor font/size (bundled families plus installed Menlo, Monaco,
-  SF Mono), editor minimap/tab size, local or UTC time, table row height
-  (24–52px), syntax-highlighted YAML editor and configurable refresh interval.
+  Dark, Catppuccin, Jellybeans, Ayu, Ayu Mirage, Graphite, Solarized, High
+  Contrast, Adwaita, Copilot, Min, Aura, Slack, Bluloco Dark, Om Theme, Vim,
+  T Theme / T Black, TG Theme / TG Black and M Theme / M Black — each with its
+  own editor theme and terminal palette. The theme picker applies a theme
+  immediately on click.
+- **Your own themes**: YAML/JSON files in the `themes` folder of the app data
+  directory (`mlens.app/v1`, light/dark variants, live reload), imported and
+  exported from the Appearance gallery. Colour tokens only — fonts, spacing and
+  shell geometry stay fixed.
+- Per-surface overrides: YAML, the terminal and logs can each use a different
+  theme from the app; the accent colour, font scale, UI/terminal/editor fonts,
+  editor minimap/tab size, log font size, local or UTC time, table row height
+  (24–52px) and the global corner style are all configurable.
 - **Reset to defaults** in Settings restores all preferences; imported
   kubeconfig sources are kept so the catalog is not emptied.
 
@@ -414,6 +439,9 @@ src/renderer
   `0600` permissions under the app data directory.
 - Cluster removal only hides entries from the catalog; it never rewrites or
   deletes a kubeconfig file.
+- Settings → **My permissions** runs a `SelfSubjectRulesReview` for the current
+  identity and namespace and warns about wildcard or incomplete results, so you
+  can see what the kubeconfig actually allows.
 
 ---
 
@@ -430,8 +458,11 @@ src/renderer
 - Write actions are pre-filtered by RBAC through `SelfSubjectAccessReview`; an
   action the current identity cannot perform is disabled with an explanation
   instead of failing after the click.
-- No automated test suite yet; the app is validated by typechecking, production
-  builds and manual smoke tests against real clusters.
+- Automated coverage is partial: Vitest covers pure renderer utilities and
+  Playwright covers the critical API path against a throwaway minikube
+  (see [`tests/README.md`](tests/README.md)); UI gestures outside that scope are
+  verified manually. Run `pnpm typecheck`, `pnpm build`, `pnpm test:unit` and
+  `pnpm test:e2e:local` before shipping.
 
 ---
 

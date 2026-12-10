@@ -131,6 +131,10 @@
   --status-orange-text: light-dark(#c2410c, #fdba74);
   --status-orange-bg: light-dark(rgba(249, 115, 22, 0.12), rgba(249, 115, 22, 0.2));
   --status-orange-border: light-dark(rgba(249, 115, 22, 0.28), rgba(249, 115, 22, 0.35));
+  /* Glyph colour inside a filled status circle (StatusPill, SegmentBar
+     segments): white on the deep light-mode fills, near-black ink on the
+     bright dark-mode fills. */
+  --status-on-fill: light-dark(#ffffff, #0c0f13);
   /* Saturated fills for charts, bars and LEDs (text tones are darker/lighter
      than the fill colour on purpose). */
   --status-success-fill: light-dark(#16a34a, #22c55e);
@@ -162,6 +166,18 @@
   --bg-hover: light-dark(#e6ebf2, #222a34);
   --bg-active: light-dark(#dde4ee, #2a3441);
 
+  /* Interaction overlays (ink-alpha recipe): one hover/active pair that
+     blends ink over the surface — dark ink in light mode, light ink in dark.
+     Unlike the solid --bg-hover/--bg-active chrome tints, an overlay works on
+     any elevation (transparent rows, icon buttons, cards) and follows user
+     themes automatically because it derives from --text-primary. Dark mode
+     carries more alpha: light ink on a near-black surface needs a stronger
+     mix to read as a hover (8% light vs 13% dark). */
+  --overlay-hover: color-mix(in srgb, var(--text-primary) light-dark(8%, 13%), transparent);
+  --overlay-active: color-mix(in srgb, var(--text-primary) light-dark(15%, 22%), transparent);
+  /* Disabled controls: explicit tokens, never a faded hover. */
+  --bg-disabled: color-mix(in srgb, var(--text-primary) 8%, var(--bg-surface));
+
   /* Text */
   --text-primary: light-dark(#12161c, #f2f4f7);
   --text-secondary: light-dark(#4c5665, #c2c9d4);
@@ -191,6 +207,23 @@
   --selection-bg-strong: color-mix(in srgb, var(--color-brand) 16%, transparent);
   --selection-text: var(--accent-text);
   --selection-border: color-mix(in srgb, var(--color-brand) 28%, transparent);
+
+  /* Button category states (lean set).
+     Every class in components.css reads its hover/active through these, so
+     a theme restyles buttons in one place instead of per-rule. */
+  --btn-brand-bg: var(--color-brand);
+  --btn-brand-bg-hover: var(--color-brand-light);
+  --btn-brand-bg-active: light-dark(var(--color-brand-light), var(--color-brand));
+  --btn-secondary-bg: var(--bg-surface);
+  --btn-secondary-bg-hover: var(--bg-hover);
+  --btn-secondary-border: var(--border-default);
+  --btn-secondary-border-hover: var(--border-light);
+  --btn-ghost-bg-hover: var(--overlay-hover);
+  --btn-subtle-bg: var(--bg-elevated);
+  --btn-subtle-bg-hover: var(--bg-hover);
+  --btn-danger-bg: var(--danger-bg);
+  --btn-danger-bg-hover: var(--danger-bg-hover);
+  --btn-danger-border: var(--danger-border);
 
   /* Glow */
   --glow-brand: color-mix(in srgb, var(--color-brand) 18%, transparent);
@@ -234,7 +267,7 @@
   --scrollbar-thumb-hover: light-dark(#aeb9c8, #3b4858);
 
   /* Shell metrics (Freelens-inspired desktop chrome, Paper/Graphite scale) */
-  --shell-topbar-height: 36px;
+  --shell-topbar-height: 39px;
   --shell-hotbar-width: 75px;
   --shell-hotbar-icon: 40px;
   /* Tiles never outgrow the rail: at a 30px rail the strip is an icon strip. */
@@ -251,14 +284,18 @@
 
   /* Motion */
   --ease-shell: cubic-bezier(0.32, 0.72, 0, 1);
-  --duration-hover: 120ms;
+  /* Out-cubic ease: quick start, long gentle settle. */
+  --ease-out-cubic: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --duration-hover: 100ms;
+  --duration-enter: 200ms;
+  --duration-exit: 100ms;
   --duration-disclosure: 300ms;
-  --duration-menu: 140ms;
-  --duration-dialog: 220ms;
+  --duration-menu: 160ms;
+  --duration-dialog: 200ms;
   --duration-drawer: 300ms;
   --duration-dock: 150ms;
   --duration-hover-reveal-in: 200ms;
-  --duration-hover-reveal-out: 120ms;
+  --duration-hover-reveal-out: 100ms;
   --delay-hover-intent: 60ms;
 }
 

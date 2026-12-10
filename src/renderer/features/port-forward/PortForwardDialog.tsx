@@ -141,7 +141,7 @@ export function StartPortForwardDialog({
       onStarted?.();
       onClose();
     } catch (error) {
-      toast.error("Cannot start port forward", errorText(error));
+      toast.error("Could not start port forward", errorText(error));
     } finally {
       setBusy(false);
     }
@@ -301,7 +301,7 @@ export function PortForwardsPanel({
       setForwards((current) => current.filter((entry) => entry.id !== id));
       toast.success("Port forward stopped");
     } catch (error) {
-      toast.error("Cannot stop port forward", errorText(error));
+      toast.error("Could not stop port forward", errorText(error));
     }
   };
 
@@ -326,7 +326,7 @@ export function PortForwardsPanel({
       {error ? (
         <div className="mb-3">
           <InlineError
-            title="Cannot read active port forwards"
+            title="Could not read active port forwards"
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setNonce((value) => value + 1)}>

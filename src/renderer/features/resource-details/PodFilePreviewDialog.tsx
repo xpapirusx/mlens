@@ -179,7 +179,7 @@ export function PodFilePreviewDialog({
       <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
         {error ? (
           <InlineError
-            title="Cannot read the file"
+            title="Could not read the file"
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>

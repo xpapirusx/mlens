@@ -161,7 +161,7 @@ export function YamlTab({
       setBaseline(objectYaml(live, { ignoreServerMetadata }));
       toast.success("Baseline reloaded", "The draft is compared against the current server object.");
     } catch (error) {
-      toast.error("Cannot reload the baseline", errorText(error));
+      toast.error("Could not reload the baseline", errorText(error));
     }
   };
 
@@ -230,6 +230,7 @@ export function YamlTab({
             <ListTree className="h-3 w-3" />
             Outline
           </Button>
+
           <Button
             size="xs"
             variant="ghost"

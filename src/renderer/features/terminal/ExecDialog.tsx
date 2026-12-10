@@ -132,7 +132,7 @@ export function ExecDialog({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      toast.error("Cannot access the clipboard");
+      toast.error("Could not access the clipboard");
     }
   };
 

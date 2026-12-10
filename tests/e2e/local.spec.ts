@@ -35,6 +35,8 @@ test("L-01: first launch seeds kubeconfig and persists settings", async () => {
   const root = path.dirname(app.profile);
   await app.close({ keepProfile: true });
   app = await launchApp({ root, kubeconfigPath: app.kubeconfigPath });
+  await expect(app.page.getByTestId("welcome-page")).toBeVisible();
+  await app.page.getByRole("button", { name: "Browse Clusters in Catalog" }).click();
   await expect(app.page.getByText("p0-unreachable").first()).toBeVisible();
   expect(await mlens<any>(app.page, ["settings", "get"]).then((s) => s.fontScale)).toBe(1.05);
 });

@@ -1,149 +1,183 @@
-# mLens features
+# mLens — frequently asked questions
 
-A practical tour for a first launch. mLens is a desktop Kubernetes IDE: connect
-a kubeconfig, open a cluster from the catalog, and work from one window.
+A short newcomer's guide: what mLens can do and how to use it. mLens is a
+desktop Kubernetes IDE — one kubeconfig, one cluster catalog, tables, details,
+logs and terminals in a single window.
 
-## First launch
+## Getting started
 
-- Import a kubeconfig from the catalog, paste YAML, or point mLens at a folder.
-  Any file is parsed; only files with at least one context are accepted.
-- Kubeconfig sources are merged from settings, `KUBECONFIG` and optional sync
-  folders. Files added by the scanner are removed when they disappear; your own
-  files are never rewritten.
-- Connect several clusters at once. Each keeps its own namespaces, table state,
-  editor tabs, terminals and watches.
-- Press ⌘K / Ctrl+K for the command palette, ⌘B to collapse the sidebar, and ?
-  for the full shortcut list. Hints and the overlay spell the keys of your OS:
-  ⌘ on macOS, Ctrl on Windows and Linux.
+- **What do I need to start?** A kubeconfig file. No kubectl, helm or mLens
+  server is required — the app talks to the API itself.
+- **How do I connect a cluster?** Open **Catalog** → **Paste kubeconfig** (paste
+  YAML) or **Import kubeconfig** (a file), then click the cluster in the table.
+- **Why did my file not appear?** mLens accepts any file but parses it: it needs
+  valid YAML and at least one context. Invalid files are rejected with a reason
+  while the other selections are still imported.
+- **Where do clusters come from?** Configured paths, the `KUBECONFIG`
+  environment variable and optional sync folders (Settings → Kubeconfig
+  sources).
+- **What is the Welcome screen?** **Browse Clusters in Catalog** opens the
+  cluster list; **Open a Terminal** starts a local shell with no cluster context.
+- **Can I keep several clusters open?** Yes. Each has its own namespaces, table
+  state, tabs, terminals and watches.
 
-## Clusters and windows
+## Window and clusters
 
-- **Cluster tabs** with status, colour and drag-to-reorder.
-- **Cross-cluster split** right or down, with a draggable 20–80% divider.
-- A **hotbar** of favourite clusters with pages, folders, custom names, colours,
-  status LEDs and a resizable rail.
-- The catalog shows connected clusters first and supports status, name, recent
-  and kubeconfig-source sorting.
+- **How do I switch clusters?** The tab strip under the top bar, the **hotbar**
+  on the left, or `⌘K` / `Ctrl+K`.
+- **How do I pin favourites?** Star a cluster in the catalog to put it in the
+  hotbar. Right-click a tile to rename it, colour it or move it into a folder.
+- **How do I compare two clusters side by side?** The split button in the tab
+  strip → pick a cluster; direction (right/down) and the divider are in the same
+  menu.
+- **How do I get more screen space?** `⌘B` / `Ctrl+B` collapses the resource
+  catalog; the eye button in the tab strip hides the hotbar.
+- **Where do I move panels?** Settings → **Layout & position**: cluster tabs,
+  hotbar and resource catalog placement, plus the resource-tab layout style.
+- **A cluster disappeared from the catalog — was it deleted?** No. Removing from
+  the catalog only hides it; the **Removed** view restores it, and mLens never
+  edits your kubeconfig.
 
-## Resource catalog and tables
+## Tables and search
 
-- Live watches for resources, with polling as a fallback. Large inventories page
-  through continue tokens and keep existing rows visible during a scope change.
-- Search by name, label keys/values, annotation keys/values or a regular
-  expression; combine Problems and per-column filters in one pass.
-- Pinned columns, resizable columns, column visibility, sort persistence and
-  compact/standard/comfortable density presets.
-- Double-click a column header to fit that column to its title and values, so
-  names stop truncating; a second double-click restores the previous width.
-  Sorting has its own arrow button next to the column label, so resizing never
-  re-sorts.
-- Table keyboard model: arrows, Home/End, PageUp/PageDown, Enter, Space, ⌘A and
-  Shift range selection.
-- Long names, UIDs, paths and image digests truncate in the middle; hover or
-  copy for the full value.
-- Bulk actions for Delete, Labels and Annotate; Diff for two selected rows and
-  cross-cluster Compare.
+- **How do I find a pod by name, IP or label?** The search box above the table.
+  **All fields** matches name, namespace, UID, labels and kind-specific fields;
+  the **labels**/**annotations** toggles search keys and `key=value`.
+- **Is there a regex?** Yes — the `.*` button next to the search box. An invalid
+  expression is highlighted in red.
+- **How do I show only unhealthy resources?** The **Problems** toggle keeps
+  warning/error rows.
+- **How do I filter a single column?** The funnel in the column header (or the
+  **Filter by** buttons, if enabled in Settings → Tables).
+- **This column is too wide.** Double-click its header to fit the title and the
+  values; a second double-click restores the previous width.
+- **How do I change density?** Settings → **Tables** → Compact / Standard /
+  Comfortable (or a custom combination).
+- **How do I select many rows?** The header checkbox selects visible rows, `⌘A` /
+  `Ctrl+A` selects all, Shift selects a range. A bulk-action bar appears below.
+- **What can I do with the selection?** Delete, Labels, Annotate, Copy names,
+  Diff (exactly two rows of the same kind) and Compare across clusters.
+- **How do I narrow the list to a namespace?** The namespace picker in the
+  toolbar (several at once work too). Clicking a namespace cell scopes the table
+  to it.
 
-## Resource details
+## Looking at a resource
 
-- The editor area holds resource tabs in 1–4 panes with per-pane history,
-  drag-to-move, split right/down, close others and an overflow menu.
-- Tabs: **Overview**, **Details**, **Events**, **Related**, **Map**, **Metrics**,
-  **YAML**, **Files** (Pods) and **Logs** where applicable.
-- Overview surfaces kind-specific facts: workload rollout, Service endpoints,
-  Ingress routes, PVC consumers, Node capacity and Pod settings.
-- Details includes labels and annotations with safe removal, owner chain,
-  conditions, containers, security context and full spec/status properties.
-- Overview and Details share one inset; plain values expose a hover **Copy**
-  button, and the previous/next open-resource arrows are opt-in in
-  Settings → Details. The status badge next to the kind can be hidden there too,
-  and the namespace badge can move between the kind and the name. The namespace
-  scope is remembered per cluster. **Settings → Resource views** controls the
-  Details and Overview section order/visibility and tabs per kind.
-- Related follows owners, services, referenced ConfigMaps/Secrets and workloads;
-  Map draws the same relationships as a graph.
-- Events are fetched for the whole object history and match
-  `kubectl get events` ordering/counts.
+- **Where does a resource open?** In the editor area on the right: 1–4 panes,
+  each with its own tabs and history. The table stays visible.
+- **Which tabs exist?** **Overview**, **Details**, **Events**, **Related**,
+  **Metrics**, **YAML**; Pods add **Logs** and **Files**, and **Map** can be
+  enabled in settings.
+- **What is in Overview?** The facts that matter for the kind: workload rollout
+  and replicas, Service endpoints and ports, Ingress routes, PVC consumers, Node
+  capacity, Pod settings.
+- **Where is the YAML?** The **YAML** tab (Monaco). The pencil in the header
+  opens it in the bottom dock when Settings → Editor → YAML in dock is on.
+- **How do I hide sections I don't need?** Settings → **Resource views**:
+  order, visibility and enabled tabs per kind.
+- **Who owns this resource?** Details → **Controlled By** and the **Owner chain**
+  (Pod → ReplicaSet → Deployment); every level is clickable.
+- **What do Related and Map show?** Owners, Services, ConfigMaps/Secrets, volumes
+  and node pods. Related lists them, Map draws the same relationships as a graph.
+- **Why is Events empty?** The tab stays hidden until the object has events; it
+  re-checks in the background and appears once something happens.
 
-## Work with resources
+## Changing resources
 
-- YAML apply with multi-document/List support and a server dry-run first.
-- YAML editing in the right pane or bottom dock, with draft-vs-baseline Diff,
-  Revert, Compare with server and draft persistence across tab/resource switches.
-  Outline with click-to-jump (collapsed by default) and IntelliSense for common
-  Kubernetes fields.
-- Scale, restart, pause/resume, suspend, CronJob trigger, Set image, Delete with
-  propagation/force/finalize modes.
-- Create is a menu: **Guided create**, **From snippet** (Deployment, Service,
-  Ingress, ConfigMap, Secret, CronJob, Namespace) or blank YAML.
-- Labels and annotations presets, bulk stamping, and per-key removal from Details.
-- Details → Metadata shows **Controlled By** (`kind/name` links), **Managed
-  Fields**, finalizers as chips, a clickable namespace and an Age rel/abs toggle;
-  the table highlights the selected row, sorting and watch updates.
-- Row actions reveal on hover with an intent delay; protocols and ports use
-  dedicated badge tones; Helm values/manifests open in the lightweight
-  CodeViewer; Node Capacity marks exact and unavailable values.
+- **How do I edit YAML?** The **YAML** tab → **Edit**, or the pencil in the
+  header (bottom dock). **Diff** compares the draft with the baseline and
+  **Revert** restores it; Apply runs a server-side dry run first.
+- **How do I create something?** **Create** in the toolbar: **Guided create**
+  (a form), **From snippet** (Deployment, Service, Ingress, ConfigMap, Secret,
+  CronJob, Namespace) or blank YAML in the dock.
+- **How do I scale, restart or pause?** The header buttons or the row menu:
+  Scale, Restart, Pause/Resume, Suspend/Resume, Trigger (CronJob), Set image.
+- **Is deleting safe?** Delete always asks for confirmation. Force delete
+  (grace 0) and Force finalize need an explicit acknowledgement.
+- **A button is disabled — is that a bug?** No: mLens checks permissions and
+  disables the action with an explanation instead of failing after the click.
+- **Can I label many resources at once?** Yes: select rows → **Labels** /
+  **Annotate**. Presets (`key=value`) are managed in Settings → Labels &
+  annotations.
 
 ## Logs
 
-- Pod logs stream into the bottom dock or the details pane; the level chips,
-  badges and text use a vivid ERROR/WARN/INFO/DEBUG ramp while the surface follows
-  the selected theme (White, Black, GitHub Light, Dracula and user themes).
-- Structured JSON, logfmt and zap-console lines collapse into summaries and
-  expand into field trees; values can filter the stream.
-- Find in logs with regex, case, only/hide modes; stack traces are grouped and
-  expandable; ANSI colours, timestamps and wrap are toggleable.
-- Independent log font size (11–18px), previous-container logs, copy and
-  download, follow/pause and a frozen reading window.
+- **Where are pod logs?** The **Logs** action in the pod header (or the Logs tab)
+  — in the bottom dock or the details pane.
+- **How do I search them?** `⌘F` / `Ctrl+F` inside logs: regex, case sensitivity
+  and three modes — highlight, only matches, hide matches.
+- **Are JSON logs readable?** Yes: structured lines collapse into a summary and
+  expand into a field tree; clicking a value filters the stream.
+- **How do I keep my place while new lines arrive?** Scroll up — the window
+  freezes and shows "N new lines"; scrolling down resumes follow.
+- **Can I copy or download?** Yes — Copy and Download in the log toolbar.
+- **Previous container logs?** The Previous toggle covers the previous instance.
 
 ## Terminal, exec and files
 
-- Local shell tabs with a generated kubeconfig pinned to the active context.
-- Pod exec/attach with an argv editor, container picker (app, init, ephemeral),
-  shell probe and real exit codes.
-- Pod Files: browse, open a read-only Monaco preview (2 MiB cap), download a file
-  or a folder as `.tar.gz` through `pods/exec` — no kubectl required.
-- Debug a Pod by adding an ephemeral container and opening a shell.
+- **How do I open a local shell?** `⌘T` / `Ctrl+T` (or `+` in the dock). The
+  shell gets its own kubeconfig pinned to the active context and namespace.
+- **A shell for a specific cluster/namespace?** `⌘⇧T` / `Ctrl+Shift+T` — the
+  launcher offers a local shell or pod exec with an explicit context.
+- **How do I get into a container?** Pod → **Exec**: container (app, init,
+  ephemeral) and command (bash → ash → sh by default). The real exit code is
+  reported.
+- **Can I browse files in a pod?** Pod → **Files**: navigate, Open (read-only, up
+  to 2 MiB), Download a file or a folder as `.tar.gz`. It needs `sh`, `base64`,
+  `stat` and `tar` in the container — like `kubectl cp`; distroless images won't
+  work.
+- **What if the pod has no shell?** **Debug** adds an ephemeral container and
+  opens a console in the dock.
 
-## Networking and cluster operations
+## Networking and nodes
 
-- Port forward a Pod or Service; choose a random free local port, open it in
-  the browser, and keep Service forwards alive across rollouts.
-- Cordon/uncordon, drain and a debug shell for Nodes.
-- My permissions: a SelfSubjectRulesReview for the current identity and
-  namespace, with wildcard/incomplete warnings.
-- Resource actions respect permissions: actions the identity cannot perform
-  (Delete, Scale, Restart, Labels, …) are disabled with an explanation instead
-  of failing after the click.
-- Resource quotas, limit ranges, leases, webhooks and admission policies are
-  first-class catalog resources.
+- **How do I forward a port?** Pod or Service → **Forward**: a free local port is
+  chosen automatically and the address opens in the browser. Service forwards
+  survive rolling updates.
+- **Where is the list of forwards?** The **Port forwards** panel in the top bar —
+  across clusters, with one-click stop.
+- **How do I take a node out of rotation?** Node → **Cordon**, and **Uncordon**
+  to return it. **Drain** previews the eviction plan before it runs.
+- **What am I allowed to do here?** Settings → **My permissions**
+  (`SelfSubjectRulesReview`) for the current identity and namespace, with
+  wildcard and incomplete-review warnings.
 
-## Helm
+## Helm, metrics, appearance
 
-- Releases are read from the cluster's Helm Secrets — no Helm binary required.
-- Revision timeline, manifest/values diff, stored notes, hooks and resources.
-- Rollback; optional Helm CLI for chart upgrade/reinstall.
+- **Do I need the Helm CLI?** Not for reading: releases come from Helm Secrets —
+  revision history, manifest/values diff, notes, hooks, rollback. The CLI is only
+  needed for upgrade/reinstall (Settings → Helm).
+- **Why is there no CPU/Memory?** It is the optional `metrics-server`. Without
+  it, columns and charts show `–`, never zeros — nothing is invented.
+- **Is there metric history?** Only what mLens collects itself (about an hour on
+  the 15m/1h charts). There is no Prometheus history.
+- **How do I change the theme?** Settings → **Appearance**: 30+ themes, a
+  gallery with previews, and your own YAML themes. YAML, the terminal and logs
+  can each use a different theme.
+- **Bigger text for reading?** Settings → Appearance → **Font size** (0.5–2.0).
+  Log size has its own setting.
+- **What do the status colours mean?** Meaning only: green is healthy, amber is a
+  warning, red is an error, blue is information, plus orange for intermediate
+  risk (certificate expiry, policy findings).
 
-## Metrics
+## Keyboard shortcuts
 
-- metrics-server is optional. CPU/Memory columns appear when the API is present;
-  missing samples render `–`, never zero.
-- Cluster charts (15m/1h), per-Node and per-Pod Metrics tabs, container usage
-  bars with requests/limits.
-- The Cluster overview combines node history, proportions, quotas and health.
+- `⌘K` / `Ctrl+K` — command palette (clusters, resources, actions).
+- `⌘T` — new local terminal; `⌘⇧T` — context launcher.
+- `⌘B` — collapse the resource catalog; `⌘⇧B` — minimise the details area.
+- `⌘W` — close the resource tab (or the cluster tab when none is open).
+- `⌘F` — search: catalog, table, logs or terminal.
+- `?` — every shortcut; any combo can be rebound in Settings → **Shortcuts**.
 
-## Appearance and accessibility
+## Safety and limits
 
-- 30+ themes plus user YAML themes with light/dark variants and live reload.
-- Accent colour override with contrast-safe labels; theme gallery previews.
-- Font scale, font family, editor/terminal/log font sizes and table density.
-- Global corner style, squared/soft/round.
-- Keyboard focus ring, reduced-motion support, labelled tables and tooltips;
-  status is never communicated by colour alone.
-
-## Safety
-
-- Delete and destructive node actions ask for confirmation; force delete and
-  finalize have explicit acknowledgement.
-- Credentials stay in the main process; the renderer uses a typed preload API.
-- mLens never modifies the user's kubeconfig; terminal shells get a pinned copy.
+- **Where do credentials go?** Nowhere: they stay in the main process and the
+  renderer only gets a typed API. Tokens and certificates never reach the UI.
+- **Does mLens modify my kubeconfig?** No. Terminal shells get a separate 0600
+  copy, and sync only removes files it added itself.
+- **What does mLens not do?** No extensions, no Prometheus history, no
+  multi-window, no GitOps or audit views, no cluster topology. When an
+  integration is missing (metrics-server, policy engine, Helm CLI) the UI says so
+  and offers the action instead of drawing zeros.
+- **Do I need the CLIs?** No. kubectl and helm matter only for your own terminal
+  workflows.

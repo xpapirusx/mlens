@@ -47,7 +47,7 @@ export function EventsTab({
     return (
       <div className="p-4">
         <InlineError
-          title="Cannot load events"
+          title="Could not load events"
           message={error}
           action={
             <Button size="sm" variant="secondary" onClick={onRetry}>

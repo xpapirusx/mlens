@@ -32,7 +32,7 @@ export function LogsDockTab({
   if (data.error) {
     return (
       <div className={cn("p-3", !active && "hidden")}>
-        <InlineError title="Cannot load this resource" message={data.error} />
+        <InlineError title="Could not load this resource" message={data.error} />
       </div>
     );
   }

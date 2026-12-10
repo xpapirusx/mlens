@@ -8,8 +8,6 @@ export type ThemeMode = "light" | "dark" | "system";
 /** Global corner style: square, the default soft scale, or extra rounding. */
 export type CornerStyle = "square" | "soft" | "round";
 /** Terminal palette: follow the shell theme, or force dark/light. */
-export type TerminalThemeMode = "match" | "dark" | "light";
-export type LogThemeMode = "match" | "dark" | "light";
 export type ColorTheme =
   | "radar"
   | "dracula"
@@ -573,8 +571,17 @@ export type CatalogCountsMode = "active" | "none" | "all";
 /** Cluster overview presentation: cards or a compact list. */
 export type OverviewStyle = "cards" | "compact";
 
-/** Classic: resource tabs in a top strip. Modern: tabs inside each details pane. */
-export type LayoutStyle = "classic" | "modern";
+/** Classic tabs live in one strip (above or below the table); modern keeps them in the panes. */
+export type LayoutStyle = "classic" | "classic-down" | "modern";
+
+/** Where the cluster hotbar rail sits in the shell. */
+export type HotbarPosition = "left" | "right" | "bottom";
+
+/** Side of the cluster frame occupied by the resource catalog sidebar. */
+export type SidebarPosition = "left" | "right";
+
+/** Whether the open-cluster tab strip sits above or below the cluster frame. */
+export type ClusterTabsPosition = "top" | "bottom";
 
 /** Regex → colour rule for cluster avatars/tiles (checked top to bottom). */
 export interface ClusterColorRule {
@@ -659,6 +666,25 @@ export interface AppMetrics {
   memoryBytes: number;
 }
 
+/** Per-API-server request budget counters, shown by the performance panel. */
+export interface RequestGovernorStats {
+  server: string;
+  inFlight: number;
+  queued: number;
+  started: number;
+  completed: number;
+  failed: number;
+  throttled: number;
+  lastMs: number;
+  avgMs: number;
+  maxMs: number;
+  retryAfterMs: number;
+}
+
+export interface AppPerfStats {
+  governors: RequestGovernorStats[];
+}
+
 /** Result of checking the configured local shell binary. */
 export interface ShellPathStatus {
   path: string;
@@ -728,6 +754,16 @@ export interface AppSettings {
   clusterOverviewStyle: OverviewStyle;
   /** Resource-tab placement: classic top strip (default) or modern pane tabs. */
   layoutStyle: LayoutStyle;
+  /** Cluster hotbar rail: left (default), right or a horizontal bottom bar. */
+  hotbarPosition: HotbarPosition;
+  /** Show the hotbar at all; the tab strip keeps a show/hide button. */
+  hotbarVisible: boolean;
+  /** Height of the horizontal bottom hotbar in px; ignored by side rails. */
+  hotbarHeight: number;
+  /** Resource catalog sidebar side inside a cluster: left (default) or right. */
+  sidebarPosition: SidebarPosition;
+  /** Open-cluster tab strip above (default) or below the cluster frame. */
+  clusterTabsPosition: ClusterTabsPosition;
   /** Manual colour per cluster (hotbar context menu); wins over regex rules. */
   clusterColors: Record<ClusterId, string>;
   /** Custom hotbar tile name per cluster; empty means derive from the name. */
@@ -781,10 +817,12 @@ export interface AppSettings {
   liveWatch: boolean;
   terminalFontSize: number;
   terminalFontFamily: string;
-  /** Terminal colour palette: match the shell, or force dark/light. */
-  terminalTheme: TerminalThemeMode;
-  /** Pod log viewer palette: match the shell, or force dark/light. */
-  logTheme: LogThemeMode;
+  /** Named theme override for the terminal palette; empty = app theme. */
+  terminalThemeOverride: ColorTheme | "";
+  /** Named theme override for logs; empty = app theme. */
+  logThemeOverride: ColorTheme | "";
+  /** Named theme override for YAML/Monaco; empty = app theme. */
+  yamlThemeOverride: ColorTheme | "";
   /** Pod log text size in px before the global font scale is applied. */
   logFontSize: number;
   defaultShell?: string;
@@ -807,6 +845,13 @@ export interface AppSettings {
   tableRowHeight: number;
   /** Font size for the resource table toolbar (namespace, search, kind, Live/poll). */
   tableToolbarFontSize: number;
+  /** Width of the table search box in px; global across clusters. */
+  tableSearchWidth: number;
+  /**
+   * Width of the namespace scope picker in px; global across clusters.
+   * 0 keeps the content-sized button (auto).
+   */
+  tableNamespaceWidth: number;
   /** Row and column-header font size in resource tables (global font scale still applies). */
   tableTextSize: number;
   /** `apiVersion|kind` → the details action strip is collapsed. */
@@ -829,6 +874,8 @@ export interface AppSettings {
   tableFilterButtons: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
   fontScale: number;
+  /** Per-command keyboard overrides (`palette` → `Mod+Shift+K`); empty = disabled. */
+  shortcutOverrides: Record<string, string>;
   /** UI font family: "DM Sans", "Ubuntu" or "System UI". */
   uiFontFamily: string;
   /** YAML/Monaco editor. */

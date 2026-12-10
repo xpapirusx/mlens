@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
 import type { PolicyResourceResponse } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
+import { severityClass } from "../../lib/status";
 import { DetailSection } from "./DetailSections";
 
 /**
@@ -64,14 +65,17 @@ function usePolicyResource(
   return state;
 }
 
+// Policy findings speak the severity ramp (decisions.md D9): fail is
+// critical (red), error high (orange), warn medium (amber), skip unknown.
+// The mapping comes from lib/status.ts — no hand-picked tones here.
 function resultTone(result: string): { cls: string; label: string } {
   switch (result.toLowerCase()) {
     case "fail":
-      return { cls: "status-unhealthy", label: "Fail" };
+      return { cls: severityClass("critical"), label: "Fail" };
     case "warn":
-      return { cls: "status-degraded", label: "Warn" };
+      return { cls: severityClass("medium"), label: "Warn" };
     case "error":
-      return { cls: "status-alert", label: "Error" };
+      return { cls: severityClass("high"), label: "Error" };
     case "skip":
       return { cls: "status-unknown", label: "Skipped" };
     default:

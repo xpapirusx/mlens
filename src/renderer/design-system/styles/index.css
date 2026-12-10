@@ -230,6 +230,27 @@ mark.log-highlight {
   background: var(--border-default);
 }
 
+/* The same rail laid out horizontally at the bottom of the shell. */
+.hotbar-scroll-x {
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.hotbar-scroll-x:hover {
+  scrollbar-color: var(--border-default) transparent;
+}
+.hotbar-scroll-x::-webkit-scrollbar {
+  height: 0.4em;
+  background: transparent;
+}
+.hotbar-scroll-x::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 0.2em;
+}
+.hotbar-scroll-x:hover::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+}
+
 /* ── Window dragging ─────────────────────────────────────────────────────────
    The whole shell is a drag region so the window can be moved from any
    chrome/background area. Interactive controls, table rows, scroll areas,

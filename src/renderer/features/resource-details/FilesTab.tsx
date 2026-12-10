@@ -28,6 +28,7 @@ import {
   rememberPath,
 } from "../../lib/pod-file-memory";
 import { PodFilePreviewDialog } from "./PodFilePreviewDialog";
+import { useInView } from "../../lib/use-in-view";
 
 const ROW_GRID = "grid-cols-[minmax(0,1fr)_70px_92px_52px_56px]";
 
@@ -74,8 +75,10 @@ export function FilesTab({
   const [download, setDownload] = useState<{ name: string; requestId: string } | null>(null);
   const [preview, setPreview] = useState<{ entry: PodFileEntry; path: string } | null>(null);
   const crumbsRef = useRef<HTMLDivElement | null>(null);
+  const { ref: rootRef, inView } = useInView<HTMLDivElement>();
 
   useEffect(() => {
+    if (!inView) return;
     let disposed = false;
     setAllContainers([]);
     setContainer("");
@@ -113,7 +116,7 @@ export function FilesTab({
     return () => {
       disposed = true;
     };
-  }, [clusterId, namespace, pod, containersNonce, initSignature]);
+  }, [clusterId, namespace, pod, containersNonce, initSignature, inView]);
 
   // A container switch is a different filesystem: move to its last directory.
   const chooseContainer = (next: string) => {
@@ -129,7 +132,7 @@ export function FilesTab({
   };
 
   useEffect(() => {
-    if (!namespace || !pod || !container) return;
+    if (!inView || !namespace || !pod || !container) return;
     let disposed = false;
     setLoading(true);
     call(api.podFiles.list({ clusterId, namespace, pod, container, path }))
@@ -148,7 +151,7 @@ export function FilesTab({
     return () => {
       disposed = true;
     };
-  }, [clusterId, namespace, pod, container, path, nonce]);
+  }, [clusterId, namespace, pod, container, path, nonce, inView]);
 
   useEffect(() => {
     setPathInput(path);
@@ -223,7 +226,7 @@ export function FilesTab({
   const emptyListing = !loading && !error && visible.length === 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-theme-border bg-theme-base px-2">
         {containers.length > 1 ? (
           <select
@@ -347,7 +350,7 @@ export function FilesTab({
       {containersError ? (
         <div className="p-3">
           <InlineError
-            title="Cannot read containers"
+            title="Could not read containers"
             message={containersError}
             action={
               <Button size="sm" variant="secondary" onClick={() => setContainersNonce((value) => value + 1)}>
@@ -359,7 +362,7 @@ export function FilesTab({
       ) : error ? (
         <div className="p-3">
           <InlineError
-            title="Cannot list files"
+            title="Could not list files"
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setNonce((value) => value + 1)}>

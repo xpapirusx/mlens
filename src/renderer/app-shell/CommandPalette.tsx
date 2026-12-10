@@ -83,7 +83,7 @@ export function CommandPalette({
   const openSettings = useCatalogStore((state) => state.openSettings);
   const importViaDialog = useCatalogStore((state) => state.importViaDialog);
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
-  const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   // A14: only the kind list — palette opens don't need the whole session.
   const resources =
     useSessionStore((state) => (activeClusterId ? state.sessions[activeClusterId]?.resources : undefined)) ??
@@ -183,7 +183,7 @@ export function CommandPalette({
         group: "Navigation",
         hint: shortcutText(SHORTCUTS.newCluster),
         icon: <Blocks className="h-3.5 w-3.5" />,
-        run: () => setActiveCluster(null),
+        run: () => openCatalog(),
       },
       {
         id: "shortcuts",
@@ -236,7 +236,7 @@ export function CommandPalette({
     selectKind,
     openTerminal,
     closeDetails,
-    setActiveCluster,
+    openCatalog,
     openSettings,
     importViaDialog,
     loadCatalog,

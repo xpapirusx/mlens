@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -19,6 +19,7 @@ import { Field, Select, TextInput } from "../../design-system/components/Form";
 import { cn } from "../../lib/cn";
 import { namespacePickerSections, namespaceScopeLabel } from "../../lib/namespace-picker";
 import type { ColumnDef } from "../../lib/columns";
+import { ToolbarResizer } from "./ToolbarResizer";
 
 export function NamespacePicker({
   namespaces,
@@ -27,6 +28,8 @@ export function NamespacePicker({
   recent = [],
   showSystemNamespaces,
   onShowSystemNamespacesChange,
+  width = 0,
+  onWidthChange,
 }: {
   namespaces: string[];
   value: string[];
@@ -35,8 +38,12 @@ export function NamespacePicker({
   recent?: string[];
   showSystemNamespaces: boolean;
   onShowSystemNamespacesChange: (show: boolean) => void;
+  /** Chosen width in px; 0 keeps the content-sized trigger. */
+  width?: number;
+  onWidthChange?: (width: number) => void;
 }) {
   const [search, setSearch] = useState("");
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const selected = new Set(value);
 
   const sections = useMemo(
@@ -87,22 +94,34 @@ export function NamespacePicker({
       width={280}
       trigger={({ open, toggle }) => (
         <button
+          ref={triggerRef}
           type="button"
           onClick={toggle}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`Namespace scope: ${label}`}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-2.5 text-[length:var(--type-body)] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
-            "max-w-[16rem]",
+            "relative flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-2.5 text-[length:var(--type-body)] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
+            width <= 0 && "max-w-[16rem]",
             open && "ring-1 ring-skyhook-500/50",
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
           )}
+          style={width > 0 ? { width: `${width}px` } : undefined}
           title="Namespace scope"
         >
           <FolderOpen className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
           <span className="truncate">{label}</span>
           <ChevronDown className="ml-auto h-3 w-3 shrink-0 text-theme-text-tertiary" />
+          {onWidthChange ? (
+            <ToolbarResizer
+              targetRef={triggerRef}
+              min={120}
+              max={420}
+              onCommit={onWidthChange}
+              onReset={() => onWidthChange(0)}
+              label="Resize the namespace picker"
+            />
+          ) : null}
         </button>
       )}
     >

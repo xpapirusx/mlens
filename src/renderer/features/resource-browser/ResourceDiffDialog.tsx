@@ -156,7 +156,7 @@ export function ResourceDiffDialog({
 
         {error ? (
           <InlineError
-            title="Cannot load the resources for comparison"
+            title="Could not load the resources for comparison"
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>

@@ -19,6 +19,7 @@ import {
   RotateCcw,
   RotateCw,
   Scale,
+  Search,
   Server,
   Tags,
   TriangleExclamationPoint,
@@ -54,10 +55,12 @@ import { ContextMenu } from "../../design-system/components/ContextMenu";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { useDebouncedValue, useResourceList } from "./useResourceList";
+import { endPerf, startPerf } from "../../lib/perf";
 import { hasOverlay } from "../../lib/overlay";
 import { useResourceMetrics } from "./useResourceMetrics";
 import { ResourceTable } from "./ResourceTable";
 import { NamespacePicker, ColumnPicker } from "./TableControls";
+import { ToolbarResizer } from "./ToolbarResizer";
 import { SiblingSwitcher } from "./PageTabs";
 import { buildFilterOptions, FilterPopover } from "./FilterPopover";
 import { ConfirmActionDialog, ScaleDialog } from "./ResourceDialogs";
@@ -176,6 +179,8 @@ export function ResourceBrowser({
     reduceApiLoad: current?.reduceApiLoad,
     fontScale: current?.fontScale,
     tableToolbarFontSize: current?.tableToolbarFontSize,
+    tableSearchWidth: current?.tableSearchWidth,
+    tableNamespaceWidth: current?.tableNamespaceWidth,
     liveWatch: current?.liveWatch,
     tableColumnOrder: current?.tableColumnOrder,
     tableSorts: current?.tableSorts,
@@ -277,6 +282,7 @@ export function ResourceBrowser({
     namespaces: selectedNamespaces,
     refreshSeconds,
     watchEnabled,
+    active,
   });
 
   const kindState: KindState = hasSession && resource
@@ -400,7 +406,7 @@ export function ResourceBrowser({
     );
     const apiVersion = target.apiVersion ?? match?.apiVersion;
     if (!apiVersion) {
-      toast.error("Cannot open resource", `${target.kind} is not discovered in this cluster.`);
+      toast.error("Could not open resource", `${target.kind} is not discovered in this cluster.`);
       return;
     }
     const namespaced = match ? match.namespaced : Boolean(target.namespace);
@@ -441,7 +447,7 @@ export function ResourceBrowser({
     [clusterId, showNamespace, claimPods, serviceEndpoints, warningEvents, nodePodCounts, metrics],
   );
 
-  const searchField: ResourceSearchField = kindState.searchField ?? "name";
+  const searchField: ResourceSearchField = kindState.searchField ?? "general";
 
   const searchError = useMemo(
     () => searchPatternError(kindState.search, searchField, kindState.regex),
@@ -470,18 +476,28 @@ export function ResourceBrowser({
     return keys;
   }, [columns]);
 
-  // The search box scans one field at a time. Name is the default; the label
-  // and annotation buttons switch it to metadata keys, and `key=value` narrows
-  // the value. Metadata comes from the already-loaded objects and is read only
-  // while one of those modes is active — switching the mode never fetches.
+  // The search box scans one set of fields at a time. The default is the
+  // general search (name, namespace, UID, labels and per-kind fields such as a
+  // Pod's node/IP/ports or a ConfigMap's data keys); the label and annotation
+  // buttons switch it to metadata keys, and `key=value` narrows the value.
+  // Everything comes from the already-loaded objects — switching the mode
+  // never fetches. The selected kind is passed explicitly because list items
+  // may omit `apiVersion`/`kind`.
   const searchMatcher = useMemo(
-    () => createResourceSearchMatcher(debouncedSearch, searchField, kindState.regex),
-    [debouncedSearch, searchField, kindState.regex],
+    () =>
+      createResourceSearchMatcher(
+        debouncedSearch,
+        searchField,
+        kindState.regex,
+        resource ? { apiVersion: resource.apiVersion, kind: resource.kind } : undefined,
+      ),
+    [debouncedSearch, searchField, kindState.regex, resource],
   );
 
   // Status parsing is the expensive part of the filter scan; the shared cache
   // in lib/status.ts reuses results for object references P2 kept stable.
   const { rows: filtered, problemCount } = useMemo(() => {
+    const perfStarted = startPerf();
     const filterColumns = Object.entries(kindState.filters)
       .filter(([, values]) => values.length > 0)
       .map(([key, values]) => ({ column: columns.find((entry) => entry.key === key), values }));
@@ -511,6 +527,7 @@ export function ResourceBrowser({
       if (!passes) continue;
       rows.push(row);
     }
+    endPerf("table.filter", perfStarted, `${resource?.kind ?? "resource"} · ${list.items.length} rows`);
     return narrowing ? { rows, problemCount: problems } : { rows: list.items, problemCount: problems };
   }, [list.items, resource, searchMatcher, kindState.filters, problemsOnly, columns]);
 
@@ -623,6 +640,7 @@ export function ResourceBrowser({
   const [attachTarget, setAttachTarget] = useState<{ namespace: string; pod: string } | null>(null);
   const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
   const filtersButtonRef = useRef<HTMLButtonElement>(null);
 
   // A20: filter option lists are built only while the popover is open, from
@@ -1227,14 +1245,15 @@ export function ResourceBrowser({
               onChange={applyNamespaceSelection}
               showSystemNamespaces={settings?.showSystemNamespaces ?? false}
               onShowSystemNamespacesChange={(show) => void updateSettings({ showSystemNamespaces: show })}
+              width={settings?.tableNamespaceWidth ?? 0}
+              onWidthChange={(width) => void updateSettings({ tableNamespaceWidth: width })}
             />
           ) : null}
 
           <div
-            className={cn(
-              "min-w-0 shrink-0",
-              resource.namespaced && selectedNamespaces.length > 0 ? "w-[280px]" : "w-[300px]",
-            )}
+            ref={searchWrapRef}
+            className="relative min-w-0 shrink-0"
+            style={{ width: `${settings?.tableSearchWidth ?? 300}px` }}
           >
             <SearchInput
               ref={searchRef}
@@ -1245,6 +1264,46 @@ export function ResourceBrowser({
               regexError={searchError}
               trailing={
                 <div className="flex items-center gap-0.5" role="group" aria-label="Search field">
+                  <Tooltip
+                    side="bottom"
+                    content={
+                      <div className="max-w-[300px] space-y-0.5">
+                        <div className="font-medium text-theme-text-primary">Search all fields</div>
+                        <div>Name, namespace, UID and labels, plus fields for the open kind.</div>
+                        <div>
+                          Pods also match node, IP, ports and container states; Services
+                          selector/ports; Nodes addresses and versions; Events message/reason;
+                          ConfigMaps and Secrets match their data keys.
+                        </div>
+                        <div className="text-theme-text-tertiary">
+                          On by default. Click to search names only; label and annotation
+                          modes switch it off automatically.
+                        </div>
+                      </div>
+                    }
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={searchField === "general"}
+                      aria-label="Search all fields"
+                      title={
+                        searchField === "general"
+                          ? "Search all fields (click for names only)"
+                          : "Search all fields"
+                      }
+                      onClick={() =>
+                        setKindPatch({ searchField: searchField === "general" ? "name" : "general" })
+                      }
+                      className={cn(
+                        "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
+                        searchField === "general"
+                          ? "bg-skyhook-500/20 text-accent-text"
+                          : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+                      )}
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                   <Tooltip
                     side="bottom"
                     content={
@@ -1262,7 +1321,7 @@ export function ResourceBrowser({
                       aria-pressed={searchField === "labels"}
                       aria-label="Search by label keys"
                       title="Search by label keys"
-                      onClick={() => setKindPatch({ searchField: searchField === "labels" ? "name" : "labels" })}
+                      onClick={() => setKindPatch({ searchField: searchField === "labels" ? "general" : "labels" })}
                       className={cn(
                         "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                         searchField === "labels"
@@ -1290,7 +1349,7 @@ export function ResourceBrowser({
                       aria-pressed={searchField === "annotations"}
                       aria-label="Search by annotation keys"
                       title="Search by annotation keys"
-                      onClick={() => setKindPatch({ searchField: searchField === "annotations" ? "name" : "annotations" })}
+                      onClick={() => setKindPatch({ searchField: searchField === "annotations" ? "general" : "annotations" })}
                       className={cn(
                         "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                         searchField === "annotations"
@@ -1308,16 +1367,28 @@ export function ResourceBrowser({
                   ? "Search label keys or key=value…"
                   : searchField === "annotations"
                     ? "Search annotation keys or key=value…"
-                    : `Search ${kindLabel(resource.kind, resource.plural).toLowerCase()}…`
+                    : searchField === "name"
+                      ? `Search ${kindLabel(resource.kind, resource.plural).toLowerCase()} by name…`
+                      : `Search ${kindLabel(resource.kind, resource.plural).toLowerCase()}…`
               }
               title={
                 searchField === "labels"
                   ? "Matches label keys; add =value or : value to narrow the value. Regex applies."
                   : searchField === "annotations"
                     ? "Matches annotation keys; add =value or : value to narrow the value. Regex applies."
-                    : "Matches the resource name; use column filters for namespace, status and other cells"
+                    : searchField === "name"
+                      ? "Matches the resource name only. Turn All fields back on for namespace, labels and kind-specific values."
+                      : "Matches name, namespace, UID, labels and kind-specific fields (for Pods: node, IP, ports, status). Use column filters for other cells."
               }
               size="md"
+            />
+            <ToolbarResizer
+              targetRef={searchWrapRef}
+              min={160}
+              max={640}
+              onCommit={(width) => void updateSettings({ tableSearchWidth: width })}
+              onReset={() => void updateSettings({ tableSearchWidth: 300 })}
+              label="Resize the search box"
             />
           </div>
 
@@ -1747,7 +1818,7 @@ export function ResourceBrowser({
       {list.error ? (
         <div className="p-3">
           <InlineError
-            title={`Cannot list ${resource.kind}`}
+            title={`Could not list ${resource.kind}`}
             message={list.error}
             action={
               <Button

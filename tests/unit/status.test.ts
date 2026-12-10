@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { classifyStatusText, conditionToneFor, genericStatus, resourceStatus } from "../../src/renderer/lib/status";
+import {
+  certExpirySeverity,
+  classifyStatusText,
+  conditionToneFor,
+  genericStatus,
+  resourceStatus,
+  severityTone,
+} from "../../src/renderer/lib/status";
+
+describe("severity ramp", () => {
+  it("maps the six levels onto the existing tones", () => {
+    expect(severityTone("critical")).toBe("error");
+    expect(severityTone("high")).toBe("orange");
+    expect(severityTone("medium")).toBe("warning");
+    expect(severityTone("low")).toBe("info");
+    expect(severityTone("info")).toBe("info");
+    expect(severityTone("unknown")).toBe("neutral");
+  });
+
+  it("graduates certificate expiry through critical, high and medium", () => {
+    expect(certExpirySeverity(-3)).toBe("critical");
+    expect(certExpirySeverity(0)).toBe("critical");
+    expect(certExpirySeverity(7)).toBe("critical");
+    expect(certExpirySeverity(8)).toBe("high");
+    expect(certExpirySeverity(30)).toBe("high");
+    expect(certExpirySeverity(31)).toBe("medium");
+    expect(certExpirySeverity(89)).toBe("medium");
+    expect(certExpirySeverity(90)).toBe("unknown");
+  });
+});
+
 
 describe("status classification", () => {
   it("classifies the four generic tones", () => {

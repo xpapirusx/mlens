@@ -4,9 +4,13 @@
  * editors that care. Kept out of `monaco.ts` so reading the theme never loads
  * Monaco.
  */
-export function editorThemeName(): string {
+export function editorThemeName(override?: string): string {
   if (typeof document === "undefined") return "mlens-dark";
   const root = document.documentElement;
+  if (override) {
+    if (override === "radar") return root.classList.contains("dark") ? "mlens-dark" : "mlens-light";
+    return `mlens-${override}`;
+  }
   if (root.classList.contains("theme-dracula")) return "mlens-dracula";
   if (root.classList.contains("theme-ayu-mirage")) return "mlens-ayu-mirage";
   if (root.classList.contains("theme-ayu")) return "mlens-ayu";

@@ -20,7 +20,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 - Keyboard focus uses the shared `.focus-ring` / `.focus-ring-inset` classes
   (two-layer surface + brand halo). Do not add `focus-visible:ring-2
   ring-skyhook-500/60` to a new control; inputs may keep `focus:ring` because
-  they need the ring on click, not only keyboard focus.
+  they need the ring on click, not only keyboard focus. Keyboard hints use the
+  `.kbd` chip, which carries the pressed-key relief (an inset hairline
+  along the inner bottom edge) — do not restyle it per surface.
 - Resource bars (`ResourceBar`) use Radar's **stacked** layout by default:
   `used / total` and the percentage above the track, never inline. Table CPU
   values are millicores (`2200m`, `formatCpuMilli`), memory is short (`851Mi`,
@@ -75,6 +77,26 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   protocols (violet — a protocol is never a severity), `.badge-structural` for
   ports, paths and weights, `.badge-note` for neutral attention. Do not reuse
   `status-*` colours for these.
+- **Status pills**: the details header, the
+  Overview status property, Related rows and the Node status render through
+  the shared `StatusPill` (design-system `Badge.tsx`) — the standard badge
+  plus a leading solid circle filled with the tone's `--status-*-fill`
+  carrying a `--status-on-fill` glyph (Check, TriangleExclamationPoint, X,
+  Info). Neutral tones keep the plain badge. The table Status cell stays
+  plain coloured text; do not put circles into every cell.
+- **Severity ramp** (`lib/status.ts`): graduated risk — `critical → error`,
+  `high → orange`, `medium → warning`, `low/info → info`, `unknown →
+  neutral` — composes existing tones and adds no colours. Use it only where
+  a measurement has more than two meaningful steps: TLS certificate expiry
+  (`certExpirySeverity`: expired/≤7d critical, ≤30d high, <90d medium —
+  the Secret Expires column and the Overview banner show the same
+  graduation). A plain Kubernetes status keeps `resourceStatus` + `Tone`.
+- **Interaction overlays**: transparent rows (sidebar kinds and groups,
+  catalog rows, cluster tabs, icon buttons, ghost buttons) hover with
+  `--overlay-hover`/`--overlay-active` — ink alpha over the surface,
+  derived from `--text-primary` so every built-in and user theme gets the
+  same tint. Elements with their own solid background (secondary/subtle
+  buttons, bordered controls) keep the solid `--bg-hover`.
 - Missing numbers carry `CertaintyGlyph`: `=` exact, `≥` at least, `≤` at most,
   `?` unavailable. A sampled or unavailable quantity must never read as an
   exact zero; the Node Capacity/Usage cards show it next to the value.

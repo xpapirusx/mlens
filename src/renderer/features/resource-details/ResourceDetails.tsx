@@ -29,7 +29,8 @@ import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
 import { contentFontScale } from "../../lib/font-size";
 import { useSessionStore, sameRef, type DetailTab } from "../../stores/session-store";
 import { getKindIcon, kindColor, kindLabel } from "../../lib/icons";
-import { resourceStatus, toneClass } from "../../lib/status";
+import { resourceStatus } from "../../lib/status";
+import { StatusPill } from "../../design-system/components/Badge";
 import { ConditionsTooltip } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { formatAge, formatTimestamp } from "../../lib/format";
@@ -79,7 +80,7 @@ import { MetricsTab } from "./MetricsTab";
 function DrawerStatus({ object, kind }: { object: KubeObject; kind?: string }) {
   const status = resourceStatus(object, kind);
   const conditions = (object.status?.conditions ?? []) as Array<Record<string, any>>;
-  const badge = <span className={cn("badge-sm", toneClass(status.tone))}>{status.text}</span>;
+  const badge = <StatusPill tone={status.tone} size="sm">{status.text}</StatusPill>;
   if (!status.detail && conditions.length === 0) return badge;
   return (
     <Tooltip
@@ -345,7 +346,7 @@ export function ResourceDetails({
     );
     const chosenApiVersion = apiVersion ?? target?.apiVersion;
     if (!chosenApiVersion) {
-      toast.error("Cannot open related resource", `${kind} has no apiVersion in the relationship data.`);
+      toast.error("Could not open related resource", `${kind} has no apiVersion in the relationship data.`);
       return;
     }
     const isNamespaced = target ? target.namespaced : Boolean(namespace);
@@ -389,7 +390,7 @@ export function ResourceDetails({
         void api.app.openExternal(`http://127.0.0.1:${info.localPort}`);
       }
     } catch (error) {
-      toast.error("Cannot start port forward", errorText(error));
+      toast.error("Could not start port forward", errorText(error));
     }
   };
 
@@ -959,7 +960,7 @@ export function ResourceDetails({
           data.error ? (
             <div className="p-3">
               <InlineError
-                title={`Cannot load ${details.ref.kind}`}
+                title={`Could not load ${details.ref.kind}`}
                 message={data.error}
                 action={
                   <Button size="sm" variant="secondary" onClick={() => void data.refresh()}>

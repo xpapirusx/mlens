@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {
   Blocks,
@@ -69,7 +69,7 @@ function HotbarTooltip({
 }: {
   children: React.ReactNode;
   content: React.ReactNode;
-  side?: "right" | "bottom";
+  side?: "right" | "left" | "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ x: 0, y: 0 });
@@ -82,6 +82,10 @@ function HotbarTooltip({
     if (side === "right") {
       // Справа от кнопки, по центру её вертикали.
       setCoords({ x: rect.right + offset, y: rect.top + rect.height / 2 });
+    } else if (side === "left") {
+      setCoords({ x: rect.left - offset, y: rect.top + rect.height / 2 });
+    } else if (side === "top") {
+      setCoords({ x: rect.left + rect.width / 2, y: rect.top - offset });
     } else {
       // Снизу от кнопки, выровнено по левому краю.
       setCoords({ x: rect.left, y: rect.bottom + offset });
@@ -108,7 +112,14 @@ function HotbarTooltip({
             style={{
               left: coords.x,
               top: coords.y,
-              transform: side === "right" ? "translateY(-50%)" : undefined,
+              transform:
+                side === "right"
+                  ? "translateY(-50%)"
+                  : side === "left"
+                    ? "translate(-100%, -50%)"
+                    : side === "top"
+                      ? "translate(-50%, -100%)"
+                      : undefined,
             }}
           >
             {content}
@@ -119,11 +130,21 @@ function HotbarTooltip({
   );
 }
 
-export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) {
+export function Hotbar({
+  activeClusterId,
+  position = "left",
+}: {
+  activeClusterId: string | null;
+  /** Side rail (left/right) or the horizontal bottom bar. */
+  position?: "left" | "right" | "bottom";
+}) {
+  const sideRail = position !== "bottom";
+  const tooltipSide: "left" | "right" | "top" =
+    position === "bottom" ? "top" : position === "right" ? "left" : "right";
   const clusters = useCatalogStore((state) => state.clusters);
   const settings = useCatalogStore((state) => state.settings);
   const health = useCatalogStore((state) => state.health);
-  const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   const openSettings = useCatalogStore((state) => state.openSettings);
   const importViaDialog = useCatalogStore((state) => state.importViaDialog);
   const toggleFavorite = useCatalogStore((state) => state.toggleFavorite);
@@ -160,27 +181,85 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
   const slotCount = Math.min(20, Math.max(4, settings?.hotbarSlotsPerPage ?? DEFAULT_SLOTS_PER_PAGE));
   const showEmptySlots = settings?.hotbarShowEmptySlots ?? true;
   const iconSize = settings?.hotbarIconSize ?? 40;
+  // The bottom bar's tiles scale with its height (height − 16px padding), so
+  // shrinking the bar shrinks the icons instead of clipping them; they never
+  // outgrow the configured icon size.
+  const bottomHeight = settings?.hotbarHeight ?? 56;
+  const bottomTile = Math.max(16, Math.min(iconSize, bottomHeight - 16));
+  const bottomHeightRef = useRef(settings?.hotbarHeight ?? 56);
+  const bottomDrag = useRef<{ startY: number; startHeight: number } | null>(null);
+  const [bottomResizing, setBottomResizing] = useState(false);
   const [letterCount, setLetterCount] = useState(
-    lettersForTile(Math.min(iconSize, (settings?.hotbarWidth ?? 75) - 12)),
+    lettersForTile(
+      sideRail
+        ? Math.min(iconSize, (settings?.hotbarWidth ?? 75) - 12)
+        : bottomTile,
+    ),
   );
   const lettersRef = useRef(letterCount);
 
   useEffect(() => {
+    bottomHeightRef.current = settings?.hotbarHeight ?? 56;
+  }, [settings?.hotbarHeight]);
+
+  useEffect(() => {
+    if (!bottomResizing) return;
+    const onMove = (event: PointerEvent) => {
+      const drag = bottomDrag.current;
+      if (!drag) return;
+      const next = Math.min(200, Math.max(40, Math.round(drag.startHeight - (event.clientY - drag.startY))));
+      bottomHeightRef.current = next;
+      const tile = Math.max(16, Math.min(settings?.hotbarIconSize ?? 40, next - 16));
+      if (navRef.current) {
+        navRef.current.style.height = `${next}px`;
+        navRef.current.style.setProperty("--shell-hotbar-tile", `${tile}px`);
+      }
+      const letters = lettersForTile(tile);
+      if (letters !== lettersRef.current) {
+        lettersRef.current = letters;
+        setLetterCount(letters);
+      }
+    };
+    const onUp = () => {
+      setBottomResizing(false);
+      bottomDrag.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      void updateSettings({ hotbarHeight: bottomHeightRef.current });
+    };
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, [bottomResizing, updateSettings, settings?.hotbarIconSize]);
+
+  useEffect(() => {
     railWidth.current = settings?.hotbarWidth ?? 75;
-    const narrow = (settings?.hotbarWidth ?? 75) < 60;
+    const narrow = sideRail && (settings?.hotbarWidth ?? 75) < 60;
     narrowRef.current = narrow;
     setNarrowRail(narrow);
-    const letters = lettersForTile(Math.min(settings?.hotbarIconSize ?? 40, (settings?.hotbarWidth ?? 75) - 12));
+    const letters = lettersForTile(
+      sideRail
+        ? Math.min(settings?.hotbarIconSize ?? 40, (settings?.hotbarWidth ?? 75) - 12)
+        : bottomTile,
+    );
     lettersRef.current = letters;
     setLetterCount(letters);
-  }, [settings?.hotbarWidth, settings?.hotbarIconSize]);
+  }, [settings?.hotbarWidth, settings?.hotbarIconSize, sideRail, bottomTile]);
 
   useEffect(() => {
     if (!railResizing) return;
     const onMove = (event: PointerEvent) => {
       const drag = railDrag.current;
       if (!drag) return;
-      const next = Math.min(160, Math.max(30, Math.round(drag.startWidth + event.clientX - drag.startX)));
+      const delta = position === "right" ? drag.startX - event.clientX : event.clientX - drag.startX;
+      const next = Math.min(160, Math.max(30, Math.round(drag.startWidth + delta)));
       railWidth.current = next;
       document.documentElement.style.setProperty("--shell-hotbar-width", `${next}px`);
       if ((next < 60) !== narrowRef.current) {
@@ -210,7 +289,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
-  }, [railResizing, updateSettings]);
+  }, [railResizing, updateSettings, position]);
 
   // ── Pages ──────────────────────────────────────────────────────
   const storedPages = useMemo(() => {
@@ -606,28 +685,64 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
     <nav
       ref={navRef}
       data-cluster-switcher="true"
-      className="relative flex w-16 shrink-0 flex-col items-center gap-2 border-r border-theme-border bg-theme-sidebar py-2"
+      className={cn(
+        "relative flex shrink-0 items-center gap-2 bg-theme-sidebar",
+        sideRail
+          ? "flex-col py-2"
+          : "w-full flex-row overflow-hidden border-t border-theme-border px-2 py-1",
+        sideRail && position === "right" && "border-l border-theme-border",
+        sideRail && position !== "right" && "border-r border-theme-border",
+      )}
       aria-label="Clusters"
-      style={{ width: "var(--shell-hotbar-width)" }}
+      style={
+        sideRail
+          ? { width: "var(--shell-hotbar-width)" }
+          : ({
+              height: `${bottomHeight}px`,
+              "--shell-hotbar-tile": `${bottomTile}px`,
+            } as CSSProperties)
+      }
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the hotbar"
-        title="Drag to resize the hotbar · double-click to reset"
-        className={cn(
-          "app-no-drag absolute inset-y-0 -right-[3px] z-20 w-[6px] cursor-col-resize transition-colors hover:bg-skyhook-500/30",
-          railResizing && "bg-skyhook-500/40",
-        )}
-        onPointerDown={(event) => {
-          event.preventDefault();
-          const width = navRef.current?.getBoundingClientRect().width;
-          if (!width) return;
-          railDrag.current = { startX: event.clientX, startWidth: width };
-          setRailResizing(true);
-        }}
-        onDoubleClick={() => void updateSettings({ hotbarWidth: 75 })}
-      />
+      {sideRail ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the hotbar"
+          title="Drag to resize the hotbar · double-click to reset"
+          className={cn(
+            "app-no-drag absolute inset-y-0 z-20 w-[6px] cursor-col-resize transition-colors hover:bg-skyhook-500/30",
+            position === "right" ? "-left-[3px]" : "-right-[3px]",
+            railResizing && "bg-skyhook-500/40",
+          )}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            const width = navRef.current?.getBoundingClientRect().width;
+            if (!width) return;
+            railDrag.current = { startX: event.clientX, startWidth: width };
+            setRailResizing(true);
+          }}
+          onDoubleClick={() => void updateSettings({ hotbarWidth: 75 })}
+        />
+      ) : (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize the hotbar"
+          title="Drag to resize the hotbar · double-click to reset"
+          className={cn(
+            "app-no-drag absolute inset-x-0 -top-[3px] z-20 h-[6px] cursor-row-resize transition-colors hover:bg-skyhook-500/30",
+            bottomResizing && "bg-skyhook-500/40",
+          )}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            const height = navRef.current?.getBoundingClientRect().height;
+            if (!height) return;
+            bottomDrag.current = { startY: event.clientY, startHeight: height };
+            setBottomResizing(true);
+          }}
+          onDoubleClick={() => void updateSettings({ hotbarHeight: 56 })}
+        />
+      )}
       <Tooltip content="Cluster catalog" side="top">
         <button
           type="button"
@@ -635,14 +750,26 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
             "flex h-[calc(var(--shell-hotbar-tile)*0.875)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border border-theme-border bg-theme-surface text-theme-text-secondary transition-shadow hover:shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--border-default)] hover:text-theme-text-primary",
             activeClusterId === null && "shadow-[0_0_0_3px_var(--bg-sidebar),0_0_0_6px_var(--accent)]",
           )}
-          onClick={() => setActiveCluster(null)}
+          onClick={() => openCatalog()}
         >
           <Blocks className="h-[calc(var(--shell-hotbar-tile)*0.4)] w-[calc(var(--shell-hotbar-tile)*0.4)]" />
         </button>
       </Tooltip>
-      <div className="my-1 h-px w-90 bg-theme-border" />
+      <div
+        className={cn(
+          "shrink-0 bg-theme-border",
+          sideRail ? "my-1 h-px w-90" : "mx-1 h-[calc(var(--shell-hotbar-tile)*0.7)] w-px",
+        )}
+      />
 
-      <div className="hotbar-scroll flex min-h-0 flex-1 flex-col items-center gap-[12px] overflow-y-auto overflow-x-hidden px-[12px] pt-2">
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 items-center gap-[12px]",
+          sideRail
+            ? "hotbar-scroll flex-col overflow-y-auto overflow-x-hidden px-[12px] pt-2"
+            : "hotbar-scroll-x flex-row overflow-x-auto overflow-y-hidden px-2 py-1",
+        )}
+      >
         {slots.map((entry, slotIndex) => {
           const cluster = entry?.kind === "cluster" ? entry.cluster : undefined;
           const folder = entry?.kind === "folder" ? entry : undefined;
@@ -701,7 +828,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
             >
               {folder ? (
                 <HotbarTooltip
-                  side="right"
+                  side={tooltipSide}
                   content={
                     <div>
                       <div className="font-medium text-theme-text-primary">{folder.folder.name}</div>
@@ -742,7 +869,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 </HotbarTooltip>
               ) : cluster ? (
                 <HotbarTooltip
-                  side="right"
+                  side={tooltipSide}
                   content={
                     <div>
                       <div className="font-medium text-theme-text-primary">{tileName}</div>
@@ -800,7 +927,9 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                     {clusterShortName(tileName).slice(0, letterCount)}
                     <span
                       className={cn(
-                        "absolute left-[3px] top-[3px] h-[calc(var(--shell-hotbar-tile)*0.2)] w-[calc(var(--shell-hotbar-tile)*0.2)] rounded-full border border-theme-sidebar",
+                        // Status LED with a cut-from-surface ring: it carries
+                        // the rail surface so it floats on the coloured tile.
+                        "status-led absolute left-[3px] top-[3px] h-[calc(var(--shell-hotbar-tile)*0.2)] w-[calc(var(--shell-hotbar-tile)*0.2)] rounded-full",
                         dot,
                       )}
                     />
@@ -808,7 +937,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                 </HotbarTooltip>
               ) : (
                 <HotbarTooltip
-                  side="right"
+                  side={tooltipSide}
                   content={`Empty hotbar slot ${pageIndex + 1}:${slotIndex + 1} — star a cluster in the catalog to pin it here`}
                 >
                   <button
@@ -817,7 +946,7 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
                     aria-hidden="true"
                     onClick={() => {
                       flash(`empty-${pageIndex}-${slotIndex}`);
-                      setActiveCluster(null);
+                      openCatalog();
                     }}
                     className={cn(
                       "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border transition-colors",
@@ -845,8 +974,11 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         >
           <button
             type="button"
-            className="mt-1 flex h-6 items-center justify-center rounded border border-status-warning-border bg-status-warning-bg px-1.5 font-mono text-[length:var(--type-meta)] text-status-warning"
-            onClick={() => setActiveCluster(null)}
+            className={cn(
+              "flex h-6 shrink-0 items-center justify-center rounded border border-status-warning-border bg-status-warning-bg px-1.5 font-mono text-[length:var(--type-meta)] text-status-warning",
+              sideRail && "mt-1",
+            )}
+            onClick={() => openCatalog()}
           >
             +{overflowFavorites}
           </button>
@@ -857,7 +989,14 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           no longer fit; the pages move behind one button with a tooltip and the
           same menu, like the collapsed catalog's icon rail. */}
       {narrowRail ? (
-        <div className="mt-1 flex items-center justify-center border-t border-theme-border pt-2">
+        <div
+          className={cn(
+            "flex shrink-0 items-center justify-center",
+            sideRail
+              ? "mt-1 border-t border-theme-border pt-2"
+              : "ml-1 border-l border-theme-border pl-2",
+          )}
+        >
           <Menu
             align="start"
             side="top"
@@ -879,7 +1018,14 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
           </Menu>
         </div>
       ) : (
-        <div className="mt-1 flex items-center justify-center gap-0.5 border-t border-theme-border pt-2">
+        <div
+          className={cn(
+            "flex shrink-0 items-center justify-center gap-0.5",
+            sideRail
+              ? "mt-1 border-t border-theme-border pt-2"
+              : "ml-1 border-l border-theme-border pl-2",
+          )}
+        >
           <Tooltip content="Previous hotbar page" side="top">
             <button
               type="button"
@@ -924,13 +1070,18 @@ export function Hotbar({ activeClusterId }: { activeClusterId: string | null }) 
         </div>
       )}
 
-      <div className="mt-1 flex flex-col items-center gap-1.5 pt-1">
-        <Tooltip content="Import kubeconfig" side="right">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1.5",
+          sideRail ? "mt-1 flex-col pt-1" : "ml-1 border-l border-theme-border pl-2",
+        )}
+      >
+        <Tooltip content="Import kubeconfig" side={tooltipSide}>
           <button type="button" className="shell-icon-button h-[calc(var(--shell-hotbar-tile)*0.9)] w-[calc(var(--shell-hotbar-tile)*0.9)]" onClick={() => void importViaDialog()}>
             <Plus className="h-4 w-4" />
           </button>
         </Tooltip>
-        <Tooltip content="Settings" side="right">
+        <Tooltip content="Settings" side={tooltipSide}>
           <button type="button" className="shell-icon-button h-[calc(var(--shell-hotbar-tile)*0.9)] w-[calc(var(--shell-hotbar-tile)*0.9)]" onClick={() => openSettings(true)}>
             <Settings className="h-4 w-4" />
           </button>

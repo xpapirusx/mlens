@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { isForcedLightTheme } from "../../../lib/theme";
 import type { LogLevel } from "./log-types";
 
 /**
@@ -247,17 +248,12 @@ export function useLogPalette(): LogPalette {
   return useContext(LogPaletteContext);
 }
 
-export function resolveLogPalette(mode: "match" | "dark" | "light", appDark: boolean): LogPalette {
-  if (mode === "dark") return LOG_PALETTE_DARK;
-  if (mode === "light") return LOG_PALETTE_LIGHT;
-  // Match the shell for the surface, text and status colors, but keep the
-  // familiar vivid level ramp: red errors, amber warnings, blue info. The
-  // status contract is intentionally quieter and made the level colours look
-  // washed out on theme surfaces.
-  const levels = appDark ? LOG_PALETTE_DARK : LOG_PALETTE_LIGHT;
+/** Theme-token surface + the vivid level ramp for the chosen light/dark side. */
+function themeBackedPalette(dark: boolean): LogPalette {
+  const levels = dark ? LOG_PALETTE_DARK : LOG_PALETTE_LIGHT;
   return {
     ...LOG_PALETTE_THEME,
-    colorScheme: appDark ? "dark" : "light",
+    colorScheme: dark ? "dark" : "light",
     currentMatchBg: levels.currentMatchBg,
     levelActiveError: levels.levelActiveError,
     levelActiveWarn: levels.levelActiveWarn,
@@ -274,6 +270,24 @@ export function resolveLogPalette(mode: "match" | "dark" | "light", appDark: boo
     levelTextInfo: levels.levelTextInfo,
     levelTextDebug: levels.levelTextDebug,
   };
+}
+
+export function resolveLogPalette(
+  appDark: boolean,
+  /** Named theme override; the log root also carries its `theme-*` class. */
+  themeOverride = "",
+): LogPalette {
+  if (themeOverride) {
+    // The default Radar palette is a light/dark pair; named themes are fixed.
+    return themeBackedPalette(
+      themeOverride === "radar" ? appDark : !isForcedLightTheme(themeOverride),
+    );
+  }
+  // Match the shell for the surface, text and status colors, but keep the
+  // familiar vivid level ramp: red errors, amber warnings, blue info. The
+  // status contract is intentionally quieter and made the level colours look
+  // washed out on theme surfaces.
+  return themeBackedPalette(appDark);
 }
 
 /** Per-level content colour (the log text body, Radar-style). */

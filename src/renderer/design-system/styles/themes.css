@@ -4,7 +4,7 @@
  * follows automatically.
  */
 
-html.theme-dracula {
+.theme-dracula {
   color-scheme: dark;
 
   --color-brand: #bd93f9;
@@ -60,7 +60,7 @@ html.theme-dracula {
   --scrollbar-thumb-hover: #6272a4;
 }
 
-html.theme-freelens {
+.theme-freelens {
   color-scheme: dark;
 
   --color-brand: #00a7a0;
@@ -121,7 +121,7 @@ html.theme-freelens {
  * green/yellow/red status hues and 12px radii. Like Dracula and Freelens it
  * forces dark mode; the source theme's light variant is not ported.
  */
-html.theme-proton {
+.theme-proton {
   color-scheme: dark;
 
   --color-brand: #5e9eff;
@@ -181,7 +181,7 @@ html.theme-proton {
  * SynthWave '84 — adapted from robb0wen/synthwave-vscode (MIT).
  * Purple night sky (#262335), neon pink accent (#ff7edb), cyan/green statuses.
  */
-html.theme-synthwave {
+.theme-synthwave {
   color-scheme: dark;
 
   --color-brand: #ff7edb;
@@ -240,7 +240,7 @@ html.theme-synthwave {
  * Dark Islands — adapted from bwya77/vscode-dark-islands (MIT).
  * Charcoal islands (#181a1d) with a cool blue accent (#548af7).
  */
-html.theme-islands {
+.theme-islands {
   color-scheme: dark;
 
   --color-brand: #548af7;
@@ -299,7 +299,7 @@ html.theme-islands {
  * GitHub — adapted from primer/github-vscode-theme (MIT), dark palette.
  * Canvas #0d1117, surface #161b22, Primer blue #58a6ff.
  */
-html.theme-github {
+.theme-github {
   color-scheme: dark;
 
   --color-brand: #58a6ff;
@@ -358,7 +358,7 @@ html.theme-github {
  * Night Owl — adapted from sdras/night-owl-vscode-theme (MIT).
  * Deep navy #011627 with blue (#82aaff) and teal (#7fdbca) accents.
  */
-html.theme-night-owl {
+.theme-night-owl {
   color-scheme: dark;
 
   --color-brand: #82aaff;
@@ -417,7 +417,7 @@ html.theme-night-owl {
  * Material — palette inspired by material-extensions/vscode-material-icon-theme
  * (MIT): Material blue-grey surfaces with the icon set's light-blue accent.
  */
-html.theme-material {
+.theme-material {
   color-scheme: dark;
 
   --color-brand: #4fc3f7;
@@ -473,7 +473,7 @@ html.theme-material {
 }
 
 /* One Dark Pro — darker variant of the classic Atom One Dark palette. */
-html.theme-one-dark-pro {
+.theme-one-dark-pro {
   color-scheme: dark;
 
   --color-brand: #61afef;
@@ -529,7 +529,7 @@ html.theme-one-dark-pro {
 }
 
 /* One Dark — classic Atom One Dark (akamud/vscode-theme-onedark). */
-html.theme-one-dark {
+.theme-one-dark {
   color-scheme: dark;
 
   --color-brand: #61afef;
@@ -585,7 +585,7 @@ html.theme-one-dark {
 }
 
 /* Catppuccin — Mocha flavour (catppuccin/vscode, MIT). */
-html.theme-catppuccin {
+.theme-catppuccin {
   color-scheme: dark;
 
   --color-brand: #cba6f7;
@@ -641,7 +641,7 @@ html.theme-catppuccin {
 }
 
 /* Jellybeans — warm dark palette (siwatts/jellybeans-theme-vscode, MIT). */
-html.theme-jellybeans {
+.theme-jellybeans {
   color-scheme: dark;
 
   --color-brand: #8197bf;
@@ -697,7 +697,7 @@ html.theme-jellybeans {
 }
 
 /* Adwaita — GNOME dark palette (piousdeer/vscode-adwaita, MIT). */
-html.theme-adwaita {
+.theme-adwaita {
   color-scheme: dark;
 
   --color-brand: #78aeed;
@@ -757,7 +757,7 @@ html.theme-adwaita {
  * repository carries no license file). Canvas #232a2f, charcoal chrome
  * #1a2023, cyan text #89ddff and the yellow button #ffea6b.
  */
-html.theme-copilot {
+.theme-copilot {
   color-scheme: dark;
 
   --color-brand: #89ddff;
@@ -816,7 +816,7 @@ html.theme-copilot {
  * Min — adapted from miguelsolorio/min-theme (MIT), min-dark. Near-black
  * grayscale (#1a1a1a/#1f1f1f) with one blue accent (#79b8ff).
  */
-html.theme-min {
+.theme-min {
   color-scheme: dark;
 
   --color-brand: #79b8ff;
@@ -875,7 +875,7 @@ html.theme-min {
  * Aura — adapted from daltonmenezes/aura-theme (MIT), aura-dark.
  * Ink #15141b, purple #a277ff and mint #61ffca.
  */
-html.theme-aura {
+.theme-aura {
   color-scheme: dark;
 
   --color-brand: #a277ff;
@@ -934,7 +934,7 @@ html.theme-aura {
  * Slack Aubergine — adapted from slack-theme/visual-studio-code (MIT),
  * aubergine-dark. Aubergine #3e313c / #4f384a with Slack red and teal.
  */
-html.theme-slack {
+.theme-slack {
   color-scheme: dark;
 
   --color-brand: #f44c5e;
@@ -993,7 +993,7 @@ html.theme-slack {
  * Bluloco Dark — adapted from uloco/theme-bluloco-dark (LGPL-3.0), colour
  * values only. Slate #282c34 with Bluloco blue #3691ff.
  */
-html.theme-bluloco {
+.theme-bluloco {
   color-scheme: dark;
 
   --color-brand: #3691ff;
@@ -1053,7 +1053,7 @@ html.theme-bluloco {
  * (BSD-2-Clause). White canvas, GitHub red #d73a49 and the classic blue/
  * green/purple syntax palette.
  */
-html.theme-github-light {
+.theme-github-light {
   color-scheme: light;
 
   --color-brand: #d73a49;
@@ -1112,7 +1112,7 @@ html.theme-github-light {
  * Om Theme — adapted from luizomf/omtheme (MIT): Dracula's palette on a
  * darker ink (#13141f), purple #bd93f9.
  */
-html.theme-om {
+.theme-om {
   color-scheme: dark;
 
   --color-brand: #bd93f9;
@@ -1171,7 +1171,7 @@ html.theme-om {
  * Vim — adapted from Harry-Hopkinson/vim-vscode-theme (MIT), vim-dark-medium
  * (a Gruvbox palette): #282828 canvas, #ebdbb2 text, yellow #fabd2f accent.
  */
-html.theme-vim {
+.theme-vim {
   color-scheme: dark;
 
   --color-brand: #fabd2f;
@@ -1230,7 +1230,7 @@ html.theme-vim {
  * White — a clean light shell (no external source): white canvas, grey chrome
  * and a single blue accent, paired with a white terminal palette.
  */
-html.theme-white {
+.theme-white {
   color-scheme: light;
 
   --color-brand: #2563eb;
@@ -1289,7 +1289,7 @@ html.theme-white {
  * T theme — a light ink-and-signal shell: white canvas, near-black type and
  * crisp grey borders, with one high-visibility yellow brand accent.
  */
-html.theme-t-theme {
+.theme-t-theme {
   color-scheme: light;
 
   --color-brand: #ffdd2d;
@@ -1352,7 +1352,7 @@ html.theme-t-theme {
  * TG theme — a cool air-blue shell: white canvas, soft blue-grey borders and
  * one clear azure accent.
  */
-html.theme-tg-theme {
+.theme-tg-theme {
   color-scheme: light;
 
   --color-brand: #3390ec;
@@ -1413,7 +1413,7 @@ html.theme-tg-theme {
 /*
  * T theme black — the same yellow signal on an inverted ink canvas.
  */
-html.theme-t-theme-black {
+.theme-t-theme-black {
   color-scheme: dark;
 
   --color-brand: #ffdd2d;
@@ -1472,7 +1472,7 @@ html.theme-t-theme-black {
 /*
  * TG theme black — the azure accent on a cool night canvas.
  */
-html.theme-tg-theme-black {
+.theme-tg-theme-black {
   color-scheme: dark;
 
   --color-brand: #3390ec;
@@ -1530,7 +1530,7 @@ html.theme-tg-theme-black {
 /*
  * M theme — a light neutral shell with a red signal accent and cool greys.
  */
-html.theme-m-theme {
+.theme-m-theme {
   color-scheme: light;
 
   --color-brand: #ec022e;
@@ -1588,7 +1588,7 @@ html.theme-m-theme {
 /*
  * M theme black — the same red signal on the neutral night palette.
  */
-html.theme-m-theme-black {
+.theme-m-theme-black {
   color-scheme: dark;
 
   --color-brand: #fa5154;
@@ -1643,7 +1643,7 @@ html.theme-m-theme-black {
   --scrollbar-thumb-hover: #4c545c;
 }
 
-html.theme-ayu {
+.theme-ayu {
   color-scheme: dark;
   --color-brand: #ffb454;
   --color-brand-light: #ffcc80;
@@ -1689,7 +1689,7 @@ html.theme-ayu {
   --scrollbar-thumb-hover: #6c7680;
 }
 
-html.theme-ayu-mirage {
+.theme-ayu-mirage {
   color-scheme: dark;
   --color-brand: #ffcc66;
   --color-brand-light: #ffe19a;
@@ -1735,7 +1735,7 @@ html.theme-ayu-mirage {
   --scrollbar-thumb-hover: #8a919c;
 }
 
-html.theme-graphite {
+.theme-graphite {
   color-scheme: dark;
   --color-brand: #8ab4f8;
   --color-brand-light: #aecbfa;
@@ -1781,7 +1781,7 @@ html.theme-graphite {
   --scrollbar-thumb-hover: #6f6f6f;
 }
 
-html.theme-solarized {
+.theme-solarized {
   color-scheme: dark;
   --color-brand: #268bd2;
   --color-brand-light: #4aa8e8;
@@ -1827,7 +1827,7 @@ html.theme-solarized {
   --scrollbar-thumb-hover: #657b83;
 }
 
-html.theme-high-contrast {
+.theme-high-contrast {
   color-scheme: dark;
   --color-brand: #ffff00;
   --color-brand-light: #ffff66;

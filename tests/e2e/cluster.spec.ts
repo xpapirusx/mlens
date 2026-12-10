@@ -42,6 +42,13 @@ async function readyWebPod() {
   throw new Error("No Ready p0-web pod");
 }
 
+/** Open a cluster row from the catalog (the catalog opens on Welcome). */
+async function openClusterFromCatalog(page: AppHandle["page"]) {
+  const browse = page.getByRole("button", { name: "Browse Clusters in Catalog" });
+  if (await browse.isVisible().catch(() => false)) await browse.click();
+  await page.getByText("mlens-p0", { exact: false }).first().click();
+}
+
 /** Open a kind in the resource sidebar without depending on group state. */
 async function openSidebarKind(page: AppHandle["page"], groupName: RegExp, kindName: string) {
   const sidebar = page.locator("aside").last();
@@ -464,7 +471,7 @@ spec:
 
   try {
     // Open the already-connected cluster and the Deployments table.
-    await app.page.getByText("mlens-p0", { exact: false }).first().click();
+    await openClusterFromCatalog(app.page);
     await openSidebarKind(app.page, /workloads/i, "Deployments");
     await app.page.locator("[data-resource-row]").first().waitFor();
 
@@ -517,7 +524,7 @@ spec:
 });
 
 test("UI-YAML-01: YAML editor cursor alignment and edit location", async () => {
-  await app.page.getByText("mlens-p0", { exact: false }).first().click();
+  await openClusterFromCatalog(app.page);
   await openSidebarKind(app.page, /workloads/i, "Pods");
   await app.page.locator("[data-resource-row]").first().waitFor();
   await app.page.getByRole("button", { name: "Create", exact: true }).click();
@@ -815,7 +822,7 @@ test("MUT-03 (P1): bulk Labels dialog applies multiple labels and keeps selectio
   });
 
   // Open the already-connected cluster through the catalog row.
-  await app.page.getByText("mlens-p0", { exact: false }).first().click();
+  await openClusterFromCatalog(app.page);
   await openSidebarKind(app.page, /workloads/i, "Pods");
   await app.page.locator("[data-resource-row]").first().waitFor();
 

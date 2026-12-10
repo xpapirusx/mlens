@@ -45,6 +45,7 @@ import type { ThemeStore } from "../theme/store";
 import { helmCliInfo, helmUpgrade } from "../kubernetes/helm-cli";
 import { POD_FILES_CANCELLED } from "../kubernetes/pod-files";
 import { localFileName } from "../kubernetes/pod-files-local";
+import { requestGovernorStats } from "../kubernetes/request-governor";
 import { normalizePodPath } from "@shared/pod-path";
 import { augmentProcessPath } from "../path";
 
@@ -168,6 +169,8 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
     }
     return { cpuPercent: Math.round(cpu * 10) / 10, memoryBytes: memoryKb * 1024 };
   });
+
+  ipcMain.handle(IPC.appPerfStats, () => ({ governors: requestGovernorStats() }));
 
   ipcMain.handle(IPC.appOpenExternal, async (_event, url: unknown) => {
     const target = assertString(url, "url");

@@ -2,18 +2,22 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Blocks,
   Check,
+  Columns2,
   Columns3,
   Download,
   FileCode,
   FolderTree,
   Globe2,
+  Keyboard,
   Moon,
   Package,
   Palette,
   PanelBottom,
   PanelLeft,
   PanelLeftClose,
+  PanelRight,
   PanelsTopLeft,
+  PanelTop,
   Plug,
   Plus,
   RefreshCw,
@@ -34,12 +38,11 @@ import type {
   ColorTheme,
   CustomTheme,
   HelmCliInfo,
-  LogThemeMode,
   ShellPathStatus,
-  TerminalThemeMode,
 } from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
+import { ChoiceCards } from "../../design-system/components/ChoiceCards";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { Card, Field, NumberInput, Select, Switch, TextArea, TextInput } from "../../design-system/components/Form";
@@ -52,6 +55,15 @@ import { CLUSTER_COLOR_PALETTE, clusterColorRuleMatches } from "../../lib/cluste
 import { cn } from "../../lib/cn";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
 import { COLOR_THEME_OPTIONS, THEME_PREVIEWS, themeForcesMode, useSystemPrefersDark } from "../../lib/theme";
+import {
+  SHORTCUT_DEFAULTS,
+  SHORTCUT_LABELS,
+  eventToShortcut,
+  setShortcutOverrides,
+  shortcutSpec,
+  shortcutText,
+  type ShortcutId,
+} from "../../lib/shortcuts";
 import { ACCENT_PRESETS } from "../../lib/accent";
 import { contrastTextFor } from "../../lib/contrast";
 import { resolveCustomThemeVariant } from "../../lib/custom-theme";
@@ -66,7 +78,7 @@ import { ResourceViewsSettings } from "./ResourceViewsSettings";
 type SettingsPage =
   | "appearance"
   | "layout"
-  | "hotbar"
+  | "shortcuts"
   | "catalog"
   | "sidebar"
   | "data"
@@ -113,8 +125,8 @@ const TABLE_DENSITY_PRESETS = [
 ] as const;
 
 const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [  { id: "appearance", label: "Appearance", icon: <Sun /> },
-  { id: "layout", label: "Layout", icon: <PanelsTopLeft /> },
-  { id: "hotbar", label: "Hotbar", icon: <PanelLeft /> },
+  { id: "layout", label: "Layout & position", icon: <PanelsTopLeft /> },
+  { id: "shortcuts", label: "Shortcuts", icon: <Keyboard /> },
   { id: "catalog", label: "Catalog", icon: <FolderTree /> },
   { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose /> },
   { id: "data", label: "Data", icon: <RefreshCw /> },
@@ -134,6 +146,33 @@ const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.React
   { id: "colors", label: "Cluster colors", icon: <Palette /> },
   { id: "about", label: "About", icon: <Star /> },
 ];
+
+/** One titled block of Layout & position settings; Card rows live inside. */
+function SettingsGroup({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-1.5">
+      <div className="px-1">
+        <h3 className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
+          {title}
+        </h3>
+        {hint ? (
+          <p className="mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+      <Card>{children}</Card>
+    </section>
+  );
+}
 
 export function SettingsDialog() {
   const open = useCatalogStore((state) => state.settingsOpen);
@@ -170,6 +209,7 @@ export function SettingsDialog() {
   const [presetEditor, setPresetEditor] = useState<"labels" | "annotations" | null>(null);
   const [pathDraft, setPathDraft] = useState(settings?.customPath ?? "");
   const [pageSearch, setPageSearch] = useState("");
+  const [recordingShortcut, setRecordingShortcut] = useState<ShortcutId | null>(null);
   const [helmInfo, setHelmInfo] = useState<HelmCliInfo | null>(null);
   const [helmChecking, setHelmChecking] = useState(false);
   const [shellStatus, setShellStatus] = useState<ShellPathStatus | null>(null);
@@ -181,6 +221,28 @@ export function SettingsDialog() {
   const [removeThemeName, setRemoveThemeName] = useState<string | null>(null);
   const [themeBusy, setThemeBusy] = useState(false);
   const systemDark = useSystemPrefersDark();
+
+  useEffect(() => {
+    if (!recordingShortcut) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setRecordingShortcut(null);
+        return;
+      }
+      const spec = eventToShortcut(event);
+      if (!spec) return;
+      const next = { ...(settings?.shortcutOverrides ?? {}) };
+      if (spec === SHORTCUT_DEFAULTS[recordingShortcut]) delete next[recordingShortcut];
+      else next[recordingShortcut] = spec;
+      setShortcutOverrides(next);
+      void updateSettings({ shortcutOverrides: next });
+      setRecordingShortcut(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingShortcut, settings?.shortcutOverrides, updateSettings]);
   const customTheme = settings?.customTheme
     ? themes.find((theme) => theme.metadata.name === settings.customTheme)
     : undefined;
@@ -258,7 +320,7 @@ export function SettingsDialog() {
           displayName: result.displayName ?? "this theme",
         });
       } else if (result.status === "invalid") {
-        toast.error("Cannot import theme", result.error);
+        toast.error("Could not import theme", result.error);
       }
     } finally {
       setThemeBusy(false);
@@ -318,7 +380,7 @@ export function SettingsDialog() {
       await updateSettings({ kubeconfigSyncPaths: next });
       await loadCatalog();
     } catch (error) {
-      toast.error("Cannot add sync folders", error instanceof Error ? error.message : String(error));
+      toast.error("Could not add sync folders", error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -543,7 +605,7 @@ export function SettingsDialog() {
                               if (result.status === "exported") {
                                 toast.success("Theme exported", result.path);
                               } else if (result.status === "invalid") {
-                                toast.error("Cannot export theme", result.error);
+                                toast.error("Could not export theme", result.error);
                               }
                             });
                           }}
@@ -798,84 +860,226 @@ export function SettingsDialog() {
         ) : null}
 
         {page === "layout" ? (
-          <Card>
-            <Field
-              label="Layout style"
-              hint="Classic puts open resource tabs in a full-width strip between the cluster tabs and the table toolbar; the strip stays visible when the details pane is minimized. Modern keeps a tab strip inside each details pane and a restore tray above the dock."
-            >
-              <Select
-                value={settings.layoutStyle ?? "classic"}
-                onChange={(event) =>
-                  void updateSettings({
-                    layoutStyle: event.target.value as "classic" | "modern",
-                  })
-                }
+          <>
+            <SettingsGroup title="Resource tabs" hint="Where open resources live inside a cluster.">
+              <Field
+                label="Layout style"
+                layout="stack"
+                hint="Classic up keeps one strip above the table; classic down puts the same strip below the table, above the dock. Modern keeps per-pane tab strips and the restore tray."
               >
-                <option value="classic">Classic — resource tabs on top</option>
-                <option value="modern">Modern — tabs inside details</option>
-              </Select>
-            </Field>
-          </Card>
+                <ChoiceCards
+                  ariaLabel="Layout style"
+                  value={settings.layoutStyle ?? "classic"}
+                  onChange={(value) => void updateSettings({ layoutStyle: value })}
+                  options={[
+                    {
+                      value: "classic",
+                      title: "Classic — above",
+                      description: "One strip of open-resource tabs above the table toolbar.",
+                      icon: <PanelsTopLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "classic-down",
+                      title: "Classic — below",
+                      description: "The same strip under the resource table, above the dock.",
+                      icon: <PanelBottom className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "modern",
+                      title: "Modern",
+                      description: "Per-pane tab strips inside the details pane and the restore tray.",
+                      icon: <Columns2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </Field>
+            </SettingsGroup>
+
+            <SettingsGroup title="Cluster tabs" hint="The open-cluster strip and the shell chrome around it.">
+              <Field
+                label="Position"
+                layout="stack"
+                hint="Open-cluster tabs above the cluster frame (default) or at the bottom, above a bottom hotbar."
+              >
+                <ChoiceCards
+                  ariaLabel="Cluster tabs position"
+                  columns={2}
+                  value={settings.clusterTabsPosition ?? "top"}
+                  onChange={(value) => void updateSettings({ clusterTabsPosition: value })}
+                  options={[
+                    {
+                      value: "top",
+                      title: "Top",
+                      description: "Tabs sit directly under the top bar (default).",
+                      icon: <PanelTop className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "bottom",
+                      title: "Bottom",
+                      description: "Tabs move under the cluster frame, above a bottom hotbar.",
+                      icon: <PanelBottom className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </Field>
+            </SettingsGroup>
+
+            <SettingsGroup
+              title="Clusters & hotbar"
+              hint="Where the favourite-cluster rail lives and how it behaves."
+            >
+              <Field
+                label="Position"
+                layout="stack"
+                hint="Cluster rail on the left or right, or a horizontal strip at the bottom of the window. Side rails keep the width drag; the bottom bar has its own height drag."
+              >
+                <ChoiceCards
+                  ariaLabel="Hotbar position"
+                  columns={3}
+                  value={settings.hotbarPosition ?? "left"}
+                  onChange={(value) => void updateSettings({ hotbarPosition: value })}
+                  options={[
+                    {
+                      value: "left",
+                      title: "Left rail",
+                      description: "Vertical rail on the left edge (default).",
+                      icon: <PanelLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "right",
+                      title: "Right rail",
+                      description: "Vertical rail on the right edge.",
+                      icon: <PanelRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "bottom",
+                      title: "Bottom bar",
+                      description: "Horizontal strip above the status bar.",
+                      icon: <PanelBottom className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </Field>
+              <Field
+                label="Show hotbar"
+                hint="Turning it off hides the cluster rail; the eye button in the cluster tab strip brings it back."
+              >
+                <Switch
+                  checked={settings.hotbarVisible ?? true}
+                  onChange={(checked) => void updateSettings({ hotbarVisible: checked })}
+                />
+              </Field>
+              <Field
+                label="Height (bottom bar)"
+                hint="40–200px. Drag the bar's top edge or double-click the handle for 56px; tile icons scale with the height."
+              >
+                <div className="flex items-center gap-1.5">
+                  <NumberInput
+                    value={settings.hotbarHeight ?? 56}
+                    min={40}
+                    max={200}
+                    step={1}
+                    onCommit={(value) => void updateSettings({ hotbarHeight: Math.round(value) })}
+                  />
+                  <button
+                    type="button"
+                    className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
+                    onClick={() => void updateSettings({ hotbarHeight: 56 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </Field>
+              <Field
+                label="Icon size"
+                hint="Largest cluster tile size; the bottom bar's tiles shrink below it when the bar is shortened."
+              >
+                <Select
+                  value={settings.hotbarIconSize ?? 40}
+                  onChange={(event) => void updateSettings({ hotbarIconSize: Number(event.target.value) })}
+                >
+                  {[24, 28, 32, 36, 40, 44, 48, 56, 64].map((size) => (
+                    <option key={size} value={size}>
+                      {size}px
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="Width (side rails)"
+                hint="30–160px. Drag the rail's inner edge; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1)."
+              >
+                <div className="flex items-center gap-1.5">
+                  <NumberInput
+                    value={settings.hotbarWidth ?? 75}
+                    min={30}
+                    max={160}
+                    step={1}
+                    onCommit={(value) => void updateSettings({ hotbarWidth: Math.round(value) })}
+                  />
+                  <button
+                    type="button"
+                    className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
+                    onClick={() => void updateSettings({ hotbarWidth: 75 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </Field>
+              <Field label="Clusters per page" hint="How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.">
+                <Select
+                  value={settings.hotbarSlotsPerPage ?? 10}
+                  onChange={(event) => void updateSettings({ hotbarSlotsPerPage: Number(event.target.value) })}
+                >
+                  {[4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20].map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="Show empty slots"
+                hint="Draw empty hotbar slots as dashed placeholders. Off: the plus appears only when hovering the slot."
+              >
+                <Switch
+                  checked={settings.hotbarShowEmptySlots ?? true}
+                  onChange={(checked) => void updateSettings({ hotbarShowEmptySlots: checked })}
+                />
+              </Field>
+            </SettingsGroup>
+
+            <SettingsGroup title="Panels" hint="Where the resource catalog sits inside a cluster.">
+              <Field
+                label="Resource catalog position"
+                layout="stack"
+                hint="Left (default) or right edge of the cluster frame. The resize handle follows the sidebar."
+              >
+                <ChoiceCards
+                  ariaLabel="Resource catalog position"
+                  columns={2}
+                  value={settings.sidebarPosition ?? "left"}
+                  onChange={(value) => void updateSettings({ sidebarPosition: value })}
+                  options={[
+                    {
+                      value: "left",
+                      title: "Left",
+                      description: "Resource catalog on the left edge (default).",
+                      icon: <PanelLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                    {
+                      value: "right",
+                      title: "Right",
+                      description: "Resource catalog on the right edge; the handle flips.",
+                      icon: <PanelRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </Field>
+            </SettingsGroup>
+          </>
         ) : null}
 
-        {page === "hotbar" ? (
-          <Card>
-          <Field label="Hotbar icon size" hint="Cluster tile size on the left rail; the lettering and status dot scale with it.">
-            <Select
-              value={settings.hotbarIconSize ?? 40}
-              onChange={(event) => void updateSettings({ hotbarIconSize: Number(event.target.value) })}
-            >
-              {[24, 28, 32, 36, 40, 44, 48, 56, 64].map((size) => (
-                <option key={size} value={size}>
-                  {size}px
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Hotbar width"
-            hint="Width of the left rail (30–160px). Drag its right edge to resize live; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1). The catalog tabs above move with the rail."
-          >
-            <div className="flex items-center gap-1.5">
-              <NumberInput
-                value={settings.hotbarWidth ?? 75}
-                min={30}
-                max={160}
-                step={1}
-                onCommit={(value) => void updateSettings({ hotbarWidth: Math.round(value) })}
-              />
-              <button
-                type="button"
-                className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
-                onClick={() => void updateSettings({ hotbarWidth: 75 })}
-              >
-                Reset
-              </button>
-            </div>
-          </Field>
-          <Field label="Clusters per page" hint="How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.">
-            <Select
-              value={settings.hotbarSlotsPerPage ?? 10}
-              onChange={(event) => void updateSettings({ hotbarSlotsPerPage: Number(event.target.value) })}
-            >
-              {[4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20].map((count) => (
-                <option key={count} value={count}>
-                  {count}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            label="Show empty slots"
-            hint="Draw empty hotbar slots as dashed placeholders. Off: the plus appears only when hovering the slot."
-          >
-            <Switch
-              checked={settings.hotbarShowEmptySlots ?? true}
-              onChange={(checked) => void updateSettings({ hotbarShowEmptySlots: checked })}
-            />
-          </Field>
-        </Card>
-        ) : null}
 
         {page === "sidebar" ? (
           <Card>
@@ -942,6 +1146,89 @@ export function SettingsDialog() {
           </Card>
         ) : null}
 
+        {page === "shortcuts" ? (
+          <Card>
+            {(Object.keys(SHORTCUT_DEFAULTS) as ShortcutId[]).map((id) => {
+              const spec = shortcutSpec(id);
+              const overridden = Object.prototype.hasOwnProperty.call(
+                settings.shortcutOverrides ?? {},
+                id,
+              );
+              const conflict = spec
+                ? (Object.keys(SHORTCUT_DEFAULTS) as ShortcutId[]).find(
+                    (other) => other !== id && shortcutSpec(other) === spec,
+                  )
+                : undefined;
+              return (
+                <Field
+                  key={id}
+                  label={SHORTCUT_LABELS[id]}
+                  hint={
+                    conflict
+                      ? `Also assigned to “${SHORTCUT_LABELS[conflict]}”.`
+                      : overridden
+                        ? "Custom shortcut. Reset restores the default."
+                        : undefined
+                  }
+                >
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRecordingShortcut((current) => (current === id ? null : id))
+                      }
+                      className={cn(
+                        "flex h-8 min-w-[8rem] items-center justify-center rounded-md border px-2 font-mono text-[length:var(--type-chrome)] transition-colors focus-ring",
+                        recordingShortcut === id
+                          ? "animate-pulse border-skyhook-500/60 bg-skyhook-500/10 text-accent-text"
+                          : overridden
+                            ? "border-skyhook-500/40 bg-theme-elevated text-theme-text-primary"
+                            : "border-theme-border bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover",
+                      )}
+                      title="Click, then press the new key combination"
+                    >
+                      {recordingShortcut === id
+                        ? "Press keys…"
+                        : spec
+                          ? shortcutText(spec)
+                          : "Unassigned"}
+                    </button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      disabled={!overridden}
+                      onClick={() => {
+                        const next = { ...(settings.shortcutOverrides ?? {}) };
+                        delete next[id];
+                        setShortcutOverrides(next);
+                        void updateSettings({ shortcutOverrides: next });
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                </Field>
+              );
+            })}
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
+              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
+                Click a combo and press the new keys. Escape cancels.
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={Object.keys(settings.shortcutOverrides ?? {}).length === 0}
+                onClick={() => {
+                  setShortcutOverrides({});
+                  void updateSettings({ shortcutOverrides: {} });
+                }}
+              >
+                Reset all shortcuts
+              </Button>
+            </div>
+          </Card>
+        ) : null}
+
         {page === "catalog" ? (
           <Card>
             <Field
@@ -964,20 +1251,31 @@ export function SettingsDialog() {
             </Field>
             <Field
               label="Resource counts"
+              layout="stack"
               hint="Which kinds the sidebar counts. The open page counts the selected kind plus Nodes and CRD definitions (default); All counts every listable kind and costs more API calls; Never disables counts."
             >
-              <Select
+              <ChoiceCards
+                ariaLabel="Resource counts"
                 value={settings.catalogCountsMode ?? "active"}
-                onChange={(event) =>
-                  void updateSettings({
-                    catalogCountsMode: event.target.value as "active" | "none" | "all",
-                  })
-                }
-              >
-                <option value="active">Open page only (default)</option>
-                <option value="none">Never count</option>
-                <option value="all">All resources</option>
-              </Select>
+                onChange={(value) => void updateSettings({ catalogCountsMode: value })}
+                options={[
+                  {
+                    value: "active",
+                    title: "Open page only",
+                    description: "The selected kind, Nodes and CRD definitions (default).",
+                  },
+                  {
+                    value: "all",
+                    title: "All resources",
+                    description: "Every listable kind — the most API calls.",
+                  },
+                  {
+                    value: "none",
+                    title: "Never count",
+                    description: "Counts off everywhere.",
+                  },
+                ]}
+              />
             </Field>
           </Card>
         ) : null}
@@ -1035,33 +1333,58 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
+            label="Search box width"
+            hint="160–640px. Drag the search box's left edge in the toolbar (drag right to narrow), or set it here; the width is shared by every cluster."
+          >
+            <NumberInput
+              value={settings.tableSearchWidth ?? 300}
+              min={160}
+              max={640}
+              step={10}
+              onCommit={(value) => void updateSettings({ tableSearchWidth: Math.round(value) })}
+            />
+          </Field>
+          <Field
+            label="Namespace picker width"
+            hint="0 keeps the content-sized button. Drag the picker's left edge in the toolbar (drag right to narrow), or set 120–420px; the width is shared by every cluster."
+          >
+            <NumberInput
+              value={settings.tableNamespaceWidth ?? 0}
+              min={0}
+              max={420}
+              step={10}
+              onCommit={(value) => void updateSettings({ tableNamespaceWidth: Math.round(value) })}
+            />
+          </Field>
+          <Field
             label="Density"
+            layout="stack"
             hint="Sets row height, table text and toolbar text together. Use the controls below for a custom combination."
           >
-            <div className="flex flex-wrap items-center gap-1">
-              {TABLE_DENSITY_PRESETS.map((preset) => (
-                <Button
-                  key={preset.id}
-                  size="xs"
-                  variant={activeDensity === preset.id ? "primary" : "secondary"}
-                  aria-pressed={activeDensity === preset.id}
-                  onClick={() =>
-                    void updateSettings({
-                      tableRowHeight: preset.row,
-                      tableTextSize: preset.text,
-                      tableToolbarFontSize: preset.toolbar,
-                    })
-                  }
-                >
-                  {preset.label}
-                </Button>
-              ))}
-              {activeDensity ? null : (
-                <span className="ml-1 rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                  Custom
-                </span>
-              )}
-            </div>
+            <ChoiceCards
+              ariaLabel="Table density"
+              columns={3}
+              value={activeDensity}
+              onChange={(presetId) => {
+                const preset = TABLE_DENSITY_PRESETS.find((entry) => entry.id === presetId);
+                if (!preset) return;
+                void updateSettings({
+                  tableRowHeight: preset.row,
+                  tableTextSize: preset.text,
+                  tableToolbarFontSize: preset.toolbar,
+                });
+              }}
+              options={TABLE_DENSITY_PRESETS.map((preset) => ({
+                value: preset.id,
+                title: preset.label,
+                description: `${preset.row}px rows · ${preset.text}px text`,
+              }))}
+            />
+            {activeDensity ? null : (
+              <span className="mt-1 inline-flex rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+                Custom combination — pick a preset to snap back
+              </span>
+            )}
           </Field>
           <Field label="Table row height" hint="Minimum row height; rows grow when the selected text size or font scale needs more space.">
             <Select
@@ -1302,6 +1625,24 @@ export function SettingsDialog() {
               onCommit={(value) => void updateSettings({ editorFontSize: Math.round(value) })}
             />
           </Field>
+          <Field
+            label="YAML theme"
+            hint="Match the app theme, or keep the YAML editor and diff on another colour theme independently of the shell."
+          >
+            <Select
+              value={settings.yamlThemeOverride ?? ""}
+              onChange={(event) =>
+                void updateSettings({ yamlThemeOverride: event.target.value as ColorTheme | "" })
+              }
+            >
+              <option value="">Match app theme</option>
+              {COLOR_THEME_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Tab size">
             <Select
               value={settings.editorTabSize ?? 2}
@@ -1341,16 +1682,21 @@ export function SettingsDialog() {
         {page === "logs" ? (
           <Card>
             <Field
-              label="Log viewer theme"
-              hint="Match app theme makes Pod logs light on light themes; Dark or Light forces the console palette. Also available from the theme menu in the log toolbar."
+              label="Theme override"
+              hint="Render the log surface with another colour theme's tokens. App theme follows the shell's light/dark mode."
             >
               <Select
-                value={settings.logTheme ?? "match"}
-                onChange={(event) => void updateSettings({ logTheme: event.target.value as LogThemeMode })}
+                value={settings.logThemeOverride ?? ""}
+                onChange={(event) =>
+                  void updateSettings({ logThemeOverride: event.target.value as ColorTheme | "" })
+                }
               >
-                <option value="match">Match app theme</option>
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+                <option value="">App theme</option>
+                {COLOR_THEME_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field
@@ -1404,18 +1750,21 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
-            label="Theme"
-            hint="Match app theme uses the white terminal on light themes; Dark or Light forces one palette."
+            label="Theme override"
+            hint="Use another colour theme's terminal palette. App theme keeps the shell theme; light and dark come from the chosen theme's own variant."
           >
             <Select
-              value={settings.terminalTheme ?? "match"}
+              value={settings.terminalThemeOverride ?? ""}
               onChange={(event) =>
-                void updateSettings({ terminalTheme: event.target.value as TerminalThemeMode })
+                void updateSettings({ terminalThemeOverride: event.target.value as ColorTheme | "" })
               }
             >
-              <option value="match">Match app theme</option>
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
+              <option value="">App theme</option>
+              {COLOR_THEME_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </Select>
           </Field>
           <Field
@@ -2000,7 +2349,7 @@ export function SettingsDialog() {
               if (result.status === "imported") {
                 toast.success(`Replaced theme: ${result.theme?.spec.displayName ?? pending.displayName}`);
               } else if (result.status === "invalid") {
-                toast.error("Cannot import theme", result.error);
+                toast.error("Could not import theme", result.error);
               }
             })
             .finally(() => setThemeBusy(false));
@@ -2028,7 +2377,7 @@ export function SettingsDialog() {
           void removeTheme(name)
             .then((removed) => {
               if (removed) toast.success("Theme file removed");
-              else toast.error("Cannot remove theme");
+              else toast.error("Could not remove theme");
             })
             .finally(() => setThemeBusy(false));
         }}

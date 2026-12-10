@@ -5,6 +5,7 @@ import type {
   AppInfo,
   AppMenuCommand,
   AppMetrics,
+  AppPerfStats,
   AppSettings,
   ApplyYamlRequest,
   ApplyYamlResult,
@@ -88,6 +89,7 @@ const api: MlensApi = {
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo) as Promise<AppInfo>,
     metrics: () => ipcRenderer.invoke(IPC.appMetrics) as Promise<AppMetrics>,
+    perfStats: () => ipcRenderer.invoke(IPC.appPerfStats) as Promise<AppPerfStats>,
     openExternal: (url) => ipcRenderer.invoke(IPC.appOpenExternal, url) as Promise<void>,
     minimize: () => ipcRenderer.invoke(IPC.appMinimize) as Promise<void>,
     maximize: () => ipcRenderer.invoke(IPC.appMaximize) as Promise<void>,

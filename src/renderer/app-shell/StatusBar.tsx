@@ -10,6 +10,7 @@ import { kindLabel } from "../lib/icons";
 import { cn } from "../lib/cn";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { ChangelogDialog } from "./ChangelogDialog";
+import { PerformanceDialog } from "./PerformanceDialog";
 
 export function StatusBar({ activeClusterId }: { activeClusterId: string | null }) {
   const settings = useSettingsSlice((current) => ({
@@ -40,6 +41,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   const info = useAppInfo();
   const [metrics, setMetrics] = useState<AppMetrics | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
   const showMetrics = settings?.showPerformanceMetrics ?? false;
 
   useEffect(() => {
@@ -138,10 +140,18 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
             </span>
           </span>
         ) : null}
-        {metrics ? (
-          <span className="whitespace-nowrap font-mono text-theme-text-tertiary" title="Total CPU and memory across mLens processes">
-            CPU {metrics.cpuPercent.toFixed(1)}% · RAM {formatBytes(metrics.memoryBytes)}
-          </span>
+        {showMetrics ? (
+          <button
+            type="button"
+            onClick={() => setPerformanceOpen(true)}
+            className="whitespace-nowrap rounded px-1 font-mono text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
+            title="Total CPU and memory across mLens processes — open the performance panel"
+            aria-label="Open the performance panel"
+          >
+            {metrics
+              ? `CPU ${metrics.cpuPercent.toFixed(1)}% · RAM ${formatBytes(metrics.memoryBytes)}`
+              : "Performance…"}
+          </button>
         ) : null}
         <span className={cn("text-theme-text-disabled")}>
           Electron {info?.electron ?? "—"} · Node {info?.node ?? "—"}
@@ -151,7 +161,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
           content={
             <div className="space-y-0.5">
               <div className="font-medium text-theme-text-primary">mLens {info?.version ?? ""}</div>
-              <div>Open the changelog and the features tour.</div>
+              <div>Open the changelog and the feature FAQ.</div>
             </div>
           }
         >
@@ -167,6 +177,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
       </span>
       </footer>
       <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} version={info?.version} />
+      <PerformanceDialog open={performanceOpen} onClose={() => setPerformanceOpen(false)} />
     </>
   );
 }

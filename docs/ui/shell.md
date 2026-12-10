@@ -5,6 +5,21 @@ cross-cluster split, sidebar collapse, hotbar, settings dialog, dock, menus,
 corner style, smooth wheel and motion.
 Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 
+- Welcome (catalog home, Freelens): the catalog opens on **Welcome**, a centered
+  column with the mLens mark, the **Welcome to mLens!** accent heading, one short
+  paragraph about kubeconfig-sourced clusters and two action rows —
+  **Browse Clusters in Catalog** (switches to All clusters) and **Open a
+  Terminal**. Welcome is a catalog view selected by the first sidebar row (also
+  in the collapsed icon rail), not a modal; Browse is one click away. The
+  terminal is a real local shell at the bottom of the welcome area (340px,
+  `TerminalView`), opened without a cluster context so no terminal kubeconfig is
+  written; its header X closes the panel and unmounts the PTY. The view lives in
+  `catalog-store` (`catalogView`). **Home** and the first launch show Welcome;
+  the **+** new-cluster button, `⌘N`, the hotbar catalog tile and **Back to
+  catalog** open the **All clusters** view directly, so adding a cluster never
+  costs an extra Welcome→Browse click. Do not fake the terminal with static
+  text, and do not make Welcome the only way to the catalog.
+
 - Connecting screen: a **circular** spinner (never a rounded square) over the
   cluster tile, a real three-step checklist driven by `ClusterSession.connectStage`
   (`api` → `namespaces` → `discovery` → `done`) with checkmarks/spinner/pending
@@ -26,9 +41,18 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   background and the rest are dimmed; folders without a hit are hidden. A new
   term expands hits even if the group was collapsed earlier; collapsing it during
   the search is local to that search and is reset on the next term.
+- Sidebar chrome details: the cluster header avatar is a circle on the shared
+  `.cluster-avatar` scale and its health dot uses `.status-led` (a ring cut
+  from the carrier surface); kind/group rows hover with the `--overlay-hover`
+  ink alpha; the active kind row keeps the accent tint and renders its label
+  in medium weight; the Favorites separator is the blend-mode
+  `.hairline-blend` line, which adapts to themed sidebar backgrounds.
 
 - Cluster tabs (open clusters) and editor tabs (open resources) are separate
-  rows. Do not turn the app into a browser-style single tab bar. Cluster tabs
+  rows. **Settings → Layout & position → Cluster tabs position** keeps the strip above the
+  cluster frame (default) or moves it to the bottom; when the hotbar is also at
+  the bottom the tabs sit directly **above** the hotbar, then the status bar.
+  Do not turn the app into a browser-style single tab bar. Cluster tabs
   reuse the editor-tab shape (rounded-t chip, top accent when active, close on
   hover) and show a **small cluster-coloured tile** (the same
   `resolveClusterColor` as the hotbar) instead of a green health dot; the
@@ -41,22 +65,26 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   `Overview`; the resource line omits the default `Overview` inner tab but keeps
   YAML/Details/Logs when those are open) and a
   coloured status dot + Connected / Connecting… / Connection error; the active
-  tab has no tooltip. The context is not repeated — the tab already carries the
-  cluster name.
+  tab has no tooltip. Home, hide-hotbar, previous and next carry their own
+  tooltips. The 39px top bar keeps the macOS traffic lights vertically clear of
+  this strip, which keeps its normal left edge (no extra gutter). The
+  context is not repeated — the tab already carries the cluster name.
   Tabs are content-sized (`flex-auto`, `max-w-[max-content]`): with one or two
   open clusters the full name is visible (no hard 14rem cap), and as more tabs
   open they shrink like browser tabs toward the 7rem minimum before the strip
   scrolls. The **new-cluster plus and the split menu sit right
   after the last cluster tab** (not pinned at the far right); the open-count
   stays right-aligned.
-  **Settings → Layout → Layout style** chooses between **Classic** (default) and
-  **Modern**. Classic puts the open resource tabs in a strip above the table
+  **Settings → Layout & position → Layout style** chooses **Classic — tabs
+  above the table** (default), **Classic — tabs below the table** and
+  **Modern**. Classic up puts the open resource tabs in a strip above the table
   toolbar, starting at the table's left edge (the resource catalog sidebar now
-  reaches up to the cluster tabs). A hairline border divides the strip from the
-  toolbar; it is always present (it keeps its height with no tabs) and stays
-  visible when the details pane is minimized. Classic switches resources and
-  hides/shows the details **instantly** — no drawer/fold animation; the
-  resource-card minimize chevron points up. The
+  reaches up to the cluster tabs). Classic down keeps the same strip but renders
+  it below the table, directly above the terminal dock. A hairline border on the
+  inner edge divides the strip; it is always present (it keeps its height with
+  no tabs) and stays visible when the details pane is minimized. Classic
+  switches resources and hides/shows the details **instantly** — no drawer/fold
+  animation; the resource-card minimize chevron points up. The
   close-all **×** sits next to the pane overflow menu, and hovering a resource
   tab shows a tooltip with kind/name/namespace. With split panes a small 1/2
   switcher chooses which pane's tabs the strip shows. Resource tabs use a
@@ -96,6 +124,19 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   either pane promotes the survivor. Both visible workspaces poll; hidden ones
   keep watches but stay paused.
 
+- Resource catalog side: **Settings → Layout & position → Resource catalog position** puts
+  the cluster sidebar on the left (default) or the right of the cluster frame.
+  The resize handle moves to the inner edge and its drag is mirrored, so
+  dragging toward the window edge widens the sidebar on both sides. Session
+  `sidebarWidth` and the collapsed icon rail keep working unchanged.
+
+- Status bar: with **Settings → Data → CPU/RAM** enabled, the CPU/RAM readout is
+  a button that opens **Performance** — live renderer User Timing samples
+  (`list.fetch`, `table.filter`), JS heap, and the main-process request-governor
+  table (running/queued, completed, 429s, last/avg/max latency, Retry-After
+  pause). **Clear samples** and **Copy report** live in its footer. The readout
+  stays a plain label when the setting is off.
+
 - Sidebar collapse: `⌘B` or the **Collapse catalog** button at the bottom of the
   resource sidebar collapses it to a **slim icon rail** (top-level groups +
   Overview/Favorites) with the active entry highlighted; tooltips carry the
@@ -108,14 +149,26 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 - Hotbar: 10 slots **per page** on a rail that is 75px wide by default with
   40px tiles and 12px spacing (Freelens), favourite clusters only, three-letter
   short names, seeded solid colours, status LED, drag/context-menu
-  repositioning; never gradient avatars. The rail **width** is draggable on its
-  right edge (pointermove writes `--shell-hotbar-width` straight to the DOM;
-  one `hotbarWidth` commit on pointerup, double-click resets to 75) and the tile
-  size is `settings.hotbarIconSize` (24–64px) — both are exposed in
-  **Settings → Layout**, and both live in CSS vars (`--shell-hotbar-width`,
-  `--shell-hotbar-icon`, derived `--shell-hotbar-tile` = min(icon, rail−12)) so
-  the cluster-tab strip's home/arrow block above the rail moves with it. The
-  rail goes down to 30px; below 60px the `‹ index ›` page picker collapses into
+  repositioning; never gradient avatars. **Settings → Layout & position → Hotbar position**
+  places it as a **left** rail (default), a **right** rail, or a horizontal
+  **bottom** bar above the status bar; the bottom bar keeps the same tiles/flows
+  but ignores the rail width. Side rails keep the **width** drag on their inner
+  edge (pointermove writes `--shell-hotbar-width` straight to the DOM; one
+  `hotbarWidth` commit on pointerup, double-click resets to 75). The bottom bar
+  has its own **height** drag on the top edge (`settings.hotbarHeight`,
+  40–200px, default 56, double-click resets): tiles are
+  `min(hotbarIconSize, height − 16)`, so shortening the bar shrinks the icons
+  and lettering live instead of clipping them. The **eye button** sits in the
+  cluster tab strip's left control group, directly after **Home** and before
+  the previous/next arrows, and hides/shows the hotbar
+  (`settings.hotbarVisible`; Eye while visible, EyeOff while hidden) with the
+  same tooltip; the new-cluster plus carries its own shortcut tooltip. All hotbar settings live in
+  **Layout & position** together with the tab and panel positions. The tile size
+  is `settings.hotbarIconSize` (24–64px). Both live in CSS vars
+  (`--shell-hotbar-width`, `--shell-hotbar-icon`, derived
+  `--shell-hotbar-tile` = min(icon, rail−12)) so the cluster-tab strip's
+  home/arrow block above the left rail moves with it. The rail goes down to
+  30px; below 60px the `‹ index ›` page picker collapses into
   one button with a tooltip and the page menu, and the tile initials shrink
   progressively (3 → 2 → 1 letter, thresholds 34/24/14px; 0 below that) so a
   narrow rail still identifies the cluster. `settings.hotbarSlotsPerPage`
@@ -164,24 +217,33 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 - Settings is GNOME 44-style: `SettingsDialog` renders a left category list
   (`SETTINGS_PAGES` / `SettingsPage`) and **one page at a time** on the right,
   inside `Modal` with `bodyClassName` turning the body into a flex row. The
-  current pages are Appearance, **Hotbar** (was Layout), **Catalog**, **Sidebar**,
-  **Data**, **Tables**, **Details**, Labels & annotations, Editor, Terminal, **PATH**,
-  Clusters, **My permissions**, **Proxy**, **Helm**, Kubeconfig sources,
-  Cluster colors and About. Rows live in a `Card` (rounded
+  current pages are Appearance, **Layout & position**, **Shortcuts**,
+  **Catalog**, **Sidebar**, **Data**, **Tables**, **Details**, Labels &
+  annotations, Editor, Terminal, **PATH**, Clusters, **My permissions**,
+  **Proxy**, **Helm**, Kubeconfig sources, Cluster colors and About.
+  **Shortcuts** records a new combo per command, flags duplicates, and resets
+  one or all; the stored map is `settings.shortcutOverrides` and an empty value
+  unassigns the command. Rows live in a `Card` (rounded
   surface, `divide-y`); `Field` is one row — label and hint on the left, control
-  on the right. A new group means a new entry in `SETTINGS_PAGES` plus a
+  on the right, or `layout="stack"` when the control is a multi-card choice that
+  needs the full width. Choices where each option deserves a description —
+  **Layout style**, **Resource counts**, table **Density**, and every position
+  picker (cluster tabs, hotbar, resource catalog) — use the
+  `ChoiceCards` radiogroup (small cards, accent tint + check on the selected
+  one, wrapping when the body is narrow)
+  instead of a `Select`. A new group means a new entry in `SETTINGS_PAGES` plus a
   `{page === "…" ? <Card>…</Card> : null}` block; do not bring back the old
   single-scroll list of `Section`s.
 
-- Terminal surface follows `settings.terminalTheme`: **Match app theme** uses
-  the light ANSI palette on light shells (Radar light, White, GitHub Light) and
-  the theme's dark palette otherwise; **Dark** / **Light** force a palette.
-  Each named theme ships its own ANSI palette. GitHub Light and White are the
-  forced-light shell themes; the terminal chrome follows the app surface. Pod
-  logs follow `settings.logTheme` (`match` / `dark` / `light`) through
-  `LogPaletteContext`; the log toolbar's sun/moon menu and **Settings → Terminal
-  → Log viewer theme** both write it. The container sets `color-scheme` from the
-  chosen palette so ANSI `light-dark()` colours stay readable. Logs are Pod-only.
+- Terminal surface follows the app theme's ANSI palette (light on light
+  shells, the theme's dark palette otherwise); **Settings → Terminal → Theme
+  override** can use another colour theme's palette. Each named theme ships its
+  own ANSI palette. GitHub Light and White are the forced-light shell themes;
+  the terminal chrome follows the app surface. Pod logs follow
+  `settings.logThemeOverride` through `LogPaletteContext` (empty = app theme;
+  the override applies the chosen theme's token block locally). The container
+  sets `color-scheme` from the chosen palette so ANSI `light-dark()` colours
+  stay readable. Logs are Pod-only.
 
 - Dock: the **Terminal +** control always sits on the **right** of the header,
   after the tabs — including when every tab is closed (the empty `flex-1` tab
@@ -205,13 +267,15 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   dialogs allow text selection.
 
 - The status-bar `mLens vX.Y.Z` label is a button with a **tooltip** (version plus
-  "open the changelog and the features tour"): it opens `ChangelogDialog`
+  "open the changelog and the feature FAQ"): it opens `ChangelogDialog`
   with four tabs — **Changelog** (full `../../CHANGELOG.md`), **Changelog (EN)**
   (recent `../../CHANGELOG.en.md` highlights), **Features** (`../../FEATURES.md`, Russian
-  first-launch tour) and **Features (EN)** (`../../FEATURES_ENG.md`). The minimal
+  newcomer FAQ) and **Features (EN)** (`../../FEATURES_ENG.md`). The minimal
   Markdown renderer keeps the `current` badge, Close/X/Escape and only the
   active list scrolls; the tab strip is outside that scroll region and must not
-  be positioned with negative margins (it overlapped the text). Every
+  be positioned with negative margins (it overlapped the text). The renderer
+  understands `## ` headings, `- ` bullets and inline `**bold**`/`` `code` `` only —
+  the FAQ uses those three, never `###`, tables or links. Every
   user-facing batch must update `../../CHANGELOG.md`, `../../CHANGELOG.en.md`,
   `../../FEATURES.md` and `../../FEATURES_ENG.md` when a capability changes, and the README
   highlights; keep the version in the shipped changelogs in sync with
@@ -279,9 +343,13 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   `ResourceDetails` does not refetch while it folds/slides out. Dialogs use
   opacity-scale, menus a small pop, toasts and the minimized tray slide up.
   Menus, dialogs and toasts use `useAnimatedPresence` so the exit class runs
-  before unmount; one `--ease-shell` curve drives all of them, and the
-  disclosure panel/caret share `--duration-disclosure` (300ms). All new motion
-  classes respect `prefers-reduced-motion`.
+  before unmount. Hover/control transitions are **100ms linear**
+  (`--duration-hover`); panels enter over **200ms** and leave over **100ms**
+  with `--ease-out-cubic`, and use `@starting-style` so the first painted frame
+  starts from opacity 0 / scale 0.96 rather than flashing the final state.
+  Tooltips reuse the same 100ms fade/translate. The disclosure panel/caret keep
+  `--duration-disclosure` (300ms). Every motion class is guarded by
+  `prefers-reduced-motion`.
 - Row hover actions (the table's ⋮ menu) use Radar's hover reveal: 60ms intent
   delay, 200ms in / 120ms out and 3px travel (`.row-hover-action`). Selected and
   keyboard-focused rows reveal it immediately; touch devices show it always.

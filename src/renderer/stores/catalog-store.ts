@@ -16,6 +16,9 @@ import { api, call, errorText } from "../lib/api";
 import { toast } from "../design-system/components/Toast";
 import { useSessionStore } from "./session-store";
 
+/** Which catalog surface is on screen; Welcome is the home view (Freelens). */
+export type CatalogView = "welcome" | "all" | "favorites" | "recent" | "removed" | { source: string };
+
 interface CatalogStore {
   settings: AppSettings | null;
   settingsOpen: boolean;
@@ -63,6 +66,10 @@ interface CatalogStore {
   importViaDialog: () => Promise<string[]>;
   toggleFavorite: (id: ClusterId) => Promise<void>;
   setActiveCluster: (id: ClusterId | null) => void;
+  catalogView: CatalogView;
+  setCatalogView: (view: CatalogView) => void;
+  /** Leave the cluster workspace for the catalog (default) or Welcome. */
+  openCatalog: (view?: CatalogView) => void;
   openSettings: (open: boolean) => void;
   checkHealth: (id: ClusterId) => Promise<void>;
   noteOpened: (id: ClusterId) => Promise<void>;
@@ -78,6 +85,7 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
   clusters: [],
   health: {},
   activeClusterId: null,
+  catalogView: "welcome",
   loadingCatalog: false,
   catalogError: null,
   connecting: {},
@@ -193,7 +201,9 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
         useSessionStore.getState().dispose(id);
       }
     }
-    if (get().activeClusterId && ids.includes(get().activeClusterId!)) set({ activeClusterId: null });
+    if (get().activeClusterId && ids.includes(get().activeClusterId!)) {
+      set({ activeClusterId: null, catalogView: "all" });
+    }
     await get().updateSettings({ hiddenClusters: ids });
   },
 
@@ -259,7 +269,7 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
       const activeId = get().activeClusterId;
       if (activeId?.startsWith(`${path}::`)) {
         useSessionStore.getState().dispose(activeId);
-        set({ activeClusterId: null });
+        set({ activeClusterId: null, catalogView: "all" });
       }
       const splitId = get().splitClusterId;
       if (splitId?.startsWith(`${path}::`)) set({ splitClusterId: null });
@@ -298,6 +308,10 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
   },
 
   setActiveCluster: (id) => set({ activeClusterId: id }),
+  setCatalogView: (view) => set({ catalogView: view }),
+  // Explicit navigation, so a new cluster tab opens the cluster list while the
+  // Home button opens Welcome — like Freelens' separate catalog and home pages.
+  openCatalog: (view = "all") => set({ activeClusterId: null, catalogView: view }),
 
   openSettings: (open) => set({ settingsOpen: open }),
 

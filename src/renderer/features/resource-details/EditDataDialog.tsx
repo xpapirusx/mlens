@@ -97,7 +97,7 @@ export function EditDataDialog({
       onSaved();
       onClose();
     } catch (error) {
-      toast.error("Cannot update data", errorText(error));
+      toast.error("Could not update data", errorText(error));
     } finally {
       setBusy(false);
     }

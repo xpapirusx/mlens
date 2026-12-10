@@ -3,6 +3,7 @@ import type { ApiResourceInfo, KubeObject, WatchEventBatch, WatchEventPayload } 
 import { api, call, errorText } from "../../lib/api";
 import { helmRow } from "../../lib/helm";
 import { appendPage, applyWatchEvents, mergeByUid, reconcileItems } from "./list-reconcile";
+import { endPerf, startPerf } from "../../lib/perf";
 
 /**
  * Last "All namespaces" rows per kind, so switching a namespace back to All
@@ -57,8 +58,10 @@ export function useResourceList(options: {
   refreshSeconds: number;
   /** Off: do not open watch streams; poll at `refreshSeconds` instead. */
   watchEnabled?: boolean;
+  /** Visible workspace: hidden cluster tabs pause fallback polling. */
+  active?: boolean;
 }): ResourceListState {
-  const { clusterId, resource, namespaces, refreshSeconds, watchEnabled = true } = options;
+  const { clusterId, resource, namespaces, refreshSeconds, watchEnabled = true, active = true } = options;
   const [items, setItems] = useState<KubeObject[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -91,6 +94,8 @@ export function useResourceList(options: {
   const skipNextRefresh = useRef(false);
   /** Pages already on screen; a manual reload repeats that many pages. */
   const loadedPageCount = useRef(1);
+  /** Consecutive fallback-poll failures; grows the next interval. */
+  const pollFailures = useRef(0);
   /** All-namespaces snapshots, keyed by cluster|apiVersion|kind. */
   const allScopeCache = useRef<Map<string, AllScopeSnapshot>>(new Map());
   // Refs are read by the cleanup that saves the All scope when leaving it: the
@@ -119,7 +124,9 @@ export function useResourceList(options: {
       if (!resource || !apiVersion || !kind) return;
       if (inFlightScope.current === scopeKey) return null;
       inFlightScope.current = scopeKey;
+      const perfStarted = startPerf();
       const current = ++generation.current;
+      let failed = false;
       if (!silent) setLoading(true);
       try {
         if (isHelm) {
@@ -210,12 +217,22 @@ export function useResourceList(options: {
         setLastUpdated(Date.now());
         return undefined;
       } catch (fetchError) {
+        failed = true;
+        pollFailures.current += 1;
         if (current !== generation.current) return undefined;
         setError(errorText(fetchError));
         return undefined;
       } finally {
         if (inFlightScope.current === scopeKey) inFlightScope.current = null;
-        if (current === generation.current) setLoading(false);
+        if (!failed && current === generation.current) pollFailures.current = 0;
+        if (current === generation.current) {
+          setLoading(false);
+          endPerf(
+            "list.fetch",
+            perfStarted,
+            `${kind}${token ? " · more" : ""}${scopes.length > 1 ? ` · ${scopes.length} scopes` : ""}`,
+          );
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -228,6 +245,7 @@ export function useResourceList(options: {
       // the action even while a slow API is still answering, and restarts the
       // fallback poll interval from this moment.
       if (force) {
+        pollFailures.current = 0;
         setLastUpdated(Date.now());
         setPollEpoch((value) => value + 1);
       }
@@ -405,9 +423,27 @@ export function useResourceList(options: {
   // concurrent fetch makes one tick skip, so the age can no longer run away.
   useEffect(() => {
     if (!resource || !refreshSeconds || (watchEnabled && watchState === "live")) return;
-    const timer = window.setInterval(() => void refresh(true), refreshSeconds * 1000);
-    return () => window.clearInterval(timer);
-  }, [resource, refresh, refreshSeconds, watchState, pollEpoch, watchEnabled]);
+    let disposed = false;
+    let timer = 0;
+    const schedule = (delay: number) => {
+      timer = window.setTimeout(tick, Math.max(1_000, Math.min(300_000, delay)));
+    };
+    const tick = () => {
+      if (disposed) return;
+      // Inactive cluster workspaces and a hidden window keep their watches but
+      // pause fallback polling. Failures stretch the next interval with jitter
+      // (capped at 5 minutes) so a 429/5xx cluster is not hammered.
+      if (active && !document.hidden) void refresh(true);
+      const failures = Math.min(6, pollFailures.current);
+      const base = refreshSeconds * 1000 * 2 ** failures;
+      schedule(base * (0.85 + Math.random() * 0.3));
+    };
+    schedule(refreshSeconds * 1000 * (0.85 + Math.random() * 0.3));
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+    };
+  }, [resource, refresh, refreshSeconds, watchState, pollEpoch, watchEnabled, active]);
 
   // Live watches: one per scope so multi-namespace views stay live too.
   useEffect(() => {

@@ -305,8 +305,32 @@ export function sanitizeSettings(
   if (out.clusterOverviewStyle !== "cards" && out.clusterOverviewStyle !== "compact") {
     delete out.clusterOverviewStyle;
   }
-  if (out.layoutStyle !== "classic" && out.layoutStyle !== "modern") {
+  if (out.layoutStyle !== "classic" && out.layoutStyle !== "classic-down" && out.layoutStyle !== "modern") {
     delete out.layoutStyle;
+  }
+  if (out.shortcutOverrides && typeof out.shortcutOverrides === "object") {
+    const clean: Record<string, string> = {};
+    for (const [id, spec] of Object.entries(out.shortcutOverrides)) {
+      if (!/^[a-zA-Z][a-zA-Z0-9]{0,30}$/.test(id) || typeof spec !== "string") continue;
+      if (spec.length > 40) continue;
+      clean[id] = spec;
+    }
+    out.shortcutOverrides = clean;
+  } else {
+    delete out.shortcutOverrides;
+  }
+  if (out.hotbarPosition !== "left" && out.hotbarPosition !== "right" && out.hotbarPosition !== "bottom") {
+    delete out.hotbarPosition;
+  }
+  if (typeof out.hotbarVisible !== "boolean") delete out.hotbarVisible;
+  if (typeof out.hotbarHeight === "number") {
+    out.hotbarHeight = clamp(Math.round(out.hotbarHeight), 40, 200);
+  }
+  if (out.sidebarPosition !== "left" && out.sidebarPosition !== "right") {
+    delete out.sidebarPosition;
+  }
+  if (out.clusterTabsPosition !== "top" && out.clusterTabsPosition !== "bottom") {
+    delete out.clusterTabsPosition;
   }
   if (out.cornerStyle !== "square" && out.cornerStyle !== "soft" && out.cornerStyle !== "round") {
     delete out.cornerStyle;
@@ -492,6 +516,14 @@ export function sanitizeSettings(
   if (typeof out.tableToolbarFontSize === "number") {
     out.tableToolbarFontSize = clamp(Math.round(out.tableToolbarFontSize), 10, 22);
   }
+  if (typeof out.tableSearchWidth === "number") {
+    out.tableSearchWidth = clamp(Math.round(out.tableSearchWidth), 160, 640);
+  }
+  if (typeof out.tableNamespaceWidth === "number") {
+    // 0 means the picker keeps its content width.
+    out.tableNamespaceWidth =
+      out.tableNamespaceWidth <= 0 ? 0 : clamp(Math.round(out.tableNamespaceWidth), 120, 420);
+  }
   if (typeof out.tableTextSize === "number") {
     out.tableTextSize = clamp(Math.round(out.tableTextSize), 10, 22);
   }
@@ -522,11 +554,11 @@ export function sanitizeSettings(
   if (out.terminalFontFamily && !MONO_FONT_FAMILIES.includes(out.terminalFontFamily)) {
     delete out.terminalFontFamily;
   }
-  if (out.terminalTheme && !["match", "dark", "light"].includes(out.terminalTheme)) {
-    delete out.terminalTheme;
-  }
-  if (out.logTheme && !["match", "dark", "light"].includes(out.logTheme)) {
-    delete out.logTheme;
+  for (const key of ["terminalThemeOverride", "logThemeOverride", "yamlThemeOverride"] as const) {
+    const value = out[key];
+    if (typeof value !== "string" || (value !== "" && !COLOR_THEMES.includes(value))) {
+      delete out[key];
+    }
   }
   if (typeof out.editorFontSize === "number") {
     out.editorFontSize = clamp(Math.round(out.editorFontSize), 8, 24);

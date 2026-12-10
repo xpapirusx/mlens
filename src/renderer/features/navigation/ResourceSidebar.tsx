@@ -34,7 +34,7 @@ import { countFor, useResourceCounts } from "./useResourceCounts";
 import { CatalogCustomizeDialog } from "./CatalogCustomizeDialog";
 import { errorText } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
-import { clusterShortName } from "../../lib/short-name";
+import { clusterInitials } from "../../lib/short-name";
 import { resolveClusterColor } from "../../lib/cluster-color";
 import { contrastTextFor } from "../../lib/contrast";
 import { toast } from "../../design-system/components/Toast";
@@ -55,6 +55,7 @@ export function ResourceSidebar({
   width,
   active,
   rootRef,
+  side = "left",
 }: {
   cluster: ClusterSummary | undefined;
   clusterId: string;
@@ -62,6 +63,8 @@ export function ResourceSidebar({
   active: boolean;
   /** A15: lets the workspace resize the rail directly during a drag. */
   rootRef?: Ref<HTMLElement>;
+  /** Which edge of the cluster frame the catalog occupies. */
+  side?: "left" | "right";
 }) {
   // A14: field-level session selectors — kindState/dock/drawer writes from
   // the browser no longer re-render the sidebar tree.
@@ -126,7 +129,7 @@ export function ResourceSidebar({
     });
   };
   const disconnect = useCatalogStore((state) => state.disconnect);
-  const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   const openSettings = useCatalogStore((state) => state.openSettings);
   const dispose = useSessionStore((state) => state.dispose);
 
@@ -558,9 +561,9 @@ export function ResourceSidebar({
             )}
           />
           {resource.isCrd ? (
-            <span className="min-w-0 flex-1 truncate text-[length:var(--type-body)]">{resource.kind}</span>
+            <span className={cn("min-w-0 flex-1 truncate text-[length:var(--type-body)]", active && "font-medium")}>{resource.kind}</span>
           ) : (
-            <span className="min-w-0 flex-1 truncate">{kindLabel(resource.kind, resource.plural)}</span>
+            <span className={cn("min-w-0 flex-1 truncate", active && "font-medium")}>{kindLabel(resource.kind, resource.plural)}</span>
           )}
           {count !== null ? <CountBadge active={active}>{count}</CountBadge> : null}
         </button>
@@ -725,7 +728,7 @@ export function ResourceSidebar({
           }}
           aria-expanded={expanded}
           className={cn(
-            "group flex h-8 w-full items-center rounded-md pr-2 font-semibold text-theme-text-tertiary transition-colors hover:bg-theme-hover/100 hover:text-theme-text-secondary",
+            "group flex h-8 w-full items-center rounded-md pr-2 font-semibold text-theme-text-tertiary transition-colors hover:bg-overlay-hover hover:text-theme-text-secondary",
             // Level 1 mirrors a kind row exactly (pl-2 + 16px icon + gap-2), so
             // every top-level name starts at the same x; the chevron and the
             // drag grip live on the right instead of pushing the name inward.
@@ -765,31 +768,34 @@ export function ResourceSidebar({
   const onDisconnect = async () => {
     await disconnect(clusterId);
     dispose(clusterId);
-    setActiveCluster(null);
+    openCatalog();
     toast.info("Cluster disconnected", cluster?.name);
   };
 
   return (
     <aside
       ref={rootRef}
-      className="flex h-full min-h-0 shrink-0 flex-col border-r border-theme-border bg-theme-sidebar"
+      className={cn(
+        "flex h-full min-h-0 shrink-0 flex-col bg-theme-sidebar",
+        side === "right" ? "border-l border-theme-border" : "border-r border-theme-border",
+      )}
       style={{ width, "--font-scale": String(contentScale) } as CSSProperties}
       aria-label="Resource catalog"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-theme-border px-2.5 py-2.5">
         <div className="relative">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold shadow-theme-sm"
+            className="cluster-avatar cluster-avatar-32 shadow-theme-sm"
             style={{
               background: avatarColor ?? "var(--color-brand)",
               color: avatarColor ? contrastTextFor(avatarColor) : "var(--brand-contrast)",
             }}
           >
-            {clusterShortName(cluster?.name)}
+            {clusterInitials(cluster?.name, 32)}
           </div>
           <span
             className={cn(
-              "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border-2 border-theme-sidebar",
+              "status-led absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full",
               status === "connected" ? "bg-status-success-fill" : status === "error" ? "bg-status-error-fill" : "bg-status-warning-fill",
             )}
           />
@@ -881,7 +887,7 @@ export function ResourceSidebar({
                 onClick={() => {
                   void refreshNamespaces(clusterId)
                     .then(() => toast.success("Namespaces refreshed"))
-                    .catch((error) => toast.error("Cannot refresh namespaces", errorText(error)));
+                    .catch((error) => toast.error("Could not refresh namespaces", errorText(error)));
                   close();
                 }}
               >
@@ -893,7 +899,7 @@ export function ResourceSidebar({
               </MenuItem>
               <MenuItem
                 icon={<DoorOpen className="h-3.5 w-3.5" />}
-                onClick={() => { setActiveCluster(null); close(); }}
+                onClick={() => { openCatalog(); close(); }}
               >
                 Back to catalog
               </MenuItem>
@@ -935,7 +941,7 @@ export function ResourceSidebar({
               "mb-1 flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-[length:var(--type-ui)] transition-colors",
               selected?.kind === "__overview__"
                 ? "selection-strong selection-text"
-                : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",
+                : "text-theme-text-secondary hover:bg-overlay-hover hover:text-theme-text-primary",
             )}
           >
             <LayoutDashboard className="h-4 w-4 shrink-0" />
@@ -952,7 +958,7 @@ export function ResourceSidebar({
                 rememberGroup("__favorites", !favoritesExpanded);
               }}
               aria-expanded={favoritesExpanded}
-              className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-theme-hover/100 hover:text-theme-text-secondary"
+              className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-overlay-hover hover:text-theme-text-secondary"
               title={
                 favoritesExpanded
                   ? "Collapse favorites · drag a favorite onto another to reorder"
@@ -977,8 +983,9 @@ export function ResourceSidebar({
                 )}
               </div>
             ) : null}
-            {/* Separates the pinned kinds from the ordered menu below. */}
-            <div className="mx-1.5 mb-1 mt-1 h-px bg-theme-border/70" />
+            {/* Separates the pinned kinds from the ordered menu below. The
+                blend-mode hairline adapts to any themed sidebar background. */}
+            <div className="hairline-blend mx-1.5 mb-1 mt-1" />
           </div>
         ) : null}
 
@@ -1098,7 +1105,7 @@ function railButtonClass(active: boolean): string {
     "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors",
     active
       ? "selection-strong selection-text"
-      : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+      : "text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-primary",
   );
 }
 

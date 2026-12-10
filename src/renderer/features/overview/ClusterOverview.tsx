@@ -22,6 +22,8 @@ import { eventFacts, eventTimestampValue } from "../../lib/events";
 import { getKindIcon, kindLabel } from "../../lib/icons";
 import { Spinner } from "../../design-system/components/Spinner";
 import { MetricsChart } from "../../design-system/components/MetricsChart";
+import { SegmentBar } from "../../design-system/components/SegmentBar";
+import { Segmented } from "../../design-system/components/Segmented";
 import { useClusterUsage } from "./useClusterUsage";
 
 interface KindCount {
@@ -55,6 +57,7 @@ function Card({
   hint,
   tone,
   compact = false,
+  extra,
 }: {
   title: string;
   icon: React.ReactNode;
@@ -62,6 +65,8 @@ function Card({
   hint?: string;
   tone?: "warning" | "success";
   compact?: boolean;
+  /** Optional content under the value (SegmentBar); rendered only in the card layout. */
+  extra?: React.ReactNode;
 }) {
   if (compact) {
     return (
@@ -99,6 +104,7 @@ function Card({
         {value}
       </div>
       {hint ? <div className="truncate text-[length:var(--type-meta)] text-theme-text-tertiary">{hint}</div> : null}
+      {extra ? <div className="pt-1">{extra}</div> : null}
     </div>
   );
 }
@@ -336,6 +342,17 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                   : `${totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"} CPU allocatable`
               }
               tone={!nodesError && nodes.length > 0 && readyNodes === nodes.length ? "success" : undefined}
+              extra={
+                !nodesError && nodes.length > 0 && !compactOverview ? (
+                  <SegmentBar
+                    ariaLabel={`${readyNodes} of ${nodes.length} nodes ready`}
+                    segments={[
+                      { label: "Ready", value: readyNodes, tone: "success" },
+                      { label: "Not ready", value: nodes.length - readyNodes, tone: "error" },
+                    ]}
+                  />
+                ) : undefined
+              }
             />
             <Card
               compact={compactOverview}
@@ -362,21 +379,15 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
               <Activity className="h-3.5 w-3.5" />
               Usage
               <span className="ml-auto flex items-center gap-1 font-normal normal-case">
-                {([15, 60] as const).map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    onClick={() => setRangeMinutes(minutes)}
-                    className={cn(
-                      "rounded border px-1.5 py-0.5 font-mono text-[length:var(--type-meta)]",
-                      rangeMinutes === minutes
-                        ? "border-skyhook-500/50 bg-skyhook-500/15 text-accent-text"
-                        : "border-theme-border text-theme-text-tertiary hover:bg-theme-hover",
-                    )}
-                  >
-                    {minutes}m
-                  </button>
-                ))}
+                <Segmented
+                  ariaLabel="Usage range"
+                  value={rangeMinutes}
+                  onChange={(minutes) => setRangeMinutes(minutes as 15 | 60)}
+                  options={[
+                    { value: 15, label: "15m", title: "Last 15 minutes" },
+                    { value: 60, label: "1h", title: "Last hour" },
+                  ]}
+                />
               </span>
             </div>
             {usageUnavailable ? (
@@ -450,12 +461,48 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                   icon={<Cpu className="h-3.5 w-3.5" />}
                   value={nodesError ? "–" : totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"}
                   hint={nodesError ? "nodes unavailable" : `capacity ${totals.cpuCapacity ? formatCpu(totals.cpuCapacity) : "–"}`}
+                  extra={
+                    !nodesError && latestUsage && totals.cpuAllocatable > 0 ? (
+                      <SegmentBar
+                        ariaLabel="CPU used and free"
+                        format={(value) => formatCpu(value)}
+                        segments={[
+                          { label: "Used", value: Math.min(latestUsage.cpu, totals.cpuAllocatable), tone: "info" },
+                          {
+                            label: "Free",
+                            value: Math.max(totals.cpuAllocatable - latestUsage.cpu, 0),
+                            tone: "neutral",
+                          },
+                        ]}
+                      />
+                    ) : undefined
+                  }
                 />
                 <Card
                   title="Memory allocatable"
                   icon={<Database className="h-3.5 w-3.5" />}
                   value={nodesError ? "–" : totals.memoryAllocatable ? formatBytes(totals.memoryAllocatable) : "–"}
                   hint={nodesError ? "nodes unavailable" : `capacity ${totals.memoryCapacity ? formatBytes(totals.memoryCapacity) : "–"}`}
+                  extra={
+                    !nodesError && latestUsage && totals.memoryAllocatable > 0 ? (
+                      <SegmentBar
+                        ariaLabel="Memory used and free"
+                        format={(value) => formatBytes(value)}
+                        segments={[
+                          {
+                            label: "Used",
+                            value: Math.min(latestUsage.memory, totals.memoryAllocatable),
+                            tone: "violet",
+                          },
+                          {
+                            label: "Free",
+                            value: Math.max(totals.memoryAllocatable - latestUsage.memory, 0),
+                            tone: "neutral",
+                          },
+                        ]}
+                      />
+                    ) : undefined
+                  }
                 />
               </div>
             </div>
@@ -482,7 +529,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       key={kind}
                       type="button"
                       onClick={() => openKind(kind)}
-                      className="flex min-w-0 items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1.5 text-left transition-colors hover:border-theme-border hover:bg-theme-hover"
+                      className="flex min-w-0 items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1.5 text-left transition-colors hover:border-theme-border hover:bg-overlay-hover"
                       title={`Open ${kind}`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
@@ -531,7 +578,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       <button
                         key={`${event.metadata?.uid ?? index}`}
                         type="button"
-                        className="flex w-full items-start gap-2 border-b border-theme-border-subtle px-3 py-2 text-left last:border-0 hover:bg-theme-hover/100"
+                        className="flex w-full items-start gap-2 border-b border-theme-border-subtle px-3 py-2 text-left transition-colors last:border-0 hover:bg-overlay-hover"
                         title={`Open ${involved.kind ?? "object"} ${involved.name ?? ""}`}
                         onClick={() => {
                           if (!involved.name || !involved.kind) return;

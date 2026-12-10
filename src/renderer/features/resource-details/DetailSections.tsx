@@ -248,7 +248,7 @@ export function DetailSection({
       defaultOpen={open}
       actions={actions}
     >
-      {children}
+      <div className={open ? "cv-auto" : undefined}>{children}</div>
     </CollapseSection>
   );
   if (order < 0) return section;

@@ -39,12 +39,37 @@ export function Field({
   hint,
   children,
   className,
+  layout = "row",
 }: {
   label: string;
   hint?: ReactNode;
   children: ReactNode;
   className?: string;
+  /**
+   * `row` (default) is the GNOME-style label-left/control-right line.
+   * `stack` puts the control under the label at full width — needed by
+   * multi-card choices (layout style, counts, density) that cannot live in a
+   * narrow right-hand column.
+   */
+  layout?: "row" | "stack";
 }) {
+  if (layout === "stack") {
+    return (
+      <FieldLabelContext.Provider value={label}>
+        <div className={cn("px-4 py-3", className)}>
+          <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
+            {label}
+          </div>
+          {hint ? (
+            <div className="mt-0.5 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
+              {hint}
+            </div>
+          ) : null}
+          <div className="mt-2.5">{children}</div>
+        </div>
+      </FieldLabelContext.Provider>
+    );
+  }
   return (
     <FieldLabelContext.Provider value={label}>
       <label className={cn("flex items-start justify-between gap-6 px-4 py-3", className)}>

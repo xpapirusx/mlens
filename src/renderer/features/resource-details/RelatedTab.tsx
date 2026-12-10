@@ -3,7 +3,8 @@ import { AlertTriangle, Network, Puzzle, Server, X } from "lucide-react";
 import type { RelatedGroup } from "./useDetailsData";
 import { getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
-import { toneClass, type Tone } from "../../lib/status";
+import { type Tone } from "../../lib/status";
+import { StatusPill } from "../../design-system/components/Badge";
 import { Spinner } from "../../design-system/components/Spinner";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Button } from "../../design-system/components/Button";
@@ -99,7 +100,7 @@ export function RelatedTab({
     return (
       <div className="p-4">
         <InlineError
-          title="Cannot resolve related resources"
+          title="Could not resolve related resources"
           message={error}
           action={
             <Button size="sm" variant="secondary" onClick={onRetry}>
@@ -279,7 +280,7 @@ export function RelatedTab({
                       {item.relationship}
                     </span>
                     {item.status ? (
-                      <span className={cn("badge-sm", toneClass(item.status.tone as Tone))}>{item.status.text}</span>
+                      <StatusPill tone={item.status.tone as Tone} size="sm">{item.status.text}</StatusPill>
                     ) : null}
                   </button>
                 );

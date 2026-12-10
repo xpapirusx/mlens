@@ -8,6 +8,7 @@ import {
   Copy,
   FolderOpen,
   Globe2,
+  Home,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,7 +30,7 @@ import { cn } from "../../lib/cn";
 import { SHORTCUTS, matchesShortcut, shortcutText } from "../../lib/shortcuts";
 import { formatRelativeTime, basename } from "../../lib/format";
 import { openCluster, disconnectCluster } from "../../lib/cluster-actions";
-import { clusterShortName } from "../../lib/short-name";
+import { clusterInitials } from "../../lib/short-name";
 import { resolveClusterColor } from "../../lib/cluster-color";
 import { contrastTextFor } from "../../lib/contrast";
 import { Button } from "../../design-system/components/Button";
@@ -38,14 +39,13 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/co
 import { Modal } from "../../design-system/components/Modal";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { ClusterProxyDialog } from "./ClusterProxyDialog";
+import { WelcomePage } from "./WelcomePage";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { hasOverlay } from "../../lib/overlay";
-
-type CatalogView = "all" | "favorites" | "recent" | "removed" | { source: string };
 
 /**
  * Cluster table columns. Every track can be dragged from its header edge; the
@@ -85,7 +85,10 @@ export function CatalogPage() {
   const sessions = useChromeSessions();
   const info = useAppInfo();
 
-  const [view, setView] = useState<CatalogView>("all");
+  // Welcome is the catalog's home view; the store resets it whenever the shell
+  // returns home (plus/home buttons), so it is not a first-run-only screen.
+  const view = useCatalogStore((state) => state.catalogView);
+  const setView = useCatalogStore((state) => state.setCatalogView);
   const [search, setSearch] = useState("");
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteYaml, setPasteYaml] = useState("");
@@ -323,6 +326,7 @@ export function CatalogPage() {
 
           <div className="mt-2 flex flex-col items-center gap-1">
             {[
+              { title: "Welcome", icon: Home, active: view === "welcome", onClick: () => setView("welcome") },
               { title: "All clusters", icon: Server, active: view === "all", onClick: () => setView("all") },
               {
                 title: "Favorites",
@@ -425,6 +429,12 @@ export function CatalogPage() {
         </div>
         <div className="space-y-0.5 p-1.5">
           <NavRow
+            icon={<Home className="h-3.5 w-3.5" />}
+            label="Welcome"
+            active={view === "welcome"}
+            onClick={() => setView("welcome")}
+          />
+          <NavRow
             icon={<Server className="h-3.5 w-3.5" />}
             label="All clusters"
             count={clusters.length}
@@ -525,6 +535,9 @@ export function CatalogPage() {
       </aside>
       )}
 
+      {view === "welcome" ? (
+        <WelcomePage onBrowseClusters={() => setView("all")} />
+      ) : (
       <div className="min-h-0 flex-1 overflow-y-auto bg-theme-base">
         <div className="border-b border-theme-border bg-theme-surface px-6 py-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -730,7 +743,7 @@ export function CatalogPage() {
         {catalogError ? (
           <div className="m-6">
             <InlineError
-              title="Cannot read the cluster catalog"
+              title="Could not read the cluster catalog"
               message={catalogError}
               action={
                 <Button size="sm" variant="secondary" onClick={() => void loadCatalog()}>
@@ -867,7 +880,17 @@ export function CatalogPage() {
                 return (
                   <div
                     key={cluster.id}
-                    className="group grid cursor-pointer items-center gap-2 border-b-subtle px-3 py-1.5 transition-colors duration-150 last:border-0 hover:bg-theme-hover/100"
+                    className={cn(
+                      "group relative grid cursor-pointer items-center gap-2 border-b-subtle px-3 py-2 transition-colors duration-150 last:border-0",
+                      // List readability: the hovered row takes a clearly
+                      // visible tint (not a whisper-thin alpha), and a
+                      // ticked row keeps a stronger brand tint so a multi-select
+                      // stays unmistakable under the cursor.
+                      selectedIds.has(cluster.id)
+                        ? "selection-strong"
+                        : "hover:bg-overlay-active",
+                      hiddenSet.has(cluster.id) && "opacity-70",
+                    )}
                     style={{ gridTemplateColumns: catalogGrid }}
                     title={hiddenSet.has(cluster.id) ? "Select for restore" : undefined}
                     onClick={() => {
@@ -887,13 +910,13 @@ export function CatalogPage() {
                         className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
                       />
                       <div
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[length:var(--type-meta)] font-semibold"
+                        className="cluster-avatar cluster-avatar-24"
                         style={{
                           background: avatarColor,
                           color: contrastTextFor(avatarColor),
                         }}
                       >
-                        {clusterShortName(cluster.name)}
+                        {clusterInitials(cluster.name, 24)}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1 truncate text-[length:var(--type-body)] font-medium leading-tight text-theme-text-primary">
@@ -1084,6 +1107,7 @@ export function CatalogPage() {
           </div>
         )}
       </div>
+      )}
 
       <ConfirmActionDialog
         open={confirmRemove}

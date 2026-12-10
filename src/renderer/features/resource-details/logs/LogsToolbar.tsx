@@ -17,7 +17,6 @@ import {
   Regex,
   Search,
   Square,
-  SunMoon,
   Trash2,
   WrapText,
   X,
@@ -27,7 +26,6 @@ import { SHORTCUTS, shortcutText } from "../../../lib/shortcuts";
 import { Menu } from "../../../design-system/components/Menu";
 import { useLogPalette, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
-import type { LogThemeMode } from "@shared/types";
 import { TIMESTAMP_FORMAT_LABELS, type TimestampFormat } from "./log-format";
 import type { LogSearchMode } from "./use-log-search";
 
@@ -62,12 +60,6 @@ const LEVEL_OPTIONS: Array<{ level: LogLevel; label: string; noun: string }> = [
   { level: "info", label: "INFO", noun: "info logs" },
   { level: "debug", label: "DBG", noun: "debug logs" },
   { level: "unknown", label: "OTHER", noun: "lines with no level" },
-];
-
-const LOG_THEME_OPTIONS: Array<{ mode: LogThemeMode; label: string }> = [
-  { mode: "match", label: "Match app theme" },
-  { mode: "dark", label: "Dark" },
-  { mode: "light", label: "Light" },
 ];
 
 function buttonInactive(palette: LogPalette): string {
@@ -118,8 +110,6 @@ export interface LogsToolbarProps {
   onCopy: () => void;
   onDownload: () => void;
   onClear: () => void;
-  logTheme: LogThemeMode;
-  onPickLogTheme: (mode: LogThemeMode) => void;
 }
 
 export function LogsToolbar(props: LogsToolbarProps) {
@@ -138,7 +128,6 @@ export function LogsToolbar(props: LogsToolbarProps) {
     wordWrap, onToggleWrap,
     searchOpen, onToggleSearch,
     lineCount, bufferedLineCount, onReconnect, onCopy, onDownload, onClear,
-    logTheme, onPickLogTheme,
   } = props;
   const palette = useLogPalette();
 
@@ -378,47 +367,6 @@ export function LogsToolbar(props: LogsToolbarProps) {
         >
           <ListCollapse className="h-4 w-4" />
         </ToolbarButton>
-
-        <Menu
-          align="end"
-          width={200}
-          className={palette.menuClass}
-          trigger={({ open, toggle }) => (
-            <button
-              type="button"
-              onClick={toggle}
-              title="Log viewer theme"
-              aria-label="Log viewer theme"
-              aria-haspopup="menu"
-              aria-expanded={open}
-              className={cn("rounded p-1.5 transition-colors", buttonInactive(palette))}
-            >
-              <SunMoon className="h-4 w-4" />
-            </button>
-          )}
-        >
-          {({ close }) => (
-            <div className={palette.menuText}>
-              <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Log theme</div>
-              {LOG_THEME_OPTIONS.map((option) => (
-                <button
-                  key={option.mode}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={logTheme === option.mode}
-                  onClick={() => {
-                    onPickLogTheme(option.mode);
-                    close();
-                  }}
-                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs ${palette.menuHover}`}
-                >
-                  <span>{option.label}</span>
-                  {logTheme === option.mode ? <span className={`text-[10px] ${palette.menuAccent}`}>✓</span> : null}
-                </button>
-              ))}
-            </div>
-          )}
-        </Menu>
 
         <ToolbarButton active={ansiEnabled} onClick={onToggleAnsi} title={ansiEnabled ? "Hide ANSI colours" : "Render ANSI colours"}>
           <Palette className="h-4 w-4" />

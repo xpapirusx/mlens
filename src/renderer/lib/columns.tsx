@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Copy, LoaderCircle, TriangleExclamationPoint } from "lucide-react";
 import type { ApiResourceInfo, CustomColumn } from "@shared/types";
 import { formatAge, formatCpuMilli, formatDurationSeconds, formatMemoryShort, formatRelativeTime, formatTimestamp, parseCpu, parseMemory, parseQuantityCount, formatBytes } from "./format";
-import { cachedResourceStatus, conditionToneFor, toneDotClass, toneTextClass } from "./status";
+import { cachedResourceStatus, certExpirySeverity, conditionToneFor, severityTone, toneDotClass, toneTextClass } from "./status";
 import { cn } from "./cn";
 import { ResourceBar } from "../design-system/components/ResourceBar";
 import { copyText } from "./clipboard";
@@ -785,12 +785,12 @@ function SecretExpiresCell({ object }: { object: AnyObject }) {
     );
   }
   const days = cert.days;
+  // Severity ramp: expired/≤7d critical (red), ≤30d high (orange), <90d
+  // medium (amber), healthy stays green — the same graduation the Secret
+  // overview banner uses.
+  const severity = certExpirySeverity(days);
   const tone =
-    days < 30
-      ? "text-status-error"
-      : days < 90
-        ? "text-status-warning"
-        : "text-status-success";
+    severity === "unknown" ? "text-status-success" : toneTextClass(severityTone(severity));
   return (
     <Tooltip
       content={`Certificate expires ${formatTimestamp(cert.expires?.toISOString())}`}

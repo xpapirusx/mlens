@@ -17,8 +17,14 @@ const pod = (
     metadata: { name, labels, annotations },
   }) as KubeObject;
 
-const matches = (object: KubeObject, term: string, field: "name" | "labels" | "annotations", regex = false) =>
-  createResourceSearchMatcher(term, field, regex)?.(object) ?? true;
+const matches = (
+  object: KubeObject,
+  term: string,
+  field: "general" | "name" | "labels" | "annotations",
+  regex = false,
+  context?: { apiVersion: string; kind: string },
+) =>
+  createResourceSearchMatcher(term, field, regex, context)?.(object) ?? true;
 
 describe("parseMetadataSearch", () => {
   it("splits on the first equals", () => {
@@ -42,13 +48,146 @@ describe("resource search matcher", () => {
   const object = pod("web-1", { app: "web", tier: "frontend" }, { "example.com/note": "keep me" });
 
   it("searches the name by substring", () => {
-    expect(matches(object, "web", "name")).toBe(true);
-    expect(matches(object, "api", "name")).toBe(false);
+    expect(matches(object, "web", "general")).toBe(true);
+    expect(matches(object, "api", "general")).toBe(false);
   });
 
   it("searches the name by regex", () => {
-    expect(matches(object, "^web-[0-9]+$", "name", true)).toBe(true);
-    expect(matches(object, "^api", "name", true)).toBe(false);
+    expect(matches(object, "^web-[0-9]+$", "general", true)).toBe(true);
+    expect(matches(object, "^api", "general", true)).toBe(false);
+  });
+
+  it("narrows to names only when the all-fields mode is switched off", () => {
+    const labelled = pod("web-1", { tier: "frontend" });
+    labelled.metadata.namespace = "shop";
+    expect(matches(labelled, "web", "name")).toBe(true);
+    expect(matches(labelled, "frontend", "name")).toBe(false);
+    expect(matches(labelled, "tier=frontend", "name")).toBe(false);
+    expect(matches(labelled, "shop", "name")).toBe(false);
+  });
+
+  it("matches namespace, UID and label pairs in the general mode", () => {
+    const labelled = pod("web-1", { app: "web", tier: "frontend" });
+    labelled.metadata.namespace = "shop";
+    labelled.metadata.uid = "uid-1234";
+    expect(matches(labelled, "shop", "general")).toBe(true);
+    expect(matches(labelled, "uid-1234", "general")).toBe(true);
+    expect(matches(labelled, "tier=frontend", "general")).toBe(true);
+    expect(matches(labelled, "frontend", "general")).toBe(true);
+  });
+
+  it("searches a Pod by node, IP, port, status and container reason", () => {
+    const workload: KubeObject = {
+      apiVersion: "v1",
+      kind: "Pod",
+      metadata: { name: "web-1", namespace: "default", labels: { app: "web" } },
+      spec: {
+        nodeName: "node-a",
+        containers: [{ name: "app", ports: [{ name: "http", containerPort: 8080, protocol: "TCP" }] }],
+      },
+      status: {
+        podIP: "10.0.0.5",
+        phase: "Running",
+        containerStatuses: [{ state: { waiting: { reason: "CrashLoopBackOff" } } }],
+      },
+    } as KubeObject;
+    expect(matches(workload, "node-a", "general")).toBe(true);
+    expect(matches(workload, "10.0.0.5", "general")).toBe(true);
+    expect(matches(workload, "8080", "general")).toBe(true);
+    expect(matches(workload, "http", "general")).toBe(true);
+    expect(matches(workload, "CrashLoop", "general")).toBe(true);
+    expect(matches(workload, "missing-node", "general")).toBe(false);
+  });
+
+  it("uses the table's selected kind when list items omit apiVersion/kind", () => {
+    // The Kubernetes API list response only has `data` + `metadata`; kubectl
+    // adds apiVersion/kind, but our renderer receives the raw list.
+    const listItem = {
+      metadata: { name: "bonus-envs", namespace: "kore-monitoring-system" },
+      data: {
+        BET_OLIMP_PARTICIPANT_VIP_STATUS_CODE: "vip_13",
+        GRPC_CLIENT_GLOBAL_KEEP_ALIVE_TIME: "30s",
+      },
+    } as KubeObject;
+    const context = { apiVersion: "v1", kind: "ConfigMap" };
+    expect(matches(listItem, "BET_OLIMP", "general", false, context)).toBe(true);
+    expect(matches(listItem, "GRPC_CLIENT_GLOBAL_KEEP_ALIVE", "general", false, context)).toBe(true);
+    // Without the context a kindless item has only the generic fields.
+    expect(matches(listItem, "BET_OLIMP", "general")).toBe(false);
+  });
+
+  it("searches ConfigMap and Secret data keys in the general mode", () => {
+    const configMap = {
+      apiVersion: "v1",
+      kind: "ConfigMap",
+      metadata: { name: "bonus-envs", namespace: "bet-platform" },
+      data: {
+        BET_OLIMP_PARTICIPANT_VIP_STATUS_CODE: "vip_13",
+        GRPC_CLIENT_GLOBAL_DEFAULT_LOAD_BALANCING_POLICY: "round_robin",
+        GRPC_CLIENT_GLOBAL_KEEP_ALIVE_TIME: "30s",
+        GRPC_CLIENT_GLOBAL_KEEP_ALIVE_TIMEOUT: "10s",
+      },
+      binaryData: { "config.bin": "AAAA" },
+    } as KubeObject;
+    const secret = {
+      apiVersion: "v1",
+      kind: "Secret",
+      metadata: { name: "web-secret", namespace: "default" },
+      type: "Opaque",
+      data: { "tls.crt": "Y2VydA==" },
+    } as KubeObject;
+    expect(matches(configMap, "BET_OLIMP", "general")).toBe(true);
+    expect(matches(configMap, "GRPC_CLIENT_GLOBAL_KEEP_ALIVE", "general")).toBe(true);
+    expect(matches(configMap, "config.bin", "general")).toBe(true);
+    expect(matches(configMap, "bonus-envs", "general")).toBe(true);
+    expect(matches(secret, "tls.crt", "general")).toBe(true);
+    expect(matches(secret, "Opaque", "general")).toBe(true);
+  });
+
+  it("searches the kind-specific fields of other built-ins", () => {
+    const service = {
+      apiVersion: "v1",
+      kind: "Service",
+      metadata: { name: "web" },
+      spec: {
+        clusterIP: "10.96.0.10",
+        selector: { app: "web" },
+        ports: [{ name: "http", port: 80, targetPort: 8080 }],
+      },
+    } as KubeObject;
+    const node = {
+      apiVersion: "v1",
+      kind: "Node",
+      metadata: { name: "node-a" },
+      status: {
+        addresses: [{ type: "InternalIP", address: "192.168.1.10" }],
+        nodeInfo: { kubeletVersion: "v1.30.1" },
+      },
+    } as KubeObject;
+    const event = {
+      apiVersion: "v1",
+      kind: "Event",
+      metadata: { name: "web.123" },
+      reason: "BackOff",
+      message: "Back-off restarting failed container",
+    } as KubeObject;
+    expect(matches(service, "10.96.0.10", "general")).toBe(true);
+    expect(matches(service, "8080", "general")).toBe(true);
+    expect(matches(service, "app=web", "general")).toBe(true);
+    expect(matches(node, "192.168.1.10", "general")).toBe(true);
+    expect(matches(node, "v1.30.1", "general")).toBe(true);
+    expect(matches(event, "restarting failed", "general")).toBe(true);
+  });
+
+  it("keeps generic fields on a CRD that reuses a built-in kind name", () => {
+    const impostor = {
+      apiVersion: "example.com/v1",
+      kind: "Pod",
+      metadata: { name: "not-really-a-pod" },
+      spec: { nodeName: "node-a" },
+    } as KubeObject;
+    expect(matches(impostor, "not-really", "general")).toBe(true);
+    expect(matches(impostor, "node-a", "general")).toBe(false);
   });
 
   it("searches label keys", () => {
@@ -100,16 +239,16 @@ describe("resource search matcher", () => {
 
 describe("searchPatternError", () => {
   it("validates the active field", () => {
-    expect(searchPatternError("^web", "name", true)).toBe(false);
-    expect(searchPatternError("^web(", "name", true)).toBe(true);
+    expect(searchPatternError("^web", "general", true)).toBe(false);
+    expect(searchPatternError("^web(", "general", true)).toBe(true);
     expect(searchPatternError("app=(web|api)", "labels", true)).toBe(false);
     expect(searchPatternError("app=(", "labels", true)).toBe(true);
     expect(searchPatternError("app=(", "labels", false)).toBe(false);
   });
 
   it("does not treat a colon in a name pattern as a key/value separator", () => {
-    expect(searchPatternError("^web:(", "name", true)).toBe(true);
-    expect(searchPatternError("^web:(v1|v2)$", "name", true)).toBe(false);
+    expect(searchPatternError("^web:(", "general", true)).toBe(true);
+    expect(searchPatternError("^web:(v1|v2)$", "general", true)).toBe(false);
   });
 });
 
@@ -117,22 +256,22 @@ describe("plain search details", () => {
   const object = pod("Web-1", { app: "web", "app.kubernetes.io/name": "web" }, {});
 
   it("is case-insensitive and trims the term", () => {
-    expect(matches(object, "  web  ", "name")).toBe(true);
-    expect(matches(object, "WEB", "name")).toBe(true);
+    expect(matches(object, "  web  ", "general")).toBe(true);
+    expect(matches(object, "WEB", "general")).toBe(true);
     expect(matches(object, "APP", "labels")).toBe(true);
   });
 
   it("treats regex metacharacters literally without the regex toggle", () => {
     const bracket = pod("web-[1]");
-    expect(matches(bracket, "web-[", "name")).toBe(true);
-    expect(matches(bracket, "web-[1]", "name")).toBe(true);
-    expect(matches(object, "web-.", "name")).toBe(false);
+    expect(matches(bracket, "web-[", "general")).toBe(true);
+    expect(matches(bracket, "web-[1]", "general")).toBe(true);
+    expect(matches(object, "web-.", "general")).toBe(false);
   });
 
   it("falls back to a literal substring while the regex is invalid", () => {
     const bracket = pod("web-(1)");
-    expect(matches(bracket, "web-(", "name", true)).toBe(true);
-    expect(matches(bracket, "web-1", "name", true)).toBe(false);
+    expect(matches(bracket, "web-(", "general", true)).toBe(true);
+    expect(matches(bracket, "web-1", "general", true)).toBe(false);
   });
 
   it("matches every value when the key side is empty", () => {

@@ -365,7 +365,7 @@ export function ResourceMapTab({
       {error ? (
         <div className="p-3">
           <InlineError
-            title="Cannot build the resource map"
+            title="Could not build the resource map"
             message={error}
             action={
               <button

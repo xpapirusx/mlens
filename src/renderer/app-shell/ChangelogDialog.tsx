@@ -115,7 +115,7 @@ export function ChangelogDialog({
       onClose={onClose}
       width={820}
       title="mLens"
-      subtitle={version ? `mLens ${version} · release notes and feature tour` : "Release notes and feature tour"}
+      subtitle={version ? `mLens ${version} · release notes and feature FAQ` : "Release notes and feature FAQ"}
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden! p-0"
       footer={
         <Button variant="secondary" onClick={onClose}>
@@ -131,8 +131,8 @@ export function ChangelogDialog({
           tabs={[
             { id: "changelog", label: "Changelog", icon: <BookOpen />, title: "Release notes (Russian)" },
             { id: "english", label: "Changelog (EN)", icon: <Languages />, title: "Recent release notes in English" },
-            { id: "features", label: "Features", icon: <Sparkles />, title: "Что умеет mLens — экскурсия для первого запуска" },
-            { id: "features-en", label: "Features (EN)", icon: <Sparkles />, title: "What mLens can do — a first-launch tour" },
+            { id: "features", label: "Features", icon: <Sparkles />, title: "Что умеет mLens — частые вопросы для новичков" },
+            { id: "features-en", label: "Features (EN)", icon: <Sparkles />, title: "What mLens can do — a newcomer FAQ" },
           ]}
         />
       </div>

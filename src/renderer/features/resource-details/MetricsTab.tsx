@@ -10,6 +10,7 @@ import { Button } from "../../design-system/components/Button";
 import { Spinner } from "../../design-system/components/Spinner";
 import { MetricsChart } from "../../design-system/components/MetricsChart";
 import { useMetricsHistory } from "./useMetricsHistory";
+import { useInView } from "../../lib/use-in-view";
 
 /**
  * Radar-style Metrics tab. The live sample comes from metrics.k8s.io; the mini
@@ -164,12 +165,15 @@ export function MetricsTab({
     (resource) => resource.group === "metrics.k8s.io" && resource.kind === (isNode ? "NodeMetrics" : "PodMetrics"),
   );
 
+  const { ref: rootRef, inView } = useInView<HTMLDivElement>();
   const { history, loading, error, refresh } = useMetricsHistory({
     clusterId,
     kind,
     namespace,
     name,
-    active: (isPod || isNode) && metricsApi,
+    // Hidden editor panes stay mounted; do not wake the metrics collector until
+    // this tab has actually been on screen.
+    active: (isPod || isNode) && metricsApi && inView,
   });
 
   if (!isPod && !isNode) {
@@ -264,7 +268,7 @@ export function MetricsTab({
     .sort((left, right) => left.localeCompare(right));
 
   return (
-    <div className="space-y-3 p-3">
+    <div ref={rootRef} className="space-y-3 p-3">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <Cpu className="h-4 w-4 shrink-0 text-accent-text" />
         <span className="text-[length:var(--type-ui)] font-medium text-theme-text-primary">Live resource usage</span>

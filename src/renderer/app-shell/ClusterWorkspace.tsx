@@ -39,12 +39,17 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
     sidebarWidth: current?.sidebarWidth,
     sidebarCollapsed: current?.sidebarCollapsed,
     layoutStyle: current?.layoutStyle,
+    sidebarPosition: current?.sidebarPosition,
   }));
-  const classic = (settings?.layoutStyle ?? "classic") === "classic";
+  const sidebarRight = settings?.sidebarPosition === "right";
+  const layoutStyle = settings?.layoutStyle ?? "classic";
+  const classic = layoutStyle !== "modern";
+  const classicDown = layoutStyle === "classic-down";
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const clusters = useCatalogStore((state) => state.clusters);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   const splitClusterId = useCatalogStore((state) => state.splitClusterId);
   const setSplitCluster = useCatalogStore((state) => state.setSplitCluster);
   const [resizing, setResizing] = useState(false);
@@ -55,6 +60,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
    *  write per pointermove), committed to the store once on pointerup. */
   const pendingWidth = useRef<number | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void initialize(clusterId);
@@ -72,7 +78,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
         setActiveCluster(splitClusterId);
         setSplitCluster(null);
       } else {
-        setActiveCluster(null);
+        openCatalog();
       }
     }
   }, [
@@ -81,13 +87,16 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
     splitClusterId,
     activeClusterId,
     setActiveCluster,
+    openCatalog,
     setSplitCluster,
   ]);
 
   useEffect(() => {
     if (!resizing) return;
     const onMove = (event: PointerEvent) => {
-      const next = Math.min(Math.max(180, event.clientX - 75), 420);
+      const rect = frameRef.current?.getBoundingClientRect();
+      const raw = sidebarRight ? (rect?.right ?? event.clientX) - event.clientX : event.clientX - (rect?.left ?? 0);
+      const next = Math.min(Math.max(180, raw), 420);
       pendingWidth.current = next;
       if (sidebarRef.current) sidebarRef.current.style.width = `${next}px`;
     };
@@ -105,7 +114,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [resizing, clusterId, setSidebarWidth, updateSettings]);
+  }, [resizing, clusterId, setSidebarWidth, updateSettings, sidebarRight]);
 
   const width = sidebarWidth ?? settings?.sidebarWidth ?? 224;
   const sidebarCollapsed = settings?.sidebarCollapsed ?? false;
@@ -222,7 +231,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[length:var(--type-title)] font-semibold text-theme-text-primary">
-                Cannot connect to {cluster?.name ?? "cluster"}
+                Could not connect to {cluster?.name ?? "cluster"}
               </div>
               <div className="mt-0.5 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {cluster?.context}
@@ -261,9 +270,18 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   }
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden">
-      <ResourceSidebar cluster={cluster} clusterId={clusterId} width={width} active={active} rootRef={sidebarRef} />
-      {!sidebarCollapsed ? (
+    <div ref={frameRef} className="flex min-h-0 flex-1 overflow-hidden">
+      {sidebarRight ? null : (
+        <ResourceSidebar
+          cluster={cluster}
+          clusterId={clusterId}
+          width={width}
+          active={active}
+          rootRef={sidebarRef}
+          side="left"
+        />
+      )}
+      {!sidebarCollapsed && !sidebarRight ? (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -276,7 +294,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {classic ? <ResourceTabsBar clusterId={clusterId} /> : null}
+        {classic && !classicDown ? <ResourceTabsBar clusterId={clusterId} /> : null}
         <ResourceBrowser
           clusterId={clusterId}
           active={active}
@@ -290,9 +308,32 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             />
           }
         />
+        {classicDown ? <ResourceTabsBar clusterId={clusterId} position="bottom" /> : null}
         {!classic && editorMinimized && hasTabs ? <EditorTray clusterId={clusterId} /> : null}
         <TerminalDock clusterId={clusterId} active={active} />
       </div>
+      {!sidebarCollapsed && sidebarRight ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          className={cn("shell-resize-handle-x shrink-0", resizing && "bg-skyhook-500/50")}
+          data-resizing={resizing}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setResizing(true);
+          }}
+        />
+      ) : null}
+      {sidebarRight ? (
+        <ResourceSidebar
+          cluster={cluster}
+          clusterId={clusterId}
+          width={width}
+          active={active}
+          rootRef={sidebarRef}
+          side="right"
+        />
+      ) : null}
     </div>
   );
 }

@@ -30,10 +30,10 @@ Both reference repositories were studied at source level before implementation.
 | Component | Source | Notes |
 |---|---|---|
 | Application shell / window layout | **Freelens** | `packages/core/src/renderer/components/cluster-manager`, `layout/main-layout.tsx` |
-| Top bar | **Freelens** | 36px drag region; home/back/forward on the left, window controls on Win/Linux |
+| Top bar | **Freelens** | 39px drag region; home/back/forward on the left, window controls on Win/Linux |
 | Hotbar (cluster rail) | **Freelens** | 75px, 40px cells with 12px margins; curated cells, not a raw context dump |
 | Cluster catalog | **Freelens** | `Catalog` page with its own menu sidebar and list layout |
-| Welcome screen | **Freelens** | Centered welcome column + actions; mLens merges it into the catalog hero |
+| Welcome screen | **Freelens** | Centered welcome column + action rows; mLens opens it as the catalog's default view (logo, text, Browse Clusters / Open a Terminal) |
 | Sidebar layout | **Freelens** | Cluster header + ordered/collapsible resource groups, 150–400px |
 | Window management | **Freelens** | One desktop window; cluster views stay alive when switching |
 | Tabs and navigation | **Freelens** | `SiblingsInTabLayout` (resource-kind tabs) + dock tabs |
@@ -69,7 +69,7 @@ not ship a Go backend.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Top bar · 36px · drag region · home/back · cluster pill · search · ⚙ │
+│ Top bar · 39px · drag region · home/back · cluster pill · search · ⚙ │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Cluster tabs · 36px · open clusters, close = disconnect              │
 ├──────┬───────────────────────────────────────────────────────────────┤
@@ -142,7 +142,14 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
 ### 2.3 Hotbar
 
 - 75px rail, deepest surface token (`--bg-sidebar`); cells are 40×40px with
-  12px margins, like Freelens.
+  12px margins, like Freelens. Settings → Layout & position → **Hotbar position** can pin
+  the rail left (default) or right, or turn it into a horizontal bar above the
+  status bar; the bottom bar keeps the page/folder model and scales its tiles as
+  `min(hotbarIconSize, height − 16)`, so the top-edge height drag (40–200px)
+  shrinks the icons with the bar; side rails keep the width drag on their inner
+  edge. The eye button in the cluster tab strip hides/shows the whole hotbar
+  (Eye while visible, EyeOff while hidden), and every hotbar field lives in
+  **Layout & position** with the other layout choices.
 - The rail has **10 slots per page** and shows favourite clusters only, like
   Freelens. Open clusters live in the top cluster-tab strip. Favourite tiles can
   be dragged to reorder them (persisted in `hotbarOrder`); empty slots open the
@@ -180,8 +187,10 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
 
 ### 2.3a Cluster tabs and editor tabs
 
-- A 36px cluster tab strip sits directly under the top bar, with Home and
-  previous/next cluster-tab arrows at its left (the old top-bar navigation was moved here). Each visited cluster
+- A 36px cluster tab strip sits directly under the top bar by default (Settings
+  → Layout → **Cluster tabs position** can move it to the bottom, above a bottom
+  hotbar), with Home, the hotbar show/hide eye and previous/next cluster-tab
+  arrows at its left (the old top-bar navigation was moved here). Each visited cluster
   keeps a tab with a health dot; the close button disconnects that cluster and
   removes its workspace. Cluster tabs share the editor-area tab shape (rounded-t,
   top accent when active, close on hover). `+` returns to the catalog. The strip
@@ -202,6 +211,17 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
   the editor.
 
 ### 2.3b Cluster catalog selection
+
+The catalog opens on **Welcome** (a row at the top of its sidebar), following
+Freelens: the centered mLens mark, a short explanation of where clusters come
+from and two action rows. **Browse Clusters in Catalog** switches the same page
+to the All clusters view; **Open a Terminal** opens a 340px local shell at the
+bottom of the welcome area. That shell is a real PTY without a cluster context —
+no `KUBECONFIG` is generated — and the terminal header carries its close button.
+The Welcome view is a catalog state, not a modal, so the catalog sidebar and the
+hotbar stay usable. It lives in `catalog-store.catalogView`: **Home** and the
+first launch show Welcome, while `+` / New cluster tab (`⌘N`), the hotbar
+catalog tile and Back to catalog set the **All clusters** view directly.
 
 Open clusters (a live session exists) sort to the top of the catalog; the Status
 column reads **Connected** and the Kubernetes version lives in the Version column.
@@ -241,6 +261,8 @@ selected files are still imported. Pasting YAML applies the same check.
 
 ### 2.4 Cluster sidebar
 
+- Settings → Layout & position → **Resource catalog position** moves the sidebar to the
+  right edge of the cluster frame; the divider and its drag direction follow.
 - The sidebar can be collapsed to a slim **icon rail** with the **Collapse
   catalog** button at the bottom (or `⌘B`): top-level group icons stay visible,
   the active group (or Overview/Favorites) is highlighted and tooltips carry the
@@ -260,7 +282,10 @@ selected files are still imported. Pasting YAML applies the same check.
   The tree is one folder level deep, so folders themselves only move to
   top-level groups. **Favorites** reorder by dragging one pinned kind onto
   another; dropping a non-favorite kind onto a favorite pins it there.
-- Cluster header: avatar + health dot, cluster name, Kubernetes version and
+- Cluster header: cluster avatar (`.cluster-avatar-32`, the hotbar tile's
+  rounded square) + health dot
+  (`.status-led`, a ring cut from the carrier surface), cluster name, Kubernetes
+  version and
   context, overflow menu (favourite, copy context, refresh namespaces, settings,
   catalog, disconnect).
 - Resource filter input.
@@ -338,6 +363,8 @@ contains a single kind.
   and a **Copy error** button instead of a toast: validation output is often many
   lines and is meant to be pasted elsewhere. Closing the dialog keeps the editor
   buffer untouched, so the YAML can be fixed and re-applied.
+- Large multi-document drafts diff progressively: over two documents and 80 KB
+  the dialog lists documents and mounts Monaco only for the selected one.
 - All terminal tabs stay mounted; only the active one is visible, so scrollback
   and PTY state survive switching.
 - Local shells and pod exec share the same dock, visually identical to Radar's
@@ -360,6 +387,9 @@ contains a single kind.
   (Create / Search / live status), which spans the full width. Holds one to four
   panes (2×2 grid). Default width 560px, dragged on the left edge down to a
   240px table strip; Expand takes the full width over the table.
+- Settings → Layout & position → **Layout style** offers *Classic — tabs above
+  the table* (default), *Classic — tabs below the table* (the same strip under
+  the resource table, above the dock) and *Modern* (per-pane strips + tray).
 - Each pane has a VS Code-like tab strip: drag to reorder, drop onto another
   pane to move a tab, middle-click or right-click for Close / Close others /
   Close to the right / Split right / Split down / Move to pane. The overflow
@@ -433,8 +463,15 @@ strictly — `Mod` is ⌘ on macOS and Ctrl elsewhere, and a combo with extra
 modifiers does not fire. No component hard-codes ⌘: tooltips, `kbd` hints, the
 command palette, the `?` overlay and the log/YAML search buttons all read the
 same table. Letters match on the physical key, so the `G` chords work on a
-Cyrillic layout. The table below is the macOS spelling followed by the
-Windows/Linux one.
+Cyrillic layout. The table below shows the defaults: **Settings → Shortcuts**
+can rebind any command by pressing a new combo, flags duplicates, and unassigns
+a command when the override is empty. The same overrides drive `matchesShortcut`,
+tooltips and the `?` overlay through the `SHORTCUTS` proxy.
+
+With **CPU/RAM** enabled in Settings → Data, the status-bar readout is a button
+that opens the **Performance** panel: renderer User Timing (`list.fetch`,
+`table.filter`), JS heap and the per-server request governor (running/queued,
+429 count, latency, Retry-After pause).
 
 | Shortcut | Action |
 |---|---|
@@ -524,9 +561,15 @@ Theme classes live in `design-system/styles/themes.css`; no component-specific
 theme hacks. Every named theme except GitHub Light, White, T Theme, TG Theme and
 M Theme forces dark mode; those five force light. Radar follows the
 Light/Dark/System control.
-The terminal palette is `settings.terminalTheme`: **Match app theme** (default)
-uses the light ANSI palette on light shells, **Dark** and **Light** force one
-regardless of the shell.
+The terminal palette follows the app theme: the light ANSI palette on light
+shells, the theme's dark palette otherwise.
+
+YAML, terminals and logs can override the app theme independently:
+`settings.yamlThemeOverride`, `terminalThemeOverride` and `logThemeOverride`
+(empty = app theme). Monaco switches to the chosen `mlens-<theme>`, the terminal
+uses that theme's ANSI palette, and the log surface applies the theme's token
+block locally (`.theme-<name>` plus `.dark` for dark themes). Picking the
+Default (`radar`) override follows the shell's light/dark mode.
 
 ### 3.1 Type
 
@@ -601,18 +644,45 @@ Rules:
 | table header | 40px | `px-4`, 12px uppercase |
 | badge | 24px | 12px, 0.5px border, 20px line-height |
 | terminal dock tab strip | 34px | compact |
-| top bar / status bar | 36 / 24px | shell chrome |
+| top bar / status bar | 39 / 24px | shell chrome |
 
 Shadows: `shadow-theme-sm/md/lg`, drawer shadow for the details panel. No
 gradients except the catalog hero background and cluster avatar tiles.
 
 ### 3.4 Component contracts
 
-- **Buttons**: `.btn-brand` primary, `.btn-secondary`, `.btn-ghost`, icon buttons
-  28px. No floating action buttons.
+- **Buttons**: `.btn-brand` primary, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, icon buttons
+  28px. No floating action buttons. Every category's hover/active reads through
+  the `--btn-*` state tokens (`tokens.css`), and a disabled button carries
+  explicit disabled tokens (`--bg-disabled` + `--text-disabled`, opacity 1) —
+  never a faded hover. Ghost buttons hover with the ink-alpha
+  `--overlay-hover` so they tint whatever surface they sit on.
+- **Segmented control** (`Segmented`): an inset track with equal buttons, the
+  active one raised onto the surface with a hairline shadow. Use it for
+  two-to-four mutually exclusive display choices
+  (usage range); use `ChoiceCards` only where each option needs a description.
+- **Segment bars** (`SegmentBar`): a stacked status split with the value inside
+  each segment. Segments are strictly proportional to their value
+  (`flex-basis: 0`, grow = value — 1 : 3 is 25% / 75%); a slice narrower than
+  ~12% hides its number instead of widening the slice. Render only a real split
+  (two or more non-zero segments) — one
+  segment repeats what the card already says and reads as decoration.
 - **Badges**: `.badge` / `.badge-sm` + a status class. Never hand-roll status
   colours in JSX. Kind identity uses `.kind-outline` (coloured text + outline,
-  no fill).
+  no fill). Status surfaces that need the status-circle look use the shared
+  `StatusPill` (badge + solid tone circle with a `--status-on-fill` glyph);
+  neutral keeps the plain badge.
+- **Cluster avatars**: one `.cluster-avatar` scale (16/20/24/32/40) with a
+  per-step glyph size — the hotbar tile's rounded square all the way up
+  (4/5/6/6/8px), never a circle, because the coloured square is the cluster's
+  identity in the shell. Hotbar tiles and cluster-tab tiles keep the Freelens
+  rounded square independently. The glyph is **fixed px and does not follow
+  `--font-scale`** (the tile is fixed geometry; a scaled 20px letter in a 24px
+  tile overflowed), the tile clips whatever still does not fit, and
+  `clusterInitials(name, size)` keeps the full three-letter short name from
+  24px up (catalog and sidebar), two at 20px and one at 16px. Status dots that
+  float on tiles, avatars or tabs use `.status-led` (a 2px ring cut from the
+  carrier surface via `--led-ring`, sidebar by default).
 - **Tables**: fixed layout, explicit column widths, hairline 0.5px row dividers,
   sticky header, hover row tint, `selection-strong` for the open resource.
 - **Sections**: `.card-inner` / `.card-inner-lg` are Radar's nested cards (base
@@ -645,14 +715,30 @@ table      : fixed header + virtualised rows (add/remove animates the shift, 150
 footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accent "Load 2000 more" chip
 ```
 
-- Search is case-insensitive on the **resource name** by default; the two
-  toggles inside the field switch it to label or annotation keys. `key=value`
-  and `key: value` narrow the value and `=value` matches any key (an empty side
+- The toolbar search box and namespace picker have a **left-edge** grip: the
+  right-aligned toolbar keeps their right end fixed, so the grip lives where
+  width changes move the edge (drag right to narrow, left to widen).
+  `settings.tableSearchWidth` (160–640, default 300) and
+  `settings.tableNamespaceWidth` (0 = auto, otherwise 120–420) are global
+  settings, so a width chosen in one cluster applies everywhere. Double-click
+  resets to 300 / auto.
+- Search is case-insensitive. The default **All fields** mode (its button is
+  pressed on first open) matches name, namespace, UID and labels (`key=value`)
+  plus kind-specific extras —
+  Pods match node, IP, ports, phase and container reasons; Services match
+  selector, ports and IPs; Nodes match addresses, versions and conditions;
+  Events match message/reason; ConfigMaps match their `data`/`binaryData` keys,
+  Secrets their `data`/`stringData` keys; workloads match selectors and
+  conditions.
+  Extras are built-in only (a CRD named `Pod` stays generic). The two toggles
+  inside the field switch to label or annotation keys, where `key=value` and
+  `key: value` narrow the value and `=value` matches any key (an empty side
   matches everything); regex mode applies to both sides and, without a
   separator, spans the whole `key=value` pair (`salt.*gamma`), flagged red when
-  invalid. Metadata is read from already-loaded objects only while one of those
-  modes is active — no extra API request. Namespace, status and other cells are
-  narrowed with the per-column filters.
+  invalid. Everything is read from already-loaded objects — no extra API
+  request. Clicking the All fields button switches it off and searches names
+  only; the label and annotation toggles leave it off (clicking it again turns
+  it back on). Other cells are narrowed with the per-column filters.
 - Per-column filters open from the funnel in the header or the toolbar. A column
   is filterable when it has 2–60 distinct values. Filters are include-only
   multi-select with value counts.
@@ -701,8 +787,9 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   External — resolved from the core `Endpoints` object, one list per scope,
   `–` while not fetched), **Ports** and **External** load-balancer addresses;
   ConfigMaps add **Size**; Secrets show a coloured **Type** badge and
-  **Expires** (days until the `tls.crt` certificate expires — red past due or
-  under 30d, amber under 90d, `!` when the certificate cannot be parsed);
+  **Expires** (days until the `tls.crt` certificate expires — the severity
+  ramp: red past due or ≤7 days, orange ≤30 days, amber under 90 days, green
+  beyond, `!` when the certificate cannot be parsed);
   ServiceAccounts lead with **Automount** (green No / amber Yes); Roles show
   **Rules** with Resources folded away; RoleBindings show a **Role** badge
   (`R`/`CR` + name) and a `sa:`/`grp:` **Subjects** preview with `+N`;
@@ -798,6 +885,11 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   Status section). Node: see the Node bullet below. Plus Services, Ingresses,
   ConfigMap/Secret (with explicit reveal), storage, CRDs, HPA, Jobs (with
   Suspend/Resume), events, generic CRDs.
+  The Status section of a Pod, a workload and a Job leads with a
+  **segment bar** when the counts actually split: container
+  readiness (Ready / Not ready), workload replicas (Ready / Unavailable) and
+  Job pods (Succeeded / Active / Failed), values inside the segments. A fully
+  healthy object renders no bar — one segment repeats the property list below.
 - **Node** — Radar's node composition: an **Issues** banner when a condition is
   genuinely failing (NotReady, Disk/Memory/PID pressure, NetworkUnavailable — a
   cordoned node is not an error and gets its own calm **Cordoned** banner
@@ -876,7 +968,9 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   report families each say so in their own words instead of looking clean.
 - **Secret / ConfigMap** — Secrets add a **Certificate** section (subject,
   SANs, issuer, key type, serial, not-before, coloured expiry) with an
-  expired/expiring banner (red at ≤7 days, amber at ≤30), and both kinds show
+  expired/expiring banner on the severity ramp (red at ≤7 days or past due,
+  orange at ≤30, amber under 90 — the same graduation as the table's Expires
+  column), and both kinds show
   an **Immutable** banner when the flag is set.
 - **Custom resources** — the Overview leads with the live status badge, reads
   `status` in Radar's fixed order (phase, state, replicas, … then
@@ -1022,11 +1116,12 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   just the active workspace. For pod exec it lists pods in the chosen namespace
   (limit 1000, alphabetical) and their containers through the same live API, so
   no terminal feature depends on kubectl.
-- The terminal palette follows `settings.terminalTheme`: **Match app theme**
-  uses the light ANSI palette on light shells (Radar light, White, GitHub Light)
-  and the theme's dark palette otherwise; **Dark** / **Light** force one.
-- Logs are DOM text (not xterm), DM Mono 11px, always on the dark console
-  palette (independent of the shell and terminal themes), matching Radar's
+- The terminal palette follows the app theme (light ANSI on light shells, the
+  theme's dark palette otherwise); **Settings → Terminal → Theme override** can
+  use another theme's ANSI palette.
+- Logs are DOM text (not xterm), DM Mono 11px, on the log palette: the app
+  theme by default, or the theme chosen in **Settings → Logs → Theme
+  override** (its token block is applied locally), matching Radar's
   “console is not chrome” rule: timestamps form the left
   gutter, level colours tint the message, and ANSI colour, wrapping and
   structured-record rendering are viewer controls rather than theme choices.
@@ -1071,8 +1166,12 @@ pod template; CronJob `Trigger` creates a one-off Job from `jobTemplate`.
 A per-cluster **Overview** page (first entry in the sidebar, default landing view
 after connecting) mirrors Radar's home: nodes ready, pod/workload counts, recent
 warning events, CPU/memory capacity totals, API-kind/CRD surface and quick links
-into resource kinds. Counts use `limit=1` + `remainingItemCount` and refresh at
-the normal polling interval while the page is visible.
+into resource kinds. The Nodes-ready card carries a stacked
+**segment bar** (Ready / Not ready with the counts inside; the same component
+opens the Node overview's pods-on-node distribution and the Capacity cards'
+used/free CPU and memory). Counts use `limit=1` +
+`remainingItemCount` and refresh at the normal polling interval while the page
+is visible.
 
 Switching is done from the cluster tab strip, the hotbar, catalog, command
 palette or settings. Open resources switch from the resource tab strip. The

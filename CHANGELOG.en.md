@@ -4,6 +4,156 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v3.1.0 — 10.12.2026, 00:21
+
+- The **Features** tab (in the release-notes window) is now a newcomer FAQ:
+  what mLens can do and how to use it — from connecting a kubeconfig and
+  searching tables to logs, the terminal, Helm and the app's limits.
+- Cluster avatar letters no longer grow with the font-size setting or spill
+  outside the tile: the glyph keeps a fixed size, the initials stay as before
+  (three letters in the catalog and sidebar header), and unusually wide
+  combinations are clipped inside the tile.
+- YAML and Helm diffs no longer look foreign: the hatched block on the
+  deleted-lines side follows the theme (instead of Monaco's stock grey), and a
+  Helm revision comparison always stays side-by-side — a narrow window no longer
+  switches it silently to the one-column view.
+
+## v3.0.12 — 09.12.2026, 01:05
+
+- Statuses gained pills with a status circle: the details header badge, the
+  Overview status, Related rows and the node status now carry a solid coloured
+  circle with a glyph (check/warning/cross) on the same-tone tinted background.
+- TLS certificate expiry in Secrets is now three-stepped: red when expired or
+  ≤7 days, orange at ≤30, amber under 90; the Overview banner shows the same
+  graduation.
+- Toolbar icons and sidebar/catalog/tab rows use a translucent hover overlay
+  — one consistent tint on every theme, user themes included.
+- Cluster avatars are back to the hotbar's rounded tile shape and follow one
+  size scale; status dots (hotbar LED, sidebar header health, tabs) gained a
+  ring cut from the surface they sit on.
+- The cluster overview and the "Pods on this node" section show a stacked
+  segment bar with counts inside (Ready/Not ready, pod statuses); the Capacity
+  cards show used/free CPU and memory; the 15m/1h range is a segmented control.
+- A resource Overview's Status section shows the same stacked bar for Pod
+  container readiness, workload replicas (Ready/Unavailable) and Job pods
+  (Succeeded/Active/Failed) — only when the counts actually split.
+- The catalog hovers clearly: the whole row takes a solid tint and
+  ticked rows stay highlighted under the cursor.
+- Disabled buttons read as disabled (explicit tokens, not a faded hover);
+  kbd chips gained the pressed-key relief.
+- YAML diffs are easier to see on dark themes: light and dark themes use
+  their own added/removed line tints.
+- Settings: Layout style, Resource counts, table density and every position
+  picker (cluster tabs, hotbar, resource catalog) are chosen from description
+  cards instead of a dropdown; the cards take the full width and wrap instead
+  of squeezing into a narrow column.
+- Windows High Contrast (forced-colors): menus, dialogs, badges and status
+  dots get explicit system outlines.
+
+## v3.0.11 — 09.12.2026, 00:34
+
+- Calmer, quicker motion: hover/buttons use 100ms linear; menus, dialogs,
+  tooltips and toasts enter over 200ms and leave over 100ms with
+  `ease-out-cubic` and `@starting-style` (no first-frame flash). All of it is
+  `prefers-reduced-motion` guarded.
+- Hidden tabs/panes stop doing background work: Logs does not open the stream,
+  Metrics does not wake the collector, and Files does not run `pods/exec` until
+  the surface is on screen. Off-screen Details sections are not rendered
+  (`content-visibility`).
+- Error copy uses the calmer `Could not …` wording instead of `Cannot …`.
+
+## v3.0.10 — 09.12.2026, 00:03
+
+- Shortcuts are rebindable in **Settings → Shortcuts** with duplicate warnings
+  and one/all reset.
+- With CPU/RAM enabled, clicking the status-bar readout opens **Performance**:
+  User Timing (`list.fetch`, `table.filter`), JS heap and the request governor
+  queue, 429 count and `Retry-After` pause.
+- Kubernetes requests are rate/concurrency-limited per cluster; a 429 pauses the
+  queue. Hidden cluster tabs and a hidden window pause fallback polling, errors
+  stretch the interval, and watch reconnects back off with jitter.
+- Large multi-document YAML diffs render progressively: a document list plus
+  Monaco for the selected document, with a **Full diff** toggle.
+
+## v3.0.9 — 07.12.2026, 21:56
+
+- **All fields** search now works against real clusters: Kubernetes list/watch
+  items often omit `apiVersion`/`kind`, so ConfigMap/Secret keys and Pod
+  node/IP/ports, Service, Node and Event fields were not matching. The kind now
+  comes from the selected table.
+
+## v3.0.8 — 07.12.2026, 21:41
+
+- **All fields** now matches ConfigMap `data`/`binaryData` keys and Secret
+  `data`/`stringData` keys (values are not scanned).
+
+## v3.0.7 — 07.12.2026, 16:10
+
+- The **Loading resources…** empty state brings the spinner back, with a very
+  light gradient, a neutral thin progress line at the bottom and a smoothly
+  climbing percentage (an indicator, not server-reported progress).
+- **YAML**, the **terminal** and **logs** can now override the app theme on
+  their own: Settings → Editor / Terminal / Logs offers any colour theme. The
+  separate light/dark switch is gone — the chosen theme decides the variant.
+
+## v3.0.6 — 07.12.2026, 15:53
+
+- The toolbar search box and namespace picker resize from their left edge (the
+  right-aligned group keeps the right end fixed): drag right to narrow, left to
+  widen. Double-click restores the default. The width is a setting and applies
+  to every cluster (also editable in Settings → Data & tables).
+
+## v3.0.5 — 07.12.2026, 15:39
+
+- **All fields** starts enabled but can be switched off to search names only;
+  choosing labels or annotations turns it off automatically, as before.
+
+## v3.0.4 — 07.12.2026, 15:33
+
+- Table search now defaults to **All fields**: name, namespace, UID, labels and
+  kind-specific values. Pods match node, IP, container ports and status reasons;
+  Services match selector/ports/IPs; Nodes match addresses and versions; Events
+  match message/reason. Label/annotation modes and regex remain; a CRD that
+  reuses a built-in kind name only gets the generic fields.
+
+## v3.0.3 — 07.12.2026, 15:08
+
+- The **Hide / Show hotbar** eye now sits in the tab strip's left control group,
+  after **Catalog (home)** and before the previous/next arrows.
+
+## v3.0.2 — 07.12.2026, 14:49
+
+- The top bar is 3px taller (39px), so the macOS window buttons and the cluster
+  search no longer feel cramped; the tab strip keeps its normal left edge.
+- Home, previous and next cluster tabs now have tooltips.
+
+## v3.0.1 — 07.12.2026, 13:31
+
+- Settings → **Layout & position** now holds every layout choice in grouped
+  sections (**Resource tabs / Cluster tabs / Clusters & hotbar / Panels**); the
+  separate Hotbar page is gone.
+- Open resource tabs: **Classic** (above the table), the new **Classic down**
+  (below the table, above the dock) and **Modern**. The open-cluster tab strip
+  can move to the bottom; with a bottom hotbar the tabs sit above it, then the
+  status bar.
+- The hotbar can sit on the left, right or as a bottom bar, and the resource
+  catalog on either side. The bottom bar's height drag (40–200px, double-click
+  resets to 56px) also scales its tiles and icons.
+- The eye button in the cluster tab strip hides the hotbar (Eye) and shows
+  EyeOff to bring it back; the eye and the new-cluster plus now have tooltips.
+
+## v3.0.0 — 07.12.2026, 13:21
+
+- The catalog opens on a **Welcome to mLens!** screen again: the mark, a short
+  explanation and two rows — **Browse Clusters in Catalog** and
+  **Open a Terminal**. Welcome is the first catalog sidebar row (also in the
+  collapsed rail); Browse switches to the cluster list.
+- The **Home** button opens Welcome, while the new-cluster plus (`⌘N`, the
+  hotbar catalog tile, **Back to catalog**) goes straight to the cluster list.
+- **Open a Terminal** starts a real local shell at the bottom of the Welcome
+  screen, with no cluster and no generated kubeconfig; the terminal header's X
+  closes it.
+
 ## v2.9.13 — 04.12.2026, 13:57
 
 - Long mono values in the card (for example Node Deletion Timeout) take the

@@ -2,6 +2,7 @@ import { KubeConfig, HttpMethod, RequestContext } from "@kubernetes/client-node"
 import child_process, { type ChildProcess } from "node:child_process";
 import http from "node:http";
 import https from "node:https";
+import { requestGovernorForServer } from "./request-governor";
 
 /**
  * A1: connection reuse. `applySecurityAuthentication` builds a fresh agent for
@@ -128,10 +129,21 @@ export class KubeApiError extends Error {
     readonly reason?: string,
     /** Node transport code (ECONNRESET, EPIPE, …) when the request never reached the API. */
     readonly code?: string,
+    /** Delay requested by a 429 Retry-After response. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "KubeApiError";
   }
+}
+
+function parseRetryAfter(value: string | string[] | undefined): number | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const date = Date.parse(raw);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
 /**
@@ -277,6 +289,7 @@ export function buildApiPath(apiVersion: string, plural: string, namespace?: str
 export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: KubeRequestOptions = {}): Promise<T> {
   const cluster = kc.getCurrentCluster();
   if (!cluster) throw new KubeApiError("No cluster is selected in this kubeconfig.");
+  const governor = requestGovernorForServer(cluster.server);
 
   let url: URL;
   try {
@@ -381,8 +394,20 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
           if (status === 401) message = `Authentication failed: ${message}`;
           else if (status === 403) message = `Access denied by RBAC: ${message}`;
           else if (status === 404) message = `Not found: ${message}`;
+          const retryAfterMs = parseRetryAfter(response.headers["retry-after"]);
+          if (status === 429) {
+            message = `Rate limited by the Kubernetes API: ${message}`;
+          }
 
-          reject(new KubeApiError(message || `Kubernetes API responded with ${status}`, status, reason));
+          reject(
+            new KubeApiError(
+              message || `Kubernetes API responded with ${status}`,
+              status,
+              reason,
+              undefined,
+              retryAfterMs,
+            ),
+          );
         });
       });
 
@@ -424,8 +449,11 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
 
   const execute = async (): Promise<T> => {
     try {
-      return await executeOnce();
+      return await governor.run(executeOnce);
     } catch (error) {
+      if (error instanceof KubeApiError && (error.statusCode === 429 || error.retryAfterMs)) {
+        governor.penalize(error.retryAfterMs ?? 5_000);
+      }
       const code =
         error instanceof KubeApiError
           ? error.code
@@ -435,7 +463,7 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       // A pooled keep-alive socket can be closed by the server between two
       // requests. Go's transport retries an idempotent request on a fresh
       // connection; do the same once, so discovery does not lose a group.
-      return await executeOnce();
+      return await governor.run(executeOnce);
     }
   };
 

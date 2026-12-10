@@ -32,6 +32,9 @@
   --color-theme-elevated: var(--bg-elevated);
   --color-theme-hover: var(--bg-hover);
   --color-theme-active: var(--bg-active);
+  /* Ink-alpha interaction overlays (tokens.css): bg-overlay-hover/active. */
+  --color-overlay-hover: var(--overlay-hover);
+  --color-overlay-active: var(--overlay-active);
 
   /* Text */
   --color-theme-text-primary: var(--text-primary);
@@ -184,7 +187,8 @@ html[data-corners="round"] :where(
     .kbd,
     .menu-item,
     .dock-tab,
-    .shell-icon-button
+    .shell-icon-button,
+    .cluster-avatar
   ) {
   border-radius: 0.5rem !important;
 }

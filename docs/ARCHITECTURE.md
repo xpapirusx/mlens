@@ -123,7 +123,7 @@ string literals scattered across the code.
 
 | Namespace | Operations |
 |---|---|
-| `app` | version/platform info, open external URL, minimise/maximise/close, window state |
+| `app` | version/platform info, open external URL, minimise/maximise/close, window state, CPU/RAM metrics, request-governor stats (`perfStats`) |
 | `clusters` | list kubeconfigs + contexts, import file dialog, import path, import pasted YAML, remove source, connect, disconnect, health, namespaces |
 | `resources` | discover, list (filters/paging), get, watch/unwatch, counts, pods-per-node counts (aggregated in main), delete, apply YAML, scale, restart, watch events |
 | `pods` | container list |
@@ -134,7 +134,7 @@ string literals scattered across the code.
 | `exec` | start, input, resize, close, data/exit events |
 | `podFiles` | list a container directory, read a bounded text preview, stream a file/folder download, cancel a download |
 | `terminal` | create, input, resize, close, data/exit events |
-| `settings` | get, update, changed event |
+| `settings` | get, update (including `shortcutOverrides`), changed event |
 
 All handlers validate their input. Errors are ordinary `Error`s with messages
 intended for humans; the renderer strips Electron's wrapper prefix in
@@ -193,7 +193,15 @@ await kubeConfig.applySecurityAuthentication(context);
 
 This covers bearer tokens, basic auth, client certificates, and **exec credential
 plugins** (EKS/GKE/AKS `aws`, `gke-gcloud-auth-plugin`, `kubelogin`, etc.) via the
-library's authenticators. CA data, `skipTLSVerify`, TLS server name and proxy URLs
+library's authenticators.
+
+**Request governor.** Every REST call goes through
+`requestGovernorForServer(cluster.server)` in `kubeRequest`: a per-server token
+bucket (30 requests/s, burst 60), at most 8 concurrent requests, a FIFO queue and
+a 429 `Retry-After` pause for that server. Counters (`inFlight`, `queued`,
+`started`, `failed`, `throttled`, latency) are exposed as `app.perfStats` and
+shown in the performance panel. Watch/exec/log/port-forward WebSockets are not
+governed (they are long-lived streams). CA data, `skipTLSVerify`, TLS server name and proxy URLs
 are applied by the agent created in the same step. The renderer never sees any of
 it.
 
@@ -251,9 +259,12 @@ Namespace column is shown whenever the scope is not exactly one namespace.
 - **Watch**: `@kubernetes/client-node` `Watch` on the same scope, with bookmarks.
   The watcher automatically reconnects from the last `resourceVersion` after
   server timeouts, and surfaces fatal errors to the UI. ADDED/MODIFIED/DELETED
-  events are applied to the visible rows.
-- **Polling**: independent reconcile interval from settings. This closes gaps
-  after sleep/network loss even when a watch reports no error.
+  events are applied to the visible rows. Reconnects use exponential backoff +
+  jitter (cap 30s) and reset when a live BOOKMARK arrives.
+- **Polling**: independent reconcile interval from settings; it is a fallback
+  only while the watch is not live. Hidden cluster workspaces and a hidden
+  window pause it. Consecutive failures multiply the interval (with jitter, cap
+  5 minutes); a manual reload resets the counter.
 - **Counts**: `limit=1` plus `metadata.remainingItemCount`, six requests in
   parallel. A 150-kind cluster costs 150 tiny list calls instead of full lists.
   Failures are surfaced as “counts unavailable”, never as zero.
@@ -301,6 +312,16 @@ behind a single 200-item page.
 RBAC failures (401/403) and 404s are translated into clear messages. Write
 controls are still shown for read-only users, but the server's error is presented
 instead of silently doing nothing; capability-aware scoping is on the roadmap.
+
+### 4.7a Visibility-gated surfaces
+
+Cluster workspaces and dock tabs stay mounted while hidden. Surfaces that open
+sockets or start collectors are gated by `lib/use-in-view.ts`:
+`LogsViewer` does not start `logs.start` until its root has intersected once,
+`MetricsTab` only wakes `useMetricsHistory` in view, and `FilesTab` waits before
+`pods.containers` / `podFiles.list`. `once: true` latches after the first
+intersection so switching tabs does not tear down a running stream. Off-screen
+Details sections additionally use `content-visibility: auto`.
 
 ### 4.8 Logs
 
@@ -532,6 +553,11 @@ calls `revealFirstDiff`, which would loop with `onDidUpdateDiff`). **Compare
 with server** refetches the live object via `resources.get`, re-serializes it
 with the current "ignore server metadata" setting and replaces the baseline;
 **Revert** copies the baseline back into the draft. Applying closes the dialog.
+Above two `---` documents and 80 KB total, the dialog switches to a progressive
+view: a document list (kind/name, changed dot) on the left and a Monaco diff for
+the selected document only; **Full diff** restores the whole manifest. The
+document splitter is source-level, so original formatting and block scalars are
+preserved.
 
 ### 4.18 Hotbar folders and names
 

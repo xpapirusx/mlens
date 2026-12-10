@@ -169,7 +169,7 @@ export function EditorTabs({
                     // visible hairline outline so an inactive tab does not merge
                     // into the row, then darken it on hover with a faint fill.
                     "border-theme-border-subtle bg-theme-surface/30 text-theme-text-tertiary hover:border-theme-border hover:bg-theme-hover/40 hover:text-theme-text-secondary"
-                  : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
+                  : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-secondary",
             )}
           >
             <span
@@ -197,7 +197,7 @@ export function EditorTabs({
             <button
               type="button"
               className={cn(
-                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-ring",
+                "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-ring",
                 isActive ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
               )}
               title={`Close tab (${shortcutText(SHORTCUTS.closeTab)})`}
@@ -247,7 +247,7 @@ export function EditorTabs({
             aria-haspopup="menu"
             aria-expanded={open}
             className={cn(
-              "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+              "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-primary",
               open && "bg-theme-hover text-theme-text-primary",
             )}
           >

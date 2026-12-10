@@ -62,6 +62,48 @@ export function toneDotClass(tone: Tone): string {
   }
 }
 
+/**
+ * Graduated risk vocabulary (critical → high → medium → low → info →
+ * unknown). The ramp composes the
+ * existing tones — it deliberately adds no new colours: critical is red,
+ * high is the alert orange, medium is amber, low/info are calm blue and
+ * unknown is neutral. Reach for it when a measurement has more than two
+ * meaningful steps (TLS certificate expiry, policy findings); a plain
+ * Kubernetes status keeps using `resourceStatus` + `Tone`.
+ */
+export type Severity = "critical" | "high" | "medium" | "low" | "info" | "unknown";
+
+const SEVERITY_TONES: Record<Severity, Tone> = {
+  critical: "error",
+  high: "orange",
+  medium: "warning",
+  low: "info",
+  info: "info",
+  unknown: "neutral",
+};
+
+/** The tone a severity renders in (text, badge, dot and chart fill). */
+export function severityTone(severity: Severity): Tone {
+  return SEVERITY_TONES[severity] ?? "neutral";
+}
+
+/** The status classes for a severity (badge and text-tone variants). */
+export function severityClass(severity: Severity): string {
+  return toneClass(severityTone(severity));
+}
+
+/**
+ * Days until a TLS certificate expires → severity. Expired or ≤7 days is
+ * critical (red), ≤30 high (orange), <90 medium (amber); a certificate with
+ * three months or more left carries no warning at all.
+ */
+export function certExpirySeverity(days: number): Severity {
+  if (days < 0 || days <= 7) return "critical";
+  if (days <= 30) return "high";
+  if (days < 90) return "medium";
+  return "unknown";
+}
+
 function conditions(object: AnyObject): Array<Record<string, any>> {
   return Array.isArray(object.status?.conditions) ? object.status.conditions : [];
 }

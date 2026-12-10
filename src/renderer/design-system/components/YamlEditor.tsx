@@ -39,7 +39,8 @@ export const YamlEditor = forwardRef<YamlEditorHandle, YamlEditorProps>(function
   { value, onChange, readOnly = true, height = "100%", className, language = "yaml" },
   ref,
 ) {
-  const editorTheme = editorThemeName();
+  const yamlTheme = useCatalogStore((state) => state.settings?.yamlThemeOverride);
+  const editorTheme = editorThemeName(yamlTheme || undefined);
   // Stable slices only — a derived object in the selector would loop React (#185).
   const fontScale = useCatalogStore((state) => state.settings?.fontScale);
   const editorFontFamily = useCatalogStore((state) => state.settings?.editorFontFamily);

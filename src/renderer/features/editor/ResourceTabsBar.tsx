@@ -11,7 +11,14 @@ import { EditorTabs } from "./EditorTabs";
  * Split panes keep their tabs; clicking a pane number switches which pane's tab
  * strip is shown. The pane itself stays focused by clicking its content too.
  */
-export function ResourceTabsBar({ clusterId }: { clusterId: string }) {
+export function ResourceTabsBar({
+  clusterId,
+  position = "top",
+}: {
+  clusterId: string;
+  /** Classic-down puts the same strip below the table, above the dock. */
+  position?: "top" | "bottom";
+}) {
   const editor = useSessionStore((state) => state.sessions[clusterId]?.editor ?? null);
   const setActivePane = useSessionStore((state) => state.setActivePane);
   const closePaneTab = useSessionStore((state) => state.closePaneTab);
@@ -28,7 +35,10 @@ export function ResourceTabsBar({ clusterId }: { clusterId: string }) {
   return (
     <div
       data-resource-tabs-bar="true"
-      className="flex h-9 shrink-0 items-center gap-1.5 border-b border-theme-border bg-theme-elevated px-2"
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-1.5 border-theme-border bg-theme-elevated px-2",
+        position === "bottom" ? "border-t" : "border-b",
+      )}
     >
       {panes.length > 1 ? (
         <div
@@ -50,7 +60,7 @@ export function ResourceTabsBar({ clusterId }: { clusterId: string }) {
                   "flex h-5 min-w-5 items-center justify-center rounded px-1 font-mono text-[length:var(--type-meta)] tabular-nums transition-colors focus-ring",
                   current
                     ? "selection selection-text"
-                    : "text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
+                    : "text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-primary",
                 )}
               >
                 {index + 1}

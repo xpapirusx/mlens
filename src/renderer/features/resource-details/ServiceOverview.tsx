@@ -108,7 +108,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
         void api.app.openExternal(`http://127.0.0.1:${info.localPort}`);
       }
     } catch (error) {
-      toast.error("Cannot start port forward", errorText(error));
+      toast.error("Could not start port forward", errorText(error));
     } finally {
       setBusyPort(null);
     }

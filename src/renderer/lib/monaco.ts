@@ -37,17 +37,39 @@ self.MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
 
-// Monaco's stock diff colours are deliberately faint. Use stronger, semantic
-// green/red so changed lines are obvious in every mLens theme.
-const DIFF_COLORS = {
-  "diffEditor.insertedTextBackground": "#22c55e33",
-  "diffEditor.removedTextBackground": "#ef444433",
-  "diffEditor.insertedLineBackground": "#22c55e26",
-  "diffEditor.removedLineBackground": "#ef444426",
-  "diffEditorGutter.insertedLineBackground": "#22c55e33",
-  "diffEditorGutter.removedLineBackground": "#ef444433",
-  "diffEditorOverview.insertedForeground": "#22c55eaa",
-  "diffEditorOverview.removedForeground": "#ef4444aa",
+// Diff tints: a soft line background plus a stronger word-level overlay that
+// stack into a clear tint, while selection and bracket matching stay visible
+// above them. Light and dark palettes are separate: deep hues on light
+// canvases, brighter green/red so the identical alphas read on a dark editor
+// background, where a deep-tone tint all but disappears.
+const DIFF_COLORS_LIGHT = {
+  "diffEditor.insertedTextBackground": "#16a34a3d",
+  "diffEditor.removedTextBackground": "#dc26263d",
+  "diffEditor.insertedLineBackground": "#16a34a24",
+  "diffEditor.removedLineBackground": "#dc262624",
+  "diffEditorGutter.insertedLineBackground": "#16a34a33",
+  "diffEditorGutter.removedLineBackground": "#dc262633",
+  "diffEditorOverview.insertedForeground": "#16a34aaa",
+  "diffEditorOverview.removedForeground": "#dc2626aa",
+  // The hatched block that fills the opposite pane where lines are deleted.
+  // Monaco's stock fill is #222222 regardless of theme, which read as a stray
+  // grey stripe; keep it a whisper of ink on the light canvas.
+  "diffEditor.diagonalFill": "#0000000a",
+  "diffEditor.border": "#0000001a",
+};
+
+const DIFF_COLORS_DARK = {
+  "diffEditor.insertedTextBackground": "#4ade803d",
+  "diffEditor.removedTextBackground": "#f871713d",
+  "diffEditor.insertedLineBackground": "#4ade8024",
+  "diffEditor.removedLineBackground": "#f8717124",
+  "diffEditorGutter.insertedLineBackground": "#4ade8033",
+  "diffEditorGutter.removedLineBackground": "#f8717133",
+  "diffEditorOverview.insertedForeground": "#4ade80aa",
+  "diffEditorOverview.removedForeground": "#f87171aa",
+  // Same block on a dark canvas: light ink at a very low alpha, not stock grey.
+  "diffEditor.diagonalFill": "#ffffff08",
+  "diffEditor.border": "#ffffff18",
 };
 
 monaco.editor.defineTheme("mlens-dark", {
@@ -61,7 +83,7 @@ monaco.editor.defineTheme("mlens-dark", {
     { token: "comment", foreground: "6A7080", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#0F172A",
     "editor.foreground": "#CBD5E1",
     "editorLineNumber.foreground": "#475569",
@@ -84,7 +106,7 @@ monaco.editor.defineTheme("mlens-dracula", {
     { token: "comment", foreground: "6272A4", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#282A36",
     "editor.foreground": "#F8F8F2",
     "editorLineNumber.foreground": "#6272A4",
@@ -107,7 +129,7 @@ monaco.editor.defineTheme("mlens-freelens", {
     { token: "comment", foreground: "6A9955", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#191919",
     "editor.foreground": "#D4D4D4",
     "editorLineNumber.foreground": "#5A5A5A",
@@ -130,7 +152,7 @@ monaco.editor.defineTheme("mlens-light", {
     { token: "comment", foreground: "6B7080", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#F8FBFE",
     "editor.foreground": "#1A1C20",
     "editorLineNumber.foreground": "#A0A4AC",
@@ -153,7 +175,7 @@ monaco.editor.defineTheme("mlens-proton", {
     { token: "comment", foreground: "9299A8", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#0F1419",
     "editor.foreground": "#F5F7FA",
     "editorLineNumber.foreground": "#4A5160",
@@ -184,7 +206,7 @@ monaco.editor.defineTheme("mlens-synthwave", {
     { token: "comment", foreground: "848BBD", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#262335",
     "editor.foreground": "#F8F8F2",
     "editorLineNumber.foreground": "#5A5470",
@@ -207,7 +229,7 @@ monaco.editor.defineTheme("mlens-islands", {
     { token: "comment", foreground: "6F737A", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#181A1D",
     "editor.foreground": "#BCBEC4",
     "editorLineNumber.foreground": "#4E5157",
@@ -230,7 +252,7 @@ monaco.editor.defineTheme("mlens-github", {
     { token: "comment", foreground: "8B949E", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#0D1117",
     "editor.foreground": "#C9D1D9",
     "editorLineNumber.foreground": "#484F58",
@@ -257,7 +279,7 @@ monaco.editor.defineTheme("mlens-night-owl", {
     { token: "comment", foreground: "637777", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#011627",
     "editor.foreground": "#D6DEEB",
     "editorLineNumber.foreground": "#4B6479",
@@ -280,7 +302,7 @@ monaco.editor.defineTheme("mlens-material", {
     { token: "comment", foreground: "8B929C", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1B1E23",
     "editor.foreground": "#E3E6EA",
     "editorLineNumber.foreground": "#666D78",
@@ -303,7 +325,7 @@ monaco.editor.defineTheme("mlens-one-dark-pro", {
     { token: "comment", foreground: "5C6370", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#23272E",
     "editor.foreground": "#ABB2BF",
     "editorLineNumber.foreground": "#4B5263",
@@ -326,7 +348,7 @@ monaco.editor.defineTheme("mlens-one-dark", {
     { token: "comment", foreground: "5C6370", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#282C34",
     "editor.foreground": "#ABB2BF",
     "editorLineNumber.foreground": "#4B5263",
@@ -349,7 +371,7 @@ monaco.editor.defineTheme("mlens-catppuccin", {
     { token: "comment", foreground: "6C7086", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1E1E2E",
     "editor.foreground": "#CDD6F4",
     "editorLineNumber.foreground": "#585B70",
@@ -372,7 +394,7 @@ monaco.editor.defineTheme("mlens-jellybeans", {
     { token: "comment", foreground: "6C6C5F", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#151515",
     "editor.foreground": "#E8E8D3",
     "editorLineNumber.foreground": "#4A4A3F",
@@ -395,7 +417,7 @@ monaco.editor.defineTheme("mlens-adwaita", {
     { token: "comment", foreground: "77767B", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1E1E1E",
     "editor.foreground": "#FFFFFF",
     "editorLineNumber.foreground": "#5E5C64",
@@ -418,7 +440,7 @@ monaco.editor.defineTheme("mlens-copilot", {
     { token: "comment", foreground: "707A84", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#232A2F",
     "editor.foreground": "#D4DCE4",
     "editorLineNumber.foreground": "#707A84",
@@ -441,7 +463,7 @@ monaco.editor.defineTheme("mlens-min", {
     { token: "comment", foreground: "727272", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1F1F1F",
     "editor.foreground": "#E0E0E0",
     "editorLineNumber.foreground": "#727272",
@@ -464,7 +486,7 @@ monaco.editor.defineTheme("mlens-aura", {
     { token: "comment", foreground: "6D6D6D", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#15141B",
     "editor.foreground": "#EDECEE",
     "editorLineNumber.foreground": "#6D6D6D",
@@ -487,7 +509,7 @@ monaco.editor.defineTheme("mlens-slack", {
     { token: "comment", foreground: "877583", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#3E313C",
     "editor.foreground": "#F6F6F4",
     "editorLineNumber.foreground": "#B9B9B9",
@@ -510,7 +532,7 @@ monaco.editor.defineTheme("mlens-bluloco", {
     { token: "comment", foreground: "636D83", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#282C34",
     "editor.foreground": "#ABB2BF",
     "editorLineNumber.foreground": "#636D83",
@@ -533,7 +555,7 @@ monaco.editor.defineTheme("mlens-github-light", {
     { token: "comment", foreground: "6A737D", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#FFFFFF",
     "editor.foreground": "#24292E",
     "editorLineNumber.foreground": "#BABBBC",
@@ -556,7 +578,7 @@ monaco.editor.defineTheme("mlens-om", {
     { token: "comment", foreground: "6272A4", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#13141F",
     "editor.foreground": "#F8F8F2",
     "editorLineNumber.foreground": "#6272A4",
@@ -579,7 +601,7 @@ monaco.editor.defineTheme("mlens-vim", {
     { token: "comment", foreground: "928374", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#282828",
     "editor.foreground": "#EBDBB2",
     "editorLineNumber.foreground": "#8A7C71",
@@ -602,7 +624,7 @@ monaco.editor.defineTheme("mlens-white", {
     { token: "comment", foreground: "9CA3AF", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#FFFFFF",
     "editor.foreground": "#111827",
     "editorLineNumber.foreground": "#9CA3AF",
@@ -625,7 +647,7 @@ monaco.editor.defineTheme("mlens-t-theme", {
     { token: "comment", foreground: "73787F", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#FFFFFF",
     "editor.foreground": "#17181A",
     "editorLineNumber.foreground": "#A1A6AD",
@@ -648,7 +670,7 @@ monaco.editor.defineTheme("mlens-tg-theme", {
     { token: "comment", foreground: "707A85", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#FFFFFF",
     "editor.foreground": "#0F1419",
     "editorLineNumber.foreground": "#A0A8B1",
@@ -671,7 +693,7 @@ monaco.editor.defineTheme("mlens-t-theme-black", {
     { token: "comment", foreground: "6F747B", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#17181A",
     "editor.foreground": "#F4F4F5",
     "editorLineNumber.foreground": "#6F747B",
@@ -694,7 +716,7 @@ monaco.editor.defineTheme("mlens-tg-theme-black", {
     { token: "comment", foreground: "5F6F7E", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#0E1621",
     "editor.foreground": "#E8EEF5",
     "editorLineNumber.foreground": "#5F6F7E",
@@ -717,7 +739,7 @@ monaco.editor.defineTheme("mlens-m-theme", {
     { token: "comment", foreground: "6D7782", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_LIGHT,
     "editor.background": "#FFFFFF",
     "editor.foreground": "#0D1012",
     "editorLineNumber.foreground": "#969FA8",
@@ -740,7 +762,7 @@ monaco.editor.defineTheme("mlens-m-theme-black", {
     { token: "comment", foreground: "6D7782", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1D2023",
     "editor.foreground": "#F2F3F7",
     "editorLineNumber.foreground": "#6D7782",
@@ -763,7 +785,7 @@ monaco.editor.defineTheme("mlens-ayu", {
     { token: "comment", foreground: "bfbdb688", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#0d1017",
     "editor.foreground": "#bfbdb6",
     "editorLineNumber.foreground": "#bfbdb688",
@@ -787,7 +809,7 @@ monaco.editor.defineTheme("mlens-ayu-mirage", {
     { token: "comment", foreground: "cccac288", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1f2430",
     "editor.foreground": "#cccac2",
     "editorLineNumber.foreground": "#cccac288",
@@ -811,7 +833,7 @@ monaco.editor.defineTheme("mlens-graphite", {
     { token: "comment", foreground: "e6e6e688", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#1c1c1c",
     "editor.foreground": "#e6e6e6",
     "editorLineNumber.foreground": "#e6e6e688",
@@ -835,7 +857,7 @@ monaco.editor.defineTheme("mlens-solarized", {
     { token: "comment", foreground: "93a1a188", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#002b36",
     "editor.foreground": "#93a1a1",
     "editorLineNumber.foreground": "#93a1a188",
@@ -859,7 +881,7 @@ monaco.editor.defineTheme("mlens-high-contrast", {
     { token: "comment", foreground: "ffffff88", fontStyle: "italic" },
   ],
   colors: {
-    ...DIFF_COLORS,
+    ...DIFF_COLORS_DARK,
     "editor.background": "#000000",
     "editor.foreground": "#ffffff",
     "editorLineNumber.foreground": "#ffffff88",

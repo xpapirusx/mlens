@@ -172,7 +172,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
     try {
       setViewed(await call(api.helm.get({ clusterId, namespace, name, revision })));
     } catch (error) {
-      toast.error("Cannot load that revision", errorText(error));
+      toast.error("Could not load that revision", errorText(error));
     } finally {
       setBusy(false);
     }
@@ -505,7 +505,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
               Reading both revisions…
             </div>
           ) : compareError ? (
-            <InlineError title="Cannot load the revisions for comparison" message={compareError} />
+            <InlineError title="Could not load the revisions for comparison" message={compareError} />
           ) : compareData ? (
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-theme-border">
               <YamlDiffEditor

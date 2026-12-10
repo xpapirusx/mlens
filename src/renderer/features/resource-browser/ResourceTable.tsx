@@ -13,6 +13,44 @@ const EMPTY_PINNED = new Set<string>();
 const EMPTY_SELECTED_KEYS = new Set<string>();
 
 /**
+ * Empty-table loading state. The list call has no progress events, so the
+ * counter is an indeterminate ease toward 99% — it never claims a finished
+ * load, and the row/refresh indicator still says "Live" once data arrives.
+ */
+function LoadingResources() {
+  const [percent, setPercent] = useState(8);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setPercent(50);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPercent((current) => (current >= 99 ? 99 : current + Math.max(1, (99 - current) * 0.08)));
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, []);
+  const rounded = Math.min(99, Math.round(percent));
+
+  return (
+    <div className="flex h-64 w-full flex-col items-center justify-center gap-2">
+      <div className="flex items-center gap-2">
+        <Spinner />
+        <div
+          role="status"
+          aria-label="Loading resources"
+          className="flex items-baseline gap-2 text-[length:var(--type-chrome)] text-theme-text-tertiary"
+        >
+          <span>Loading resources…</span>
+          <span className="font-mono tabular-nums text-theme-text-tertiary" aria-hidden="true">
+            {rounded}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The narrowest column width that shows the full header label together with
  * its sort arrow and filter affordance. The label is measured through
  * `scrollWidth` because `truncate` hides the overflowing text.
@@ -1031,7 +1069,7 @@ export function ResourceTable({
 
         {rows.length === 0 ? (
           <div className="flex h-64 items-center justify-center">
-            {loading ? <Spinner label="Loading resources…" /> : emptyState}
+            {loading ? <LoadingResources /> : emptyState}
           </div>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>

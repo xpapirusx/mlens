@@ -37,8 +37,6 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
     liveWatch: true,
     terminalFontSize: 13,
     terminalFontFamily: "DM Mono",
-    terminalTheme: "match",
-    logTheme: "match",
     logFontSize: 12,
     confirmBeforeDelete: true,
     showSystemNamespaces: false,
@@ -196,6 +194,63 @@ describe("sanitizeSettings — enums and identifiers", () => {
     });
   });
 
+  it("accepts only known per-surface theme overrides", () => {
+    expect(sanitizeSettings({ yamlThemeOverride: "dracula" })).toMatchObject({
+      yamlThemeOverride: "dracula",
+    });
+    expect(sanitizeSettings({ terminalThemeOverride: "" })).toMatchObject({
+      terminalThemeOverride: "",
+    });
+    expect(sanitizeSettings({ logThemeOverride: "github-light" })).toMatchObject({
+      logThemeOverride: "github-light",
+    });
+    expect(sanitizeSettings({ yamlThemeOverride: "neon" as never })).not.toHaveProperty(
+      "yamlThemeOverride",
+    );
+  });
+
+  it("keeps only well-formed shortcut overrides", () => {
+    expect(
+      sanitizeSettings({
+        shortcutOverrides: {
+          palette: "Mod+Shift+P",
+          sidebar: "",
+          "bad id": "Mod+X",
+          huge: "x".repeat(80),
+          number: 3 as never,
+        },
+      }),
+    ).toMatchObject({
+      shortcutOverrides: { palette: "Mod+Shift+P", sidebar: "" },
+    });
+  });
+
+  it("clamps the resizable toolbar widths", () => {
+    expect(sanitizeSettings({ tableSearchWidth: 50 })).toMatchObject({ tableSearchWidth: 160 });
+    expect(sanitizeSettings({ tableSearchWidth: 900 })).toMatchObject({ tableSearchWidth: 640 });
+    expect(sanitizeSettings({ tableNamespaceWidth: 0 })).toMatchObject({ tableNamespaceWidth: 0 });
+    expect(sanitizeSettings({ tableNamespaceWidth: 50 })).toMatchObject({ tableNamespaceWidth: 120 });
+    expect(sanitizeSettings({ tableNamespaceWidth: 900 })).toMatchObject({ tableNamespaceWidth: 420 });
+  });
+
+  it("accepts only supported hotbar and resource catalog positions", () => {
+    expect(sanitizeSettings({ hotbarPosition: "bottom" })).toMatchObject({ hotbarPosition: "bottom" });
+    expect(sanitizeSettings({ hotbarPosition: "right" })).toMatchObject({ hotbarPosition: "right" });
+    expect(sanitizeSettings({ hotbarPosition: "top" as never })).not.toHaveProperty("hotbarPosition");
+    expect(sanitizeSettings({ sidebarPosition: "right" })).toMatchObject({ sidebarPosition: "right" });
+    expect(sanitizeSettings({ sidebarPosition: "bottom" as never })).not.toHaveProperty("sidebarPosition");
+    expect(sanitizeSettings({ clusterTabsPosition: "bottom" })).toMatchObject({
+      clusterTabsPosition: "bottom",
+    });
+    expect(sanitizeSettings({ clusterTabsPosition: "left" as never })).not.toHaveProperty(
+      "clusterTabsPosition",
+    );
+    expect(sanitizeSettings({ hotbarVisible: false })).toMatchObject({ hotbarVisible: false });
+    expect(sanitizeSettings({ hotbarVisible: "no" as never })).not.toHaveProperty("hotbarVisible");
+    expect(sanitizeSettings({ hotbarHeight: 2 })).toMatchObject({ hotbarHeight: 40 });
+    expect(sanitizeSettings({ hotbarHeight: 900 })).toMatchObject({ hotbarHeight: 200 });
+  });
+
   it("accepts only top and bottom namespace placement", () => {
     expect(sanitizeSettings({ detailNamespacePlacement: "bottom" })).toMatchObject({
       detailNamespacePlacement: "bottom",
@@ -348,16 +403,12 @@ describe("sanitizeSettings — fonts and booleans", () => {
         uiFontFamily: "Ubuntu",
         editorFontFamily: "JetBrains Mono",
         terminalFontFamily: "Fira Code",
-        terminalTheme: "light",
-        logTheme: "dark",
         timeZone: "utc",
       }),
     ).toMatchObject({
       uiFontFamily: "Ubuntu",
       editorFontFamily: "JetBrains Mono",
       terminalFontFamily: "Fira Code",
-      terminalTheme: "light",
-      logTheme: "dark",
       timeZone: "utc",
     });
     expect(
@@ -365,8 +416,6 @@ describe("sanitizeSettings — fonts and booleans", () => {
         uiFontFamily: "Comic Sans",
         editorFontFamily: "Comic Sans",
         terminalFontFamily: "Comic Sans",
-        terminalTheme: "solarized" as never,
-        logTheme: "solarized" as never,
         timeZone: "mars" as never,
       }),
     ).toEqual({});
@@ -448,6 +497,9 @@ describe("sanitizeSettings — hotbar", () => {
   it("accepts only the two layout styles", () => {
     expect(sanitizeSettings({ layoutStyle: "classic" })).toMatchObject({ layoutStyle: "classic" });
     expect(sanitizeSettings({ layoutStyle: "modern" })).toMatchObject({ layoutStyle: "modern" });
+    expect(sanitizeSettings({ layoutStyle: "classic-down" })).toMatchObject({
+      layoutStyle: "classic-down",
+    });
     expect(sanitizeSettings({ layoutStyle: "neon" as never })).not.toHaveProperty("layoutStyle");
   });
 

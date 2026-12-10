@@ -71,3 +71,20 @@ detail lives in `ARCHITECTURE.md`; rules live in `../AGENTS.md`.
 - **Why:** the user reviews every batch and decides when a release starts.
 - **Consequence:** the changelog rule in `../AGENTS.md` §10 — committed heading →
   new tag; uncommitted heading → append to it.
+
+## D9. Graduated risk composes tones; it never adds colours
+
+- **Decision:** a severity vocabulary (`critical → high → medium → low → info →
+  unknown`) maps onto the existing
+  `Tone` system — critical is the error red, high the alert orange, medium the
+  amber warning, low/info blue, unknown neutral. No new hue enters
+  `tokens.css`, so the all-theme AA contrast matrix stays untouched.
+- **Why:** measurements like TLS certificate expiry have more than two
+  meaningful steps; inventing per-surface colours is exactly what the status
+  contract forbids, but a documented vocabulary keeps the graduation
+  consistent everywhere it appears.
+- **Consequence:** `lib/status.ts` owns the mapping (`severityTone`,
+  `certExpirySeverity`); consumers (the Secret Expires column, the
+  certificate banner) call it instead of hand-picking tones. A plain
+  Kubernetes status never uses the ramp — `resourceStatus` remains the only
+  path for it.

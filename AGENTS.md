@@ -240,15 +240,53 @@ Important:
 - **Closing a cluster tab clears its renderer caches** (`clearClusterCaches` in
   `session-store`: YAML drafts, Pod-file history, access reviews, compare
   selection), alongside the main-side watcher/log/exec/port-forward teardown.
-- **Search and filtering are precomputed.** The search box has three fields:
-  resource name (default), label keys and annotation keys. In a metadata mode a
-  term is a key substring, `key=value` / `key: value` to narrow the value
-  (`=value` matches any key; an empty side matches everything), and a regex
-  without a separator spans the whole `key=value` pair (`salt.*gamma`). The regex
-  toggle applies to both sides. Metadata is read from the already-loaded objects
-  and only while such a mode is active — there is no labels/annotations fetch.
-  Namespace, status and other cells are narrowed through the column filters,
-  never implicitly by the search term. The term is debounced
+- **Shell positions are settings.** `settings.hotbarPosition` is `left`
+  (default), `right` or `bottom`; `settings.sidebarPosition` is `left` (default)
+  or `right`; `settings.clusterTabsPosition` is `top` (default) or `bottom`.
+  `settings.hotbarVisible` hides the rail entirely (the eye button in the cluster
+  tab strip toggles it). `AppShell` places the hotbar before/after the main row
+  or above the status bar, and `ClusterWorkspace` mirrors the resource sidebar
+  and its resize handle. The bottom hotbar is a horizontal bar that follows
+  `hotbarIconSize`, ignores `hotbarWidth`, has its own height drag
+  (`hotbarHeight`, 40–200px) and sits **below** the cluster tab strip when both
+  are at the bottom; side rails keep the width drag.
+
+- **Toolbar widths are global.** `settings.tableSearchWidth` (160–640px,
+  default 300) and `settings.tableNamespaceWidth` (0 = auto, otherwise
+  120–420px) size the search box and namespace scope picker in every cluster.
+  The grip sits on their **left** edge (the right end of the right-aligned
+  toolbar group is pinned, so the left edge is the one width changes move);
+  dragging right narrows, left widens. The width is written to the DOM during
+  the drag and committed once on pointerup. Double-click resets to 300 / auto.
+  Do not keep these as session state — they are settings, not per-cluster layout.
+
+- **Keyboard shortcuts are settings.** `settings.shortcutOverrides` maps a
+  command id (`palette`, `search`, …) to a combo; `SHORTCUTS` is a proxy that
+  reads the override at call time, so `matchesShortcut`/`shortcutText` keep
+  working without touching every component. `setShortcutOverrides` runs when
+  settings load and from the Shortcuts page; an empty combo means unassigned.
+  Never hard-code a combo outside `lib/shortcuts.ts`.
+
+- **Search and filtering are precomputed.** The search box has three modes:
+  **All fields** (default, its button starts pressed and can be switched off to
+  name-only), label keys and annotation keys; choosing a metadata mode leaves
+  All fields off, and clicking its button turns it back on.
+  All-fields matches name, namespace, UID, labels (`key=value`) and the
+  kind-specific extras declared in `lib/resource-search.ts` (Pod node/IP/ports/
+  container state, Service selector/ports/IPs, Node addresses/versions, Event
+  message/reason, ConfigMap data/binaryData keys, Secret data/stringData keys,
+  workload selectors/conditions, …); extras are gated by
+  `isBuiltinApiVersion`, so a CRD that reuses a built-in kind name keeps only the
+  generic fields. **Kubernetes list/watch items may omit `apiVersion`/`kind`**
+  (only `metadata` + the spec/data/status), so the matcher receives the table's
+  selected kind from `ResourceBrowser`; never infer the kind from the row for
+  these extras. In a metadata mode a term is a key substring,
+  `key=value` / `key: value` to narrow the value (`=value` matches any key; an
+  empty side matches everything), and a regex without a separator spans the
+  whole `key=value` pair (`salt.*gamma`). The regex toggle applies to both
+  sides. Everything is read from the already-loaded objects — there is no
+  labels/annotations fetch. Column filters still narrow arbitrary cells. The
+  term is debounced
   (`useDebouncedValue`), search + Problems + column filters run in one pass, and
   filter popover options are built lazily on open. Never reintroduce per-keystroke
   O(rows×cols) scans (A10–A11, A20).
@@ -286,6 +324,17 @@ Important:
   `Service` or `Event` in its own group. Built-in columns, status mappings,
   overview dispatchers and workload actions must be gated by API group
   (`isBuiltinApiVersion` in `lib/status.ts`), never by the bare kind.
+- **Requests are governed per API server.** `kubeRequest` runs every REST call
+  through `requestGovernorForServer(cluster.server)`: token bucket (30/s, burst
+  60), 8 concurrent, FIFO queue, and a 429 `Retry-After` pauses that server's
+  queue. Stats go to `app.perfStats` for the performance panel. Do not bypass it
+  with a raw `https.request` for list/details/mutations (WebSocket streams are
+  outside the governor by design).
+- **Polling is a fallback with a contract.** Hidden cluster workspaces and a
+  hidden window pause fallback polling; consecutive failures stretch the next
+  interval exponentially with jitter (cap 5 minutes) and reset on a manual
+  reload. Watch reconnects also use exponential backoff + jitter and reset when
+  a BOOKMARK/live stream arrives. Never poll while the watch is live.
 - Lists accept namespace scope; multi-namespace views fetch each scope and merge
   by UID. Watches are per scope and reconnect from the last resourceVersion.
   Client-side search and column filters cover the whole inventory: typing in the
@@ -474,6 +523,11 @@ Non-negotiables:
   Ctrl+Shift+C elsewhere so Ctrl+C stays the interrupt key.
 - Status is semantic tone only (`success/warning/error/info/neutral`) from
   `resourceStatus` + `--status-*` tokens. Never invent status strings or colours.
+  Graduated risk (TLS expiry, policy-style findings) uses the `Severity`
+  vocabulary (`critical/high/medium/low/info/unknown`) in `lib/status.ts`,
+  which composes those same tones — red → orange → amber; it adds no colours.
+  Status surfaces that need the status-circle look use the shared `StatusPill`
+  (badge + solid tone circle with a glyph), not per-component hand-rolling.
 - The resource table is virtualized with a memoized `TableRow`; layout values and
   row callbacks must stay stable, and sidebar/column drags commit once on
   `pointerup` (no store write per pointermove).
@@ -481,9 +535,32 @@ Non-negotiables:
   `settings.layoutStyle` defaults to **classic**: the open resource tabs live in
   one strip above the table toolbar, starting after the catalog sidebar (it keeps
   its height with no tabs, stays while details are minimized, changes resources
-  without animation and has a close-all **×**). **modern** keeps per-pane tab
-  strips, the bottom restore tray and the drawer/fold animation. Tabs hide themselves when they
+  without animation and has a close-all **×**). **classic-down** keeps that same
+  strip but places it below the resource table, above the dock.
+  **modern** keeps per-pane tab strips, the bottom restore tray and the
+  drawer/fold animation. Tabs hide themselves when they
   have nothing to show; never fake content.
+- **Large multi-document YAML diffs render progressively**: above two documents
+  and 80 KB the diff dialog shows a document list, mounts Monaco only for the
+  selected document, and offers **Full diff**. Small manifests keep the full
+  diff. Do not mount one Monaco per document.
+- **Motion contract**: `--duration-hover` is 100ms linear; panels/menus/toasts
+  enter over `--duration-enter` (200ms) and leave over `--duration-exit`
+  (100ms) with `--ease-out-cubic`. Use transitions + `@starting-style` for
+  overlays (Modal/Menu/Tooltip/Toast) instead of keyframes, and animate only
+  opacity/transform. Every transition/animation belongs inside a
+  `prefers-reduced-motion` guard. Resizes are not animated while dragging.
+- **Off-screen work**: `content-visibility: auto` + `contain-intrinsic-size`
+  (`.cv-auto`) for Details sections and progressive documents; clear it while a
+  menu is expanded. Heavy surfaces (Logs stream, Metrics history, Pod files)
+  mount behind `useInView` (IntersectionObserver) so hidden workspaces/dock tabs
+  do not open sockets or fetch until visible. `once` latches a running stream.
+- **Performance panel**: when Settings → Data → CPU/RAM is on, clicking the
+  status-bar CPU/RAM opens `PerformanceDialog`. Renderer hot paths record User
+  Timing through `lib/perf.ts` (`list.fetch`, `table.filter`), bounded to 400
+  samples; the panel also shows main-process governor counters. Keep new
+  instrumentation behind `startPerf`/`endPerf`, never per-keystroke work.
+
 - No huge components. Split table/controls/filters/dialogs/renderers.
 - No dead buttons. If not implemented, label it explicitly.
 
@@ -492,21 +569,27 @@ Non-negotiables:
 ## 7. Themes and design system
 
 - Radar (default light/dark) — `styles/tokens.css` + `theme.css`.
-- Dracula — `styles/themes.css` (`html.theme-dracula`), terminal palette in
+- Dracula — `styles/themes.css` (`.theme-dracula`), terminal palette in
   `TerminalView.tsx`.
-- Freelens — `html.theme-freelens`, teal accent, Freelens terminal palette.
-- Proton — `html.theme-proton`, slate/blue palette.
+- Freelens — `.theme-freelens`, teal accent, Freelens terminal palette.
+- Proton — `.theme-proton`, slate/blue palette.
 - Synthwave '84, Dark Islands, GitHub, GitHub Light, White, Night Owl, Material,
   One Dark Pro, One Dark, Catppuccin (Mocha), Jellybeans, **Ayu**, **Ayu
   Mirage**, **Graphite**, **Solarized**, **High Contrast**, Adwaita, Copilot,
   Min,
   Aura, Slack Aubergine, Bluloco Dark, Om Theme, Vim, **T Theme**,
   **T Black**, **TG Theme**, **TG Black**, **M Theme** and **M Black** —
-  `html.theme-*` blocks
+  `.theme-*` blocks
   in `styles/themes.css`, each with its own `mlens-*` Monaco theme and terminal
   ANSI palette. Every theme except Radar, **GitHub Light**, **White**,
   **T Theme**, **TG Theme** and **M Theme** forces
-  dark mode; those five force light.
+  dark mode; those five force light. YAML, terminals and logs can override the
+  app theme independently through `settings.yamlThemeOverride`,
+  `terminalThemeOverride` and `logThemeOverride` (empty = app theme): Monaco
+  resolves `mlens-<theme>`, the terminal uses that theme's ANSI palette, and the
+  log surface carries `.theme-<name>` (+ `.dark` for dark themes). Theme
+  selectors are `.theme-*` (not `html.theme-*`) so a subtree can use another
+  theme. The Default (`radar`) override follows the shell's light/dark mode.
 - Fonts: UI family is `settings.uiFontFamily` and accepts any listed family
   (DM Sans, Ubuntu, Noto Sans, Noto Serif, DejaVu Sans, Liberation Sans,
   FreeSans, Tinos, System UI and every mono family — DM Mono, Ubuntu Mono, Noto

@@ -3,10 +3,12 @@ import { Box, ChevronRight, Cpu, Database, Globe, Info, Server, ShieldCheck, Tag
 import type { KubeObject } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
 import { formatBytes, formatCpu, formatTimestamp, parseCpu, parseMemory, parseQuantityCount } from "../../lib/format";
-import { resourceStatus, toneClass } from "../../lib/status";
+import { resourceStatus, toneClass, type Tone } from "../../lib/status";
 import { ConditionsTooltip, nodeConditionSummary, nodeRoles, nodeTaints, NodeTaintsTooltip } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { SearchInput } from "../../design-system/components/SearchInput";
+import { SegmentBar } from "../../design-system/components/SegmentBar";
+import { StatusPill } from "../../design-system/components/Badge";
 import { ConditionsList, DetailSection, Property, PropertyList, AgeProperty } from "./DetailSections";
 import { CertaintyGlyph } from "../../design-system/components/CertaintyGlyph";
 import { Collapse } from "../../design-system/components/Collapse";
@@ -17,7 +19,9 @@ type AnyObject = any;
 
 const PODS_LIMIT = 500;
 
-function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
+/** Node status pill: the shared StatusPill (badge + solid status
+ * circle) with the node's conditions behind a tooltip. */
+function NodeStatusPill({ object, kind }: { object: AnyObject; kind: string }) {
   const status = resourceStatus(object, kind);
   const conditions = (object.status?.conditions ?? []) as Array<Record<string, any>>;
   return (
@@ -40,7 +44,7 @@ function StatusPill({ object, kind }: { object: AnyObject; kind: string }) {
         </div>
       }
     >
-      <span className={`badge ${toneClass(status.tone)}`}>{status.text}</span>
+      <StatusPill tone={status.tone}>{status.text}</StatusPill>
     </Tooltip>
   );
 }
@@ -206,6 +210,32 @@ function NodePodsSection({
     : pods;
   const visible = expanded ? matching : matching.slice(0, 30);
 
+  // Stacked segment bar: the status distribution of the pods on this node,
+  // one segment per tone with the count inside. Tones keep a fixed order so
+  // the bar does not reshuffle between renders.
+  const podSegments = useMemo(() => {
+    const counts = new Map<Tone, number>();
+    for (const pod of pods) {
+      const tone = resourceStatus(pod, "Pod").tone;
+      counts.set(tone, (counts.get(tone) ?? 0) + 1);
+    }
+    const ORDER: Array<{ tone: Tone; label: string }> = [
+      { tone: "success", label: "Healthy" },
+      { tone: "warning", label: "Warning" },
+      { tone: "error", label: "Failed" },
+      { tone: "info", label: "Info" },
+      { tone: "orange", label: "Alert" },
+      { tone: "violet", label: "Other" },
+      { tone: "neutral", label: "Neutral" },
+      { tone: "unknown", label: "Unknown" },
+    ];
+    return ORDER.filter((entry) => counts.has(entry.tone)).map((entry) => ({
+      label: entry.label,
+      value: counts.get(entry.tone) ?? 0,
+      tone: entry.tone,
+    }));
+  }, [pods]);
+
   const [open, setOpen] = useState(false);
   return (
     <div className="border-b-subtle pb-4 last:border-0">
@@ -241,6 +271,13 @@ function NodePodsSection({
       </div>
       <Collapse open={open}>
         <div className="pl-5">
+          {pods.length > 0 ? (
+            <SegmentBar
+              className="mb-2 max-w-[280px]"
+              ariaLabel="Pods on this node by status"
+              segments={podSegments}
+            />
+          ) : null}
           {error ? (
             <div className="text-xs text-theme-text-tertiary">Pod list unavailable: {error}</div>
           ) : loading && pods.length === 0 ? (
@@ -383,7 +420,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
 
       <DetailSection title="Status" icon={<Info />}>
         <PropertyList>
-          <Property label="Status" value={<StatusPill object={object} kind="Node" />} />
+          <Property label="Status" value={<NodeStatusPill object={object} kind="Node" />} />
           <Property label="Schedulable" value={cordoned ? "No (cordoned)" : "Yes"} />
           <Property label="Roles" value={roles.join(", ") || " "} />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />

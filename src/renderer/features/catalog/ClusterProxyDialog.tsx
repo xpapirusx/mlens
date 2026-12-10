@@ -62,7 +62,7 @@ export function ClusterProxyDialog({
       );
       onClose();
     } catch (error) {
-      toast.error("Cannot save cluster proxy", error instanceof Error ? error.message : String(error));
+      toast.error("Could not save cluster proxy", error instanceof Error ? error.message : String(error));
     }
   };
 

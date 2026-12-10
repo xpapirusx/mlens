@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -27,6 +28,8 @@ interface TooltipProps {
   delay?: number;
   className?: string;
   wrapperClassName?: string;
+  /** Inline styles for the anchor wrapper (flex sizing for bars/segments). */
+  wrapperStyle?: CSSProperties;
   /** Render the anchor but never show the floating content (e.g. active tab). */
   disabled?: boolean;
   /** Called when the floating panel appears/disappears (lazy content loading). */
@@ -97,6 +100,7 @@ export function Tooltip({
   delay = 260,
   className,
   wrapperClassName,
+  wrapperStyle,
   disabled = false,
   onOpenChange,
 }: TooltipProps) {
@@ -205,6 +209,7 @@ export function Tooltip({
       <span
         ref={anchor}
         className={cn("inline-flex min-w-0", wrapperClassName)}
+        style={wrapperStyle}
         onMouseEnter={() => show()}
         onMouseLeave={hide}
         onMouseDown={hide}
@@ -232,7 +237,7 @@ export function Tooltip({
             role="tooltip"
             aria-hidden={false}
             className={cn(
-              "pointer-events-none fixed z-[var(--z-tooltip)] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[length:var(--type-chrome)] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
+              "motion-tooltip pointer-events-none fixed z-[var(--z-tooltip)] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[length:var(--type-chrome)] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
               className,
             )}
             style={{ left: position.left, top: position.top }}

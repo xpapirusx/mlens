@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Blocks, ChevronLeft, ChevronRight, Columns2, Home, Plus, Rows2, X } from "lucide-react";
+import { useRef, useState, type CSSProperties } from "react";
+import { Blocks, ChevronLeft, ChevronRight, Columns2, Eye, EyeOff, Home, Plus, Rows2, X } from "lucide-react";
 import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import { useChromeSessions, useSessionStore, type ClusterSession } from "../stores/session-store";
 import { closeClusterTab } from "../lib/cluster-actions";
@@ -55,7 +55,7 @@ function activeResourceLabel(session: ClusterSession | undefined): string {
   return `${resource}${tab ? ` · ${tab}` : ""}${others > 0 ? ` · +${others} pane${others === 1 ? "" : "s"}` : ""}`;
 }
 
-export function ClusterTabs() {
+export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" }) {
   // A14: cluster chrome re-renders on status/info changes only — keystroke
   // session writes (search, dock, drawer) no longer touch the tab strip.
   const sessions = useChromeSessions();
@@ -65,11 +65,14 @@ export function ClusterTabs() {
   useSessionStore((state) => sessionActiveResourceKey(state.sessions));
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   const clusters = useCatalogStore((state) => state.clusters);
   const settings = useSettingsSlice((current) => ({
     clusterTabOrder: current?.clusterTabOrder,
     clusterColors: current?.clusterColors,
     clusterColorRules: current?.clusterColorRules,
+    hotbarPosition: current?.hotbarPosition,
+    hotbarVisible: current?.hotbarVisible,
   }));
   const updateSettings = useCatalogStore((state) => state.updateSettings);
   const splitClusterId = useCatalogStore((state) => state.splitClusterId);
@@ -90,6 +93,7 @@ export function ClusterTabs() {
     if (rightRank === undefined) return -1;
     return leftRank - rightRank;
   });
+  const hotbarVisible = settings?.hotbarVisible !== false;
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const suppressClick = useRef(false);
@@ -128,44 +132,70 @@ export function ClusterTabs() {
   return (
     <div
       data-cluster-switcher="true"
-      className="flex h-[var(--shell-tabstrip-height)] min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-theme-border bg-theme-sidebar px-2"
+      className={cn(
+        "flex h-[var(--shell-tabstrip-height)] min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-theme-border bg-theme-sidebar px-2",
+        position === "bottom" ? "border-t" : "border-b",
+      )}
     >
       <div
         className="flex shrink-0 items-center gap-0.5 border-r border-theme-border pr-1"
         // The divider closes exactly on the hotbar rail's right edge, so the
         // home/arrows block stays above the rail when the rail is resized.
-        style={{ width: "calc(var(--shell-hotbar-width) - 8px)", minWidth: "max-content" }}
+        style={
+          (settings?.hotbarPosition ?? "left") === "left" && settings?.hotbarVisible !== false
+            ? { width: "calc(var(--shell-hotbar-width) - 8px)", minWidth: "max-content" }
+            : undefined
+        }
       >
-        <button
-          type="button"
-          className="shell-icon-button h-6 w-6"
-          title="Catalog (home)"
-          aria-label="Catalog"
-          onClick={() => setActiveCluster(null)}
-        >
-          <Home className="h-3.5 w-3.5" />
-        </button>
+        <Tooltip content="Catalog (home)">
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-6"
+            title="Catalog (home)"
+            aria-label="Catalog"
+            onClick={() => openCatalog("welcome")}
+          >
+            <Home className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          className="shell-icon-button h-6 w-6 disabled:opacity-30"
-          title={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}
-          aria-label="Previous cluster tab"
-          disabled={ids.length < 2}
-          onClick={() => switchCluster(-1)}
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          className="shell-icon-button h-6 w-6 disabled:opacity-30"
-          title={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}
-          aria-label="Next cluster tab"
-          disabled={ids.length < 2}
-          onClick={() => switchCluster(1)}
-        >
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
+        <Tooltip content={hotbarVisible ? "Hide hotbar" : "Show hotbar"}>
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-6"
+            title={hotbarVisible ? "Hide hotbar" : "Show hotbar"}
+            aria-label={hotbarVisible ? "Hide hotbar" : "Show hotbar"}
+            aria-pressed={hotbarVisible}
+            onClick={() => void updateSettings({ hotbarVisible: !hotbarVisible })}
+          >
+            {hotbarVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </button>
+        </Tooltip>
+
+        <Tooltip content={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}>
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-6 disabled:opacity-30"
+            title={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}
+            aria-label="Previous cluster tab"
+            disabled={ids.length < 2}
+            onClick={() => switchCluster(-1)}
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
+        <Tooltip content={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}>
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-6 disabled:opacity-30"
+            title={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}
+            aria-label="Next cluster tab"
+            disabled={ids.length < 2}
+            onClick={() => switchCluster(1)}
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </Tooltip>
       </div>
       {ids.length === 0 ? (
         <span className="px-2 text-[length:var(--type-meta)] text-theme-text-tertiary">Catalog</span>
@@ -210,13 +240,15 @@ export function ClusterTabs() {
                 <div className="flex items-center gap-1.5">
                   <span
                     className={cn(
-                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      "status-led h-1.5 w-1.5 shrink-0 rounded-full",
                       session.status === "connected"
                         ? "bg-status-success-fill"
                         : session.status === "error"
                           ? "bg-status-error-fill"
                           : "animate-pulse bg-status-warning-fill",
                     )}
+                    // The dot floats on the tooltip surface, not the sidebar.
+                    style={{ "--led-ring": "var(--bg-surface)" } as CSSProperties}
                   />
                   <span
                     className={
@@ -272,17 +304,19 @@ export function ClusterTabs() {
               suppressClick.current = false;
             }}
             className={cn(
-              "group/tab relative flex h-6 w-full items-center gap-1 rounded-t border border-b-0 px-2 text-[length:var(--type-meta)] transition-colors",
+              "group/tab relative flex h-6 w-full items-center gap-1 border px-2 text-[length:var(--type-meta)] transition-colors",
+              position === "bottom" ? "rounded-b border-t-0" : "rounded-t border-b-0",
               active
                 ? "border-theme-border bg-theme-surface text-theme-text-primary"
-                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-theme-hover/100 hover:text-theme-text-secondary",
+                : "border-transparent bg-transparent text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-secondary",
               draggingId === id && "opacity-40",
               dragOverId === id && draggingId !== id && "ring-1 ring-inset ring-skyhook-500/60",
             )}
           >
             <span
               className={cn(
-                "pointer-events-none absolute inset-x-0 top-0 h-0.5 rounded-t",
+                "pointer-events-none absolute inset-x-0 h-0.5",
+                position === "bottom" ? "bottom-0 rounded-b" : "top-0 rounded-t",
                 active ? "bg-skyhook-500" : "bg-transparent",
               )}
             />
@@ -339,15 +373,17 @@ export function ClusterTabs() {
         );
       })}
       </div>
-      <button
-        type="button"
-        className="shell-icon-button h-6 w-6 shrink-0"
-        title={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}
-        aria-label="Open another cluster"
-        onClick={() => setActiveCluster(null)}
-      >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
+      <Tooltip content={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}>
+        <button
+          type="button"
+          className="shell-icon-button h-6 w-6 shrink-0"
+          title={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}
+          aria-label="Open another cluster"
+          onClick={() => openCatalog()}
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </Tooltip>
       <Menu
         width={260}
         align="start"
@@ -413,13 +449,14 @@ export function ClusterTabs() {
                     icon={
                       <span
                         className={cn(
-                          "h-1.5 w-1.5 rounded-full",
+                          "status-led h-1.5 w-1.5 rounded-full",
                           session?.status === "connected"
                             ? "bg-status-success-fill"
                             : session?.status === "error"
                               ? "bg-status-error-fill"
                               : "bg-theme-text-disabled",
                         )}
+                        style={{ "--led-ring": "var(--bg-surface)" } as CSSProperties}
                       />
                     }
                     shortcut={secondaryId === id ? "✓" : undefined}

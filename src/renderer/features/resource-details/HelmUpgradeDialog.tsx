@@ -74,7 +74,7 @@ export function HelmUpgradeDialog({
       const picked = await api.helm.pickChart();
       if (picked) setChartPath(picked);
     } catch (reason) {
-      toast.error("Cannot choose a chart", errorText(reason));
+      toast.error("Could not choose a chart", errorText(reason));
     }
   };
 

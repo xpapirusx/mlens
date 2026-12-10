@@ -24,7 +24,7 @@ import { hasOverlay } from "../lib/overlay";
 import { COLOR_THEMES, resolveDarkMode } from "../lib/theme";
 import { applyCustomTheme, clearCustomTheme, resolveCustomThemeVariant } from "../lib/custom-theme";
 import { applyAccentOverride, clearAccentOverride } from "../lib/accent";
-import { GO_TO, SHORTCUTS, eventLetter, matchesShortcut } from "../lib/shortcuts";
+import { GO_TO, SHORTCUTS, eventLetter, matchesShortcut, setShortcutOverrides } from "../lib/shortcuts";
 
 const EMPTY_RESOURCES: never[] = [];
 
@@ -38,7 +38,11 @@ export function AppShell() {
     fontScale: current?.fontScale,
     hotbarWidth: current?.hotbarWidth,
     hotbarIconSize: current?.hotbarIconSize,
+    hotbarPosition: current?.hotbarPosition,
+    hotbarVisible: current?.hotbarVisible,
+    clusterTabsPosition: current?.clusterTabsPosition,
     cornerStyle: current?.cornerStyle,
+    shortcutOverrides: current?.shortcutOverrides,
     uiFontFamily: current?.uiFontFamily,
     editorFontFamily: current?.editorFontFamily,
     timeZone: current?.timeZone,
@@ -57,6 +61,7 @@ export function AppShell() {
   const splitRatio = useCatalogStore((state) => state.splitRatio);
   const setSplitRatio = useCatalogStore((state) => state.setSplitRatio);
   const setActiveCluster = useCatalogStore((state) => state.setActiveCluster);
+  const openCatalog = useCatalogStore((state) => state.openCatalog);
   const hasTab = useSessionStore((state) =>
     activeClusterId ? hasEditorTab(state.sessions[activeClusterId]) : false,
   );
@@ -122,6 +127,12 @@ export function AppShell() {
     void loadThemes();
   }, [loadSettings, loadCatalog, loadThemes]);
 
+  // Keyboard overrides are read synchronously by `matchesShortcut` through the
+  // SHORTCUTS proxy; apply the persisted map before the next key press.
+  useEffect(() => {
+    setShortcutOverrides(settings?.shortcutOverrides);
+  }, [settings?.shortcutOverrides]);
+
   useEffect(() => {
     return api.themes.onChanged((list) => setThemes(list.themes, list.errors));
   }, [setThemes]);
@@ -147,13 +158,13 @@ export function AppShell() {
       else if (command === "open-command-palette") setPaletteOpen(true);
       else if (command === "open-changelog") window.dispatchEvent(new CustomEvent("mlens:open-changelog"));
       else if (command === "open-notices") setNoticesOpen(true);
-      else if (command === "open-catalog") setActiveCluster(null);
+      else if (command === "open-catalog") openCatalog();
       else if (command === "toggle-sidebar") {
         const collapsed = useCatalogStore.getState().settings?.sidebarCollapsed ?? false;
         void updateSettings({ sidebarCollapsed: !collapsed });
       }
     });
-  }, [openSettings, setActiveCluster, updateSettings]);
+  }, [openSettings, openCatalog, updateSettings]);
 
   // Mod+Shift+B toggles the editor area. Capture phase so it also fires while
   // Monaco, a log viewer, or the terminal owns the keyboard, and independent of
@@ -316,10 +327,10 @@ export function AppShell() {
         return;
       }
       if (matchesShortcut(event, SHORTCUTS.newCluster)) {
-        // VS Code-style "new tab": open the catalog to pick another cluster
-        // (the current cluster stays open in its tab).
+        // VS Code-style "new tab": open the cluster list to pick another
+        // cluster (the current cluster stays open in its tab).
         event.preventDefault();
-        setActiveCluster(null);
+        openCatalog();
         return;
       }
       if (matchesShortcut(event, SHORTCUTS.sidebar)) {
@@ -424,6 +435,7 @@ export function AppShell() {
     activeResources,
     paletteOpen,
     setActiveCluster,
+    openCatalog,
     updateSettings,
   ]);
 
@@ -444,9 +456,13 @@ export function AppShell() {
         onOpenPortForwards={() => setForwardsOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
       />
-      <ClusterTabs />
+      {settings.clusterTabsPosition !== "bottom" ? <ClusterTabs position="top" /> : null}
       <div className="flex min-h-0 flex-1">
-        <Hotbar activeClusterId={activeClusterId} />
+        {settings.hotbarVisible !== false &&
+        settings.hotbarPosition !== "right" &&
+        settings.hotbarPosition !== "bottom" ? (
+          <Hotbar activeClusterId={activeClusterId} position="left" />
+        ) : null}
         <main
           ref={mainRef}
           className={cn(
@@ -532,7 +548,14 @@ export function AppShell() {
             )
           ) : null}
         </main>
+        {settings.hotbarVisible !== false && settings.hotbarPosition === "right" ? (
+          <Hotbar activeClusterId={activeClusterId} position="right" />
+        ) : null}
       </div>
+      {settings.clusterTabsPosition === "bottom" ? <ClusterTabs position="bottom" /> : null}
+      {settings.hotbarVisible !== false && settings.hotbarPosition === "bottom" ? (
+        <Hotbar activeClusterId={activeClusterId} position="bottom" />
+      ) : null}
       <StatusBar activeClusterId={activeClusterId} />
       <SettingsDialog />
       <PortForwardsPanel open={forwardsOpen} onClose={() => setForwardsOpen(false)} />

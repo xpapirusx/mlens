@@ -26,6 +26,7 @@ export function YamlDiffEditor({
   onStats?: (stats: { added: number; removed: number }) => void;
 }) {
   // Stable slices only — a derived object in the selector would loop React (#185).
+  const yamlTheme = useCatalogStore((state) => state.settings?.yamlThemeOverride);
   const fontScale = useCatalogStore((state) => state.settings?.fontScale);
   const editorFontFamily = useCatalogStore((state) => state.settings?.editorFontFamily);
   const editorFontSize = useCatalogStore((state) => state.settings?.editorFontSize);
@@ -56,7 +57,7 @@ export function YamlDiffEditor({
         language="yaml"
         original={original}
         modified={modified}
-        theme={editorThemeName()}
+        theme={editorThemeName(yamlTheme || undefined)}
         // Default: dispose both models with the dialog. Keeping them retained a
         // full copy of both YAML documents (Bundles can be megabytes) in
         // Monaco's global model registry after every comparison.
@@ -118,7 +119,10 @@ export function YamlDiffEditor({
           readOnly: true,
           originalEditable: false,
           renderSideBySide: true,
-          useInlineViewWhenSpaceIsLimited: true,
+          // Never swap silently to the inline view: a diff is easier to read
+          // side by side, and the narrow case should scroll rather than
+          // rearrange the same lines into one column.
+          useInlineViewWhenSpaceIsLimited: false,
           ignoreTrimWhitespace: true,
           diffAlgorithm: "advanced",
           minimap: { enabled: Boolean(editorMinimap) },

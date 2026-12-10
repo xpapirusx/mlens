@@ -26,12 +26,20 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   settings round-trip. Rows grow
   automatically when
   the selected text size/font scale needs more line box, so a large font cannot
-  overlap the next row. The row above the table
+  overlap the next row. The **search box** (`settings.tableSearchWidth`,
+  160–640px, default 300) and **namespace picker** (`settings.tableNamespaceWidth`,
+  0 = content width, otherwise 120–420px) have a left-edge grip (the toolbar
+  group is right-aligned, so the left edge is the one that moves); dragging writes
+  the width straight to the DOM, commits once on pointerup and applies to every
+  cluster. Double-click resets to 300 / auto. The row above the table
   (namespace scope, search, kind, Live/poll, filter buttons) has its own
   **Table toolbar font size** (`settings.tableToolbarFontSize`); rows and column
   headers use **Table text size** (`settings.tableTextSize`). Both live in
   Settings → Data & tables and multiply the global `--font-scale` locally.
-  Table text size also sets the base of the cluster catalog, the **resource
+  While the first page is in flight the empty table shows **Loading
+  resources…** as a spinner with an animated percentage capped at 99% (an
+  indeterminate indicator — the list API has no progress events). Table text
+  size also sets the base of the cluster catalog, the **resource
   catalog sidebar**, the browser toolbar and the **open resource page content**
   (`lib/font-size.ts`, `contentFontScale`), so those surfaces read at the row
   size; the toolbar control adjusts its scale relative to the table (14 =
@@ -139,7 +147,10 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   **Connected**, not the Kubernetes version (version has its own column). A sort
   control offers open/status, name, recent and kubeconfig source; the choice is
   persisted as `settings.catalogSort`, and the Recent view always orders by
-  `recentClusters`. **Every** cluster-table column is resizable from its header
+  `recentClusters`. Rows hover with the solid `--bg-hover` tint (not a
+  whisper-thin alpha) and a ticked row keeps
+  the `selection` brand tint underneath the cursor, so a hovered or checked
+  cluster is unmistakable. **Every** cluster-table column is resizable from its header
   edge (72–600px). The first drag snapshots the measured width of all seven
   tracks, so the flexible Cluster/Kubeconfig columns cannot absorb the change
   and the edge follows the cursor 1:1; the snapshot is written to

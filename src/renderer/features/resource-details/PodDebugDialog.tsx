@@ -116,7 +116,7 @@ export function PodDebugDialog({
           Kubernetes cannot remove an ephemeral container once it is added. It stays in the Pod until the Pod is
           recreated; only its shell is closed when the dock tab closes.
         </div>
-        {error ? <InlineError title="Cannot start the debug container" message={error} /> : null}
+        {error ? <InlineError title="Could not start the debug container" message={error} /> : null}
       </div>
     </Modal>
   );

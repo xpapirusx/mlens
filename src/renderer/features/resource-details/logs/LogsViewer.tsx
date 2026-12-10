@@ -5,7 +5,7 @@ import { api, errorText } from "../../../lib/api";
 import { copyText } from "../../../lib/clipboard";
 import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
-import { useCatalogStore, useSettingsSlice } from "../../../stores/catalog-store";
+import { useSettingsSlice } from "../../../stores/catalog-store";
 import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
 import { hasOverlay } from "../../../lib/overlay";
 import { SHORTCUTS, matchesShortcut } from "../../../lib/shortcuts";
@@ -16,6 +16,7 @@ import { parseLogLine, stripAnsi } from "./log-format";
 import { associateContinuations, groupContinuations } from "./log-level";
 import type { LogLevel } from "./log-types";
 import { useLogBuffer } from "./use-log-buffer";
+import { useInView } from "../../../lib/use-in-view";
 import { useLogSearch } from "./use-log-search";
 
 const MAX_PARTIAL_LINE = 100_000;
@@ -79,15 +80,23 @@ export function LogsViewer({
   /** Container requested from the Logs action menu. */
   initialContainer?: string;
 }) {
+  const { ref: rootRef, inView } = useInView<HTMLDivElement>();
+  const startedRef = useRef(false);
+  // Dock tabs and hidden editor panes stay mounted. Do not open the log stream
+  // until this surface has actually been on screen once; after that it keeps
+  // streaming even if the user switches tabs.
+  const shouldStart = active || inView || startedRef.current;
   const settings = useSettingsSlice((current) => ({
-    logTheme: current?.logTheme,
+    logThemeOverride: current?.logThemeOverride,
     logFontSize: current?.logFontSize,
     fontScale: current?.fontScale,
   }));
-  const updateSettings = useCatalogStore((state) => state.updateSettings);
   const appDark = useDocumentDarkMode();
-  const logTheme = settings?.logTheme ?? "match";
-  const palette = useMemo(() => resolveLogPalette(logTheme, appDark), [logTheme, appDark]);
+  const logThemeOverride = settings?.logThemeOverride ?? "";
+  const palette = useMemo(
+    () => resolveLogPalette(appDark, logThemeOverride),
+    [appDark, logThemeOverride],
+  );
   const logFontSize = Math.max(
     9,
     Math.round((settings?.logFontSize ?? 12) * (settings?.fontScale ?? 1)),
@@ -154,6 +163,8 @@ export function LogsViewer({
   // the format picker act on already-buffered lines without reopening a stream.
   useEffect(() => {
     if (!container) return;
+    if (!shouldStart) return;
+    startedRef.current = true;
     if (streamStopped) {
       // Stop asks main to close the WebSocket; the buffer stays exactly as it
       // is, so a large log does not keep growing while it is being inspected.
@@ -263,7 +274,7 @@ export function LogsViewer({
     };
     // buffer is a stable hook object; its functions are used through refs below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, namespace, pod, container, previous, tailLines, nonce, streamStopped]);
+  }, [clusterId, namespace, pod, container, previous, tailLines, nonce, streamStopped, shouldStart]);
 
   // Associate stack-trace continuations with their record so level filters and
   // grouping treat a trace as one line.
@@ -584,7 +595,16 @@ export function LogsViewer({
   return (
     <LogPaletteContext.Provider value={palette}>
       <div
-        className={cn("flex h-full min-h-0 flex-col", palette.containerBg)}
+        ref={rootRef}
+        className={cn(
+          "flex h-full min-h-0 flex-col",
+          palette.containerBg,
+          // A named override applies that theme's token block to this subtree;
+          // the portal menus stay on the app theme, which is intentional (they
+          // float above the shell, not inside the log surface).
+          logThemeOverride && `theme-${logThemeOverride}`,
+          logThemeOverride && palette.colorScheme === "dark" && "dark",
+        )}
         style={{ colorScheme: palette.colorScheme }}
       >
       <LogsToolbar
@@ -628,8 +648,6 @@ export function LogsViewer({
           buffer.clear();
           setExpandedStacks(new Set());
         }}
-        logTheme={logTheme}
-        onPickLogTheme={(theme) => void updateSettings({ logTheme: theme })}
       />
 
       {search.isOpen ? (

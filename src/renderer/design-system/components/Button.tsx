@@ -30,7 +30,7 @@ export function Button({ variant = "secondary", size = "md", className, children
     <button
       type="button"
       className={cn(
-        "inline-flex items-center whitespace-nowrap font-medium transition-colors duration-[var(--duration-hover)] disabled:opacity-50",
+        "inline-flex items-center whitespace-nowrap font-medium transition-colors duration-[var(--duration-hover)] ease-linear disabled:opacity-50",
         VARIANTS[variant],
         SIZES[size],
         className,

@@ -221,8 +221,8 @@ export function eventLetter(event: KeyEventLike): string {
   return event.key.toLowerCase();
 }
 
-/** Every shortcut with a fixed combo; components read the label from here. */
-export const SHORTCUTS = {
+/** Every shortcut with its default combo; settings can override each id. */
+export const SHORTCUT_DEFAULTS = {
   palette: "Mod+K",
   sidebar: "Mod+B",
   editorArea: "Mod+Shift+B",
@@ -242,6 +242,101 @@ export const SHORTCUTS = {
   help: "?",
   dismiss: "Escape",
 } as const;
+
+export type ShortcutId = keyof typeof SHORTCUT_DEFAULTS;
+
+export const SHORTCUT_LABELS: Record<ShortcutId, string> = {
+  palette: "Command palette",
+  sidebar: "Collapse or expand the resource catalog",
+  editorArea: "Minimize or restore the editor area",
+  newCluster: "New cluster tab",
+  nextCluster: "Next cluster tab",
+  previousCluster: "Previous cluster tab",
+  nextEditorTab: "Next editor tab",
+  previousEditorTab: "Previous editor tab",
+  search: "Focus search",
+  tableSearch: "Focus the table search",
+  selectAll: "Select all rows",
+  closeTab: "Close active tab, else the cluster tab",
+  newTerminal: "New local terminal",
+  newTerminalContext: "New terminal in a chosen context",
+  pasteTerminal: "Paste into terminal",
+  settings: "Settings",
+  help: "Keyboard shortcut overlay",
+  dismiss: "Close dialog / active tab",
+};
+
+let shortcutOverrides: Partial<Record<ShortcutId, string>> = {};
+
+/** Apply the user's overrides (called when settings load or change). */
+export function setShortcutOverrides(overrides: Record<string, string> | undefined): void {
+  const next: Partial<Record<ShortcutId, string>> = {};
+  for (const [id, spec] of Object.entries(overrides ?? {})) {
+    if (!(id in SHORTCUT_DEFAULTS) || typeof spec !== "string") continue;
+    next[id as ShortcutId] = spec.slice(0, 40);
+  }
+  shortcutOverrides = next;
+}
+
+/** The active combo for a command; an empty string means "unassigned". */
+export function shortcutSpec(id: ShortcutId): string {
+  return Object.prototype.hasOwnProperty.call(shortcutOverrides, id)
+    ? shortcutOverrides[id]!
+    : SHORTCUT_DEFAULTS[id];
+}
+
+/** Every shortcut; components read `SHORTCUTS.palette` as before. */
+export const SHORTCUTS = new Proxy(SHORTCUT_DEFAULTS, {
+  get(target, property, receiver) {
+    if (typeof property === "string" && property in target) {
+      return shortcutSpec(property as ShortcutId);
+    }
+    return Reflect.get(target, property, receiver);
+  },
+}) as typeof SHORTCUT_DEFAULTS;
+
+const NAMED_KEYS: Record<string, string> = {
+  " ": "Space",
+  spacebar: "Space",
+  escape: "Escape",
+  esc: "Escape",
+  enter: "Enter",
+  return: "Enter",
+  tab: "Tab",
+  backspace: "Backspace",
+  delete: "Delete",
+  arrowup: "ArrowUp",
+  arrowdown: "ArrowDown",
+  arrowleft: "ArrowLeft",
+  arrowright: "ArrowRight",
+  home: "Home",
+  end: "End",
+  pageup: "PageUp",
+  pagedown: "PageDown",
+};
+
+/** Turn a keydown into the `Mod+Shift+K` spelling used by settings. */
+export function eventToShortcut(
+  event: KeyEventLike,
+  platform: PlatformName = currentPlatform(),
+): string | null {
+  const raw = event.key;
+  if (!raw || ["Shift", "Control", "Alt", "Meta", "CapsLock", "Dead", "Unidentified"].includes(raw)) {
+    return null;
+  }
+  const mac = platformIsMac(platform);
+  const parts: string[] = [];
+  if (mac ? event.metaKey : event.ctrlKey) parts.push("Mod");
+  if (mac && event.ctrlKey) parts.push("Ctrl");
+  if (!mac && event.metaKey) parts.push("Meta");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey && raw !== "?") parts.push("Shift");
+
+  const named = NAMED_KEYS[raw.toLowerCase()];
+  const key = named ?? (raw.length === 1 ? raw.toUpperCase() : raw);
+  parts.push(key);
+  return parts.join("+");
+}
 
 /** `g`-chord destinations, shared by the handler and the overlay. */
 export const GO_TO: Array<{ letter: string; keys: string; label: string; kind?: string }> = [

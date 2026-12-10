@@ -146,7 +146,8 @@ TableRow (memoized; stable callbacks; layout values memoized)
   Split right/down, minimize в tray. Details — не модалка.
 - `settings.layoutStyle` (default **classic**): в Classic открытые ресурсы — одна
   полоса над toolbar (между cluster tabs и namespace/search/columns), строка
-  остаётся при пустых вкладках, переключает ресурсы без анимации; в Modern —
+  остаётся при пустых вкладках, переключает ресурсы без анимации; в
+  **classic-down** та же полоса стоит под таблицей, над доком; в Modern —
   текущие per-pane вкладки, tray над доком и анимация drawer.
 - Tabs: Overview / Details / Events / Related / Map / Logs (Pod) / Metrics / YAML /
   Files (Pod). Custom resources по умолчанию открывают Details; built-in — Overview.
@@ -167,9 +168,12 @@ TableRow (memoized; stable callbacks; layout values memoized)
 - Логи: массив строк + partial tail, cap 20 000, flush 160 мс, virtualizer;
   поиск с regex/case/only/hide, structured JSON/logfmt/zap console (поля JSON
   раскрываются), ANSI, timestamps, Go-стеки с пустыми строками сворачиваются.
-  Не возвращать monolithic text. При `logTheme: "match"` палитра
-  `LOG_PALETTE_THEME` собрана из токенов выбранной темы, поэтому White/Black,
-  GitHub Light, именованные и пользовательские темы меняют и консоль.
+  Не возвращать monolithic text. Палитра `LOG_PALETTE_THEME` собрана из
+  токенов темы приложения, поэтому White/Black, GitHub Light, именованные и
+  пользовательские темы меняют и консоль. `logThemeOverride` применяет к
+  консоли токены другой темы (`.theme-<name>`), а
+  `terminalThemeOverride`/`yamlThemeOverride` — отдельные темы терминала и
+  Monaco; пустое значение означает тему приложения.
 - Таблица: плотность задаётся пресетами Compact/Standard/Comfortable
   (row height + table text + toolbar text), клавиатура — Home/End/PageUp/Down,
   ⌘A, Shift+клик/Shift+Space; длинные идентификаторы и пути идут через

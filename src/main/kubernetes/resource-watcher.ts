@@ -53,6 +53,12 @@ export class ResourceWatcher {
       });
     };
 
+    let failures = 0;
+    const reconnectDelay = (): number => {
+      failures += 1;
+      return Math.min(30_000, 500 * 2 ** failures) * (0.8 + Math.random() * 0.4);
+    };
+
     const loop = (): void => {
       if (state.closed) return;
       const watch = new Watch(connection.kc);
@@ -66,6 +72,7 @@ export class ResourceWatcher {
         attempt.doneFired = true;
         if (!error) {
           // Clean server-side close (the 300s watch timeout): resume right away.
+          failures = 0;
           setTimeout(loop, 500);
           return;
         }
@@ -84,13 +91,13 @@ export class ResourceWatcher {
             } catch (refreshError) {
               if (state.closed) return;
               pushError(refreshError);
-              setTimeout(loop, 5_000);
+              setTimeout(loop, reconnectDelay());
             }
           })();
           return;
         }
         pushError(error);
-        setTimeout(loop, 5_000);
+        setTimeout(loop, reconnectDelay());
       };
 
       void watch
@@ -137,13 +144,14 @@ export class ResourceWatcher {
           // renderer so the badge flips to "live" without waiting for the first
           // change — and back from "error" after a recovered reconnect.
           if (!attempt.doneFired) {
+            failures = 0;
             emit({ subscriptionId: request.subscriptionId, type: "BOOKMARK" });
           }
         })
         .catch((error) => {
           if (state.closed) return;
           pushError(error);
-          setTimeout(loop, 5_000);
+          setTimeout(loop, reconnectDelay());
         });
     };
 

@@ -24,7 +24,7 @@ export type SplitDirection = "right" | "down";
 
 export interface KindState {
   search: string;
-  /** What the search box matches: name (default), label keys or annotation keys. */
+  /** What the search box matches: general fields (default), label keys or annotation keys. */
   searchField: ResourceSearchField;
   regex: boolean;
   sort: { key: string; direction: "asc" | "desc" } | null;
@@ -214,7 +214,7 @@ interface SessionStore {
 
 export const emptyKindState = (): KindState => ({
   search: "",
-  searchField: "name",
+  searchField: "general",
   regex: false,
   sort: null,
   filters: {},
