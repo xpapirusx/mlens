@@ -113,7 +113,7 @@ const SAMPLE_LOG_LINES = [
   "",
   "\t/go/pkg/mod/k8s.io/apimachinery@v0.34.0/pkg/util/runtime/runtime.go:212",
   'INFO\thealth check ok\t{"request.path": "/healthz"}',
-  'INFO\tadmission response denied\t{"Group": "controlplane.cluster.x-k8s.io", "Kind": "KubeadmControlPlane", "Namespace": "msk-mlz-dev-kore-net", "Allowed": false, "Error": "config spec changed"}',
+  'INFO\tadmission response denied\t{"Group": "controlplane.cluster.x-k8s.io", "Kind": "KubeadmControlPlane", "Namespace": "msk-mlz-dev-net", "Allowed": false, "Error": "config spec changed"}',
 ];
 
 function logStream() {

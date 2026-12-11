@@ -28,7 +28,7 @@ PNPM_STORE_VOLUME ?= mlens-pnpm-store
 ELECTRON_CACHE_VOLUME ?= mlens-electron-cache
 ELECTRON_BUILDER_CACHE_VOLUME ?= mlens-electron-builder-cache
 NEXUS_HOST ?= https://nexus.m.ru
-NEXUS_REPOSITORY ?= repository/kore-public
+NEXUS_REPOSITORY ?= repository/public
 ELECTRON_VERSION ?= $(shell node -p "require('./package.json').devDependencies.electron.replace(/^[~^]/, '')")
 ELECTRON_MIRROR_DIR ?= electron
 ELECTRON_PLATFORMS ?= linux-x64 win32-x64 darwin-x64 darwin-arm64
@@ -117,7 +117,7 @@ dist-clean:
 
 # GitLab runners cannot reach GitHub releases. Download the Electron runtimes
 # here (the Mac can) and publish them to the Nexus raw repository; then set
-# ELECTRON_MIRROR=https://nexus.m.ru/repository/kore-public/electron/
+# ELECTRON_MIRROR=https://nexus.m.ru/repository/public/electron/
 # in GitLab CI/CD variables.
 publish-electron:
 	@: "$${NEXUS_USER:?set NEXUS_USER}"; : "$${NEXUS_PASSWORD:?set NEXUS_PASSWORD}"

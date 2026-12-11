@@ -196,7 +196,7 @@ Project settings to fill in before the first tag:
   this project actually has);
 - `NEXUS_USER` / `NEXUS_PASSWORD` CI variables (mask the password);
 - `NEXUS_HOST`, `NEXUS_REPOSITORY`, `NEXUS_PATH` at the top of the pipeline
-  (defaults: `https://nexus.m.ru`, `repository/kore-public`, `mlens`);
+  (defaults: `https://nexus.m.ru`, `repository/public`, `mlens`);
 - if the runners cannot reach GitHub releases, populate the Electron mirror once
   from a machine that can (`NEXUS_USER`/`NEXUS_PASSWORD` in the environment):
 
@@ -205,7 +205,7 @@ Project settings to fill in before the first tag:
   ```
 
   then set `ELECTRON_MIRROR` in GitLab CI/CD variables to
-  `https://nexus.m.ru/repository/kore-public/electron/`.
+  `https://nexus.m.ru/repository/public/electron/`.
 
 Run the pipeline from the `v3.1.0` tag with **Run pipeline**: it builds all
 platforms, uploads the DMGs/ZIPs, the Windows installer and the Linux
