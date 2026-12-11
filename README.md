@@ -187,7 +187,7 @@ needs macOS tools for the `.app`/DMG; it needs a macOS runner (or run the two
 commands on a Mac and copy the artifacts to the same Nexus directory).
 
 Local `make dist-linux` / `make dist-win` use the same images through the
-Harbor mirror; run `docker login harbor.mws-team.ru` once with a token that can
+Harbor mirror; run `docker login harbor.m.ru` once with a token that can
 read `hub.docker.com/electronuserland/*`.
 
 Project settings to fill in before the first tag:
@@ -196,7 +196,7 @@ Project settings to fill in before the first tag:
   this project actually has);
 - `NEXUS_USER` / `NEXUS_PASSWORD` CI variables (mask the password);
 - `NEXUS_HOST`, `NEXUS_REPOSITORY`, `NEXUS_PATH` at the top of the pipeline
-  (defaults: `https://nexus.mws-team.ru`, `repository/kore-public`, `mlens`);
+  (defaults: `https://nexus.m.ru`, `repository/kore-public`, `mlens`);
 - if the runners cannot reach GitHub releases, populate the Electron mirror once
   from a machine that can (`NEXUS_USER`/`NEXUS_PASSWORD` in the environment):
 
@@ -205,7 +205,7 @@ Project settings to fill in before the first tag:
   ```
 
   then set `ELECTRON_MIRROR` in GitLab CI/CD variables to
-  `https://nexus.mws-team.ru/repository/kore-public/electron/`.
+  `https://nexus.m.ru/repository/kore-public/electron/`.
 
 Run the pipeline from the `v3.1.0` tag with **Run pipeline**: it builds all
 platforms, uploads the DMGs/ZIPs, the Windows installer and the Linux
