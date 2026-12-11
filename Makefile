@@ -19,8 +19,8 @@ export MLENS_TEST_CONTEXT
 DOCKER ?= docker
 DOCKER_PLATFORM ?= linux/amd64
 PNPM_VERSION ?= 12.23.0
-BUILDER_LINUX ?= hub.docker.com/electronuserland/builder:22
-BUILDER_WIN ?= hub.docker.com/electronuserland/builder:wine
+BUILDER_LINUX ?= harbor.m.ru/hub.docker.com/electronuserland/builder:22
+BUILDER_WIN ?= harbor.m.ru/hub.docker.com/electronuserland/builder:wine
 RELEASE_DIR ?= release
 NODE_MODULES_LINUX_VOLUME ?= mlens-node-modules-linux-x64
 NODE_MODULES_WIN_VOLUME ?= mlens-node-modules-win-x64

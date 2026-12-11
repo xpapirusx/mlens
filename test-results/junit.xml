@@ -1,0 +1,40 @@
+<testsuites id="" name="" tests="6" failures="0" skipped="0" errors="0" time="7.325245">
+<testsuite name="local.spec.ts" timestamp="2026-12-09T21:43:34.183Z" hostname="" tests="6" failures="0" skipped="0" time="4.721" errors="0">
+<testcase name="L-01: first launch seeds kubeconfig and persists settings" classname="local.spec.ts" time="2.012">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="CAT-01: pasted kubeconfig is stored 0600 and invalid input is rejected" classname="local.spec.ts" time="0.032">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="SEC-01: renderer has no credentials, generic IPC or popup escape hatch" classname="local.spec.ts" time="0.023">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="CAT-02: removing a kubeconfig source never deletes the user file" classname="local.spec.ts" time="0.02">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="CAT-03/CAT-04 + SET-01/SET-02: 25 contexts, stable IDs, settings reset" classname="local.spec.ts" time="0.099">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+<testcase name="UI-01: catalog, settings and palette keep layout invariants" classname="local.spec.ts" time="2.535">
+<properties>
+<property name="serial" value="">
+</property>
+</properties>
+</testcase>
+</testsuite>
+</testsuites>

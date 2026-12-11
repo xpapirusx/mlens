@@ -103,7 +103,7 @@ describe("resource search matcher", () => {
     // The Kubernetes API list response only has `data` + `metadata`; kubectl
     // adds apiVersion/kind, but our renderer receives the raw list.
     const listItem = {
-      metadata: { name: "bonus-envs", namespace: "monitoring-system" },
+      metadata: { name: "bonus-envs", namespace: "kore-monitoring-system" },
       data: {
         BET_OLIMP_PARTICIPANT_VIP_STATUS_CODE: "vip_13",
         GRPC_CLIENT_GLOBAL_KEEP_ALIVE_TIME: "30s",
