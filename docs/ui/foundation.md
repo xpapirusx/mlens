@@ -22,7 +22,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   ring-skyhook-500/60` to a new control; inputs may keep `focus:ring` because
   they need the ring on click, not only keyboard focus. Keyboard hints use the
   `.kbd` chip, which carries the pressed-key relief (an inset hairline
-  along the inner bottom edge) — do not restyle it per surface.
+  along the inner bottom edge) — do not restyle it per surface. On light themes
+  the keycap inverts to a dark key with a light legend (`--kbd-bg` /
+  `--kbd-text`), so shortcuts stay readable against pale chrome.
 - Resource bars (`ResourceBar`) use Radar's **stacked** layout by default:
   `used / total` and the percentage above the track, never inline. Table CPU
   values are millicores (`2200m`, `formatCpuMilli`), memory is short (`851Mi`,
@@ -107,3 +109,20 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   always copies the decoded plaintext (falling back to the raw string when
   base64 decoding fails). Reveal only changes what is displayed, never what is
   copied.
+
+- **Tooltips** render through the Popover API (`popover="manual"`): the panel
+  lives in the top layer, so it paints above dialogs and the dock without a
+  z-index race, and it keeps the anchored flip/clamp positioning. After a
+  tooltip closes, the next one opens warm (60 ms) for 400 ms instead of paying
+  the full 260 ms; keyboard focus always opens immediately.
+- **Toasts can carry one action** (`ToastAction`: label + callback) for
+  Undo/Retry/Open; the callback owns freshness checks. Actionable toasts stay
+  longer (8 s), errors still wait for dismissal. Do not put more than one
+  action in a toast.
+- **App-level accessibility** (Settings → Accessibility) is applied as data
+  attributes on `<html>` and independent from the OS: `data-motion="reduced"`
+  collapses every animation/transition to 1 ms, `data-large-targets="on"` grows
+  icon buttons, menu rows and dock tabs (table rows keep their density),
+  `data-underline-links="on"` underlines links that otherwise only underline on
+  hover, and `data-contrast="high"` raises border/text contrast plus the focus
+  ring. Any new component must remain usable with all four on.

@@ -20,6 +20,10 @@ logs and terminals in a single window.
   cluster list; **Open a Terminal** starts a local shell with no cluster context.
 - **Can I keep several clusters open?** Yes. Each has its own namespaces, table
   state, tabs, terminals and watches.
+- **What happens if the network drops or the laptop sleeps?** The data stays on
+  screen, a "No network connection" banner appears, polling pauses and then
+  retries with growing delays. mLens refreshes by itself once the connection
+  returns. A deleted resource (404) is marked removed and no longer polled.
 
 ## Window and clusters
 
@@ -156,6 +160,12 @@ logs and terminals in a single window.
   can each use a different theme.
 - **Bigger text for reading?** Settings → Appearance → **Font size** (0.5–2.0).
   Log size has its own setting.
+- **Are there accessibility options?** Settings → **Accessibility**: reduce
+  motion, larger targets, underlined links and high contrast — independent of
+  the OS. The UI font list includes **Atkinson Hyperlegible** (Latin; Cyrillic
+  stays on DM Sans).
+- **A tooltip hid under a dialog?** It no longer can: tooltips render in the top
+  layer, above dialogs, the dock and the terminal.
 - **What do the status colours mean?** Meaning only: green is healthy, amber is a
   warning, red is an error, blue is information, plus orange for intermediate
   risk (certificate expiry, policy findings).

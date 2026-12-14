@@ -150,7 +150,17 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   `recentClusters`. Rows hover with the solid `--bg-hover` tint (not a
   whisper-thin alpha) and a ticked row keeps
   the `selection` brand tint underneath the cursor, so a hovered or checked
-  cluster is unmistakable. **Every** cluster-table column is resizable from its header
+  cluster is unmistakable. Hovering a row also sweeps a 3px brand bar in on the
+  left (`[data-catalog-row]::before`, scaleY 0→1 over the reveal duration; stays
+  for a selected row), tints the row with the same `--bg-hover` token as a
+  resource-table row (`hover:bg-theme-hover`, colours animate in) and
+  fades+slides the actions in. Row actions (favourite star, more menu) use the same
+  `row-hover-action` reveal as the resource table (fade + 3px slide with hover
+  intent), except a favourite's star stays visible; the actions header and row
+  trigger are an ellipsis (`…`), with tooltips on the checkbox, star and menu.
+  There is no Namespace column (most kubeconfigs default to `default`); the
+  Version column keeps the last reported Kubernetes version per cluster after
+  disconnect (`settings.clusterVersions`, written on connect). **Every** cluster-table column is resizable from its header
   edge (72–600px). The first drag snapshots the measured width of all seven
   tracks, so the flexible Cluster/Kubeconfig columns cannot absorb the change
   and the edge follows the cursor 1:1; the snapshot is written to

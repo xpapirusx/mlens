@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
+  Accessibility,
   Blocks,
   Check,
   Columns2,
@@ -77,6 +78,7 @@ import { ResourceViewsSettings } from "./ResourceViewsSettings";
 /** GNOME-style settings pages: one sidebar entry per group. */
 type SettingsPage =
   | "appearance"
+  | "accessibility"
   | "layout"
   | "shortcuts"
   | "catalog"
@@ -124,27 +126,34 @@ const TABLE_DENSITY_PRESETS = [
   { id: "comfortable", label: "Comfortable", row: 44, text: 16, toolbar: 16 },
 ] as const;
 
-const SETTINGS_PAGES: Array<{ id: SettingsPage; label: string; icon: React.ReactNode }> = [  { id: "appearance", label: "Appearance", icon: <Sun /> },
-  { id: "layout", label: "Layout & position", icon: <PanelsTopLeft /> },
-  { id: "shortcuts", label: "Shortcuts", icon: <Keyboard /> },
-  { id: "catalog", label: "Catalog", icon: <FolderTree /> },
-  { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose /> },
-  { id: "data", label: "Data", icon: <RefreshCw /> },
-  { id: "tables", label: "Tables", icon: <Columns3 /> },
-  { id: "details", label: "Details", icon: <PanelsTopLeft /> },
-  { id: "views", label: "Resource views", icon: <Settings /> },
-  { id: "metadata", label: "Labels & annotations", icon: <Tags /> },
-  { id: "editor", label: "Editor", icon: <FileCode /> },
-  { id: "terminal", label: "Terminal", icon: <SquareTerminal /> },
-  { id: "logs", label: "Logs", icon: <ScrollText /> },
-  { id: "path", label: "PATH", icon: <Waypoints /> },
-  { id: "clusters", label: "Clusters", icon: <Blocks /> },
-  { id: "permissions", label: "My permissions", icon: <ShieldCheck /> },
-  { id: "proxy", label: "Proxy", icon: <Globe2 /> },
-  { id: "helm", label: "Helm", icon: <Package /> },
-  { id: "kubeconfig", label: "Kubeconfig sources", icon: <Plug /> },
-  { id: "colors", label: "Cluster colors", icon: <Palette /> },
-  { id: "about", label: "About", icon: <Star /> },
+const SETTINGS_PAGES: Array<{
+  id: SettingsPage;
+  label: string;
+  icon: React.ReactNode;
+  group: string;
+}> = [
+  { id: "appearance", label: "Appearance", icon: <Sun />, group: "Interface" },
+  { id: "accessibility", label: "Accessibility", icon: <Accessibility />, group: "Interface" },
+  { id: "layout", label: "Layout & position", icon: <PanelsTopLeft />, group: "Interface" },
+  { id: "shortcuts", label: "Shortcuts", icon: <Keyboard />, group: "Interface" },
+  { id: "catalog", label: "Catalog", icon: <FolderTree />, group: "Catalog" },
+  { id: "sidebar", label: "Sidebar", icon: <PanelLeftClose />, group: "Catalog" },
+  { id: "colors", label: "Cluster colors", icon: <Palette />, group: "Catalog" },
+  { id: "data", label: "Data", icon: <RefreshCw />, group: "Data & tables" },
+  { id: "tables", label: "Tables", icon: <Columns3 />, group: "Data & tables" },
+  { id: "details", label: "Details", icon: <PanelsTopLeft />, group: "Details" },
+  { id: "views", label: "Resource views", icon: <Settings />, group: "Details" },
+  { id: "metadata", label: "Labels & annotations", icon: <Tags />, group: "Details" },
+  { id: "editor", label: "Editor", icon: <FileCode />, group: "Editors" },
+  { id: "terminal", label: "Terminal", icon: <SquareTerminal />, group: "Editors" },
+  { id: "logs", label: "Logs", icon: <ScrollText />, group: "Editors" },
+  { id: "clusters", label: "Clusters", icon: <Blocks />, group: "Cluster" },
+  { id: "kubeconfig", label: "Kubeconfig sources", icon: <Plug />, group: "Cluster" },
+  { id: "helm", label: "Helm", icon: <Package />, group: "Cluster" },
+  { id: "proxy", label: "Proxy", icon: <Globe2 />, group: "Cluster" },
+  { id: "path", label: "PATH", icon: <Waypoints />, group: "Cluster" },
+  { id: "permissions", label: "My permissions", icon: <ShieldCheck />, group: "Cluster" },
+  { id: "about", label: "About", icon: <Star />, group: "About" },
 ];
 
 /** One titled block of Layout & position settings; Card rows live inside. */
@@ -450,25 +459,40 @@ export function SettingsDialog() {
             aria-label="Filter settings pages"
           />
         </div>
-        {visiblePages.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setPage(entry.id)}
-            aria-current={page === entry.id ? "page" : undefined}
-            className={cn(
-              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[length:var(--type-chrome)] transition-colors focus-ring",
-              page === entry.id
-                ? "bg-skyhook-500/15 font-medium text-accent-text"
-                : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
-            )}
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
-              {entry.icon}
-            </span>
-            <span className="truncate">{entry.label}</span>
-          </button>
-        ))}
+        {visiblePages.map((entry, index) => {
+          // Group headers only while the list is unfiltered: a search shows a
+          // flat result set instead of orphaned labels.
+          const showGroup = !pageTerm && entry.group !== visiblePages[index - 1]?.group;
+          return (
+            <Fragment key={entry.id}>
+              {showGroup ? (
+                <div className="px-2 pb-1 pt-3 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled first:pt-0">
+                  {entry.group}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setPage(entry.id)}
+                aria-current={page === entry.id ? "page" : undefined}
+                className={cn(
+                  "flex min-h-9 shrink-0 items-start gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[length:var(--type-chrome)] transition-colors focus-ring",
+                  page === entry.id
+                    ? "bg-skyhook-500/15 font-medium text-accent-text"
+                    : "text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
+                )}
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
+                  {entry.icon}
+                </span>
+                {/* Wrapped, not truncated: a clipped settings label is
+                    unrecoverable (the nav cannot be resized). */}
+                <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
+                  {entry.label}
+                </span>
+              </button>
+            </Fragment>
+          );
+        })}
         {visiblePages.length === 0 ? (
           <div className="px-2 py-3 text-xs text-theme-text-disabled">No matching pages.</div>
         ) : null}
@@ -857,6 +881,47 @@ export function SettingsDialog() {
             </Select>
           </Field>
         </Card>
+        ) : null}
+
+        {page === "accessibility" ? (
+          <Card>
+            <Field
+              label="Reduce motion"
+              hint="Stops hover, panel, dialog, toast and row animations inside mLens even when the operating system allows them. Layout and status colours stay unchanged."
+            >
+              <Switch
+                checked={settings.reduceMotion}
+                onChange={(checked) => void updateSettings({ reduceMotion: checked })}
+              />
+            </Field>
+            <Field
+              label="Larger targets"
+              hint="Bigger icon buttons, menu rows and dock tabs for touch and motor accessibility. Table rows keep their density setting so large inventories stay fast."
+            >
+              <Switch
+                checked={settings.largeTargets}
+                onChange={(checked) => void updateSettings({ largeTargets: checked })}
+              />
+            </Field>
+            <Field
+              label="Underline links"
+              hint="Always underline clickable resource links instead of only on hover, so links are identifiable without relying on colour."
+            >
+              <Switch
+                checked={settings.underlineLinks}
+                onChange={(checked) => void updateSettings({ underlineLinks: checked })}
+              />
+            </Field>
+            <Field
+              label="High contrast"
+              hint="Stronger borders and brighter secondary/tertiary text app-wide, plus a thicker keyboard focus ring. Status colours and themes are unchanged."
+            >
+              <Switch
+                checked={settings.highContrast}
+                onChange={(checked) => void updateSettings({ highContrast: checked })}
+              />
+            </Field>
+          </Card>
         ) : null}
 
         {page === "layout" ? (

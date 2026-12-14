@@ -234,6 +234,14 @@ export const useCatalogStore = create<CatalogStore>((set, get) => ({
         connecting: { ...state.connecting, [id]: false },
         health: { ...state.health, [id]: { id, status: "connected", checkedAt: Date.now(), latencyMs: 0 } },
       }));
+      // Remember the reported Kubernetes version: the catalog keeps showing it
+      // after the cluster is disconnected (session info disappears on close).
+      const version = info?.version;
+      if (typeof version === "string" && version && get().settings?.clusterVersions?.[id] !== version) {
+        await get().updateSettings({
+          clusterVersions: { ...(get().settings?.clusterVersions ?? {}), [id]: version },
+        });
+      }
       await get().noteOpened(id);
       // Discovery is part of opening a cluster session; surface failures in the session UI.
       return Boolean(info);

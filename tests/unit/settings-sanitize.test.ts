@@ -394,6 +394,34 @@ describe("sanitizeSettings — numbers", () => {
   it("keeps a supported table row height", () => {
     expect(sanitizeSettings({ tableRowHeight: 44 })).toMatchObject({ tableRowHeight: 44 });
   });
+
+  it("keeps only short string cluster versions", () => {
+    expect(
+      sanitizeSettings({
+        clusterVersions: { a: "1.30", b: 42, c: "", d: "x".repeat(70) },
+      } as never),
+    ).toMatchObject({ clusterVersions: { a: "1.30" } });
+    expect(sanitizeSettings({ clusterVersions: "bad" } as never)).not.toHaveProperty("clusterVersions");
+  });
+
+  it("accepts accessibility booleans and drops non-booleans", () => {
+    expect(
+      sanitizeSettings({
+        reduceMotion: true,
+        largeTargets: true,
+        underlineLinks: true,
+        highContrast: true,
+      }),
+    ).toMatchObject({ reduceMotion: true, largeTargets: true, underlineLinks: true, highContrast: true });
+    expect(
+      sanitizeSettings({
+        reduceMotion: "yes",
+        largeTargets: 1,
+        underlineLinks: null,
+        highContrast: "high",
+      } as never),
+    ).not.toHaveProperty("reduceMotion");
+  });
 });
 
 describe("sanitizeSettings — fonts and booleans", () => {

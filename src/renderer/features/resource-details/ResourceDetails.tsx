@@ -960,8 +960,12 @@ export function ResourceDetails({
           data.error ? (
             <div className="p-3">
               <InlineError
-                title={`Could not load ${details.ref.kind}`}
-                message={data.error}
+                title={data.notFound ? `${details.ref.kind} no longer exists` : `Could not load ${details.ref.kind}`}
+                message={
+                  data.notFound
+                    ? "It was deleted or replaced. Close the tab or pick another resource."
+                    : data.error
+                }
                 action={
                   <Button size="sm" variant="secondary" onClick={() => void data.refresh()}>
                     Retry
@@ -1081,7 +1085,9 @@ export function ResourceDetails({
             data.lastUpdated ? `Last successful refresh: ${formatTimestamp(new Date(data.lastUpdated).toISOString())}` : undefined
           }
         >
-          {data.error ? (
+          {data.notFound ? (
+            <span className="text-theme-text-tertiary">Removed · object no longer exists</span>
+          ) : data.error ? (
             <span className="text-status-warning">
               {data.lastUpdated
                 ? `Stale · last updated ${formatTimestamp(new Date(data.lastUpdated).toISOString())}`

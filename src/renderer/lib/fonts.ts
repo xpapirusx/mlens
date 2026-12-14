@@ -42,6 +42,12 @@ export const UI_FONTS = [
     stack: '"FreeSans", "Liberation Sans", Arial, sans-serif',
   },
   {
+    value: "Atkinson Hyperlegible",
+    label: "Atkinson Hyperlegible (readable)",
+    stack:
+      '"Atkinson Hyperlegible", "DM Sans Variable", "DM Sans", "Ubuntu", system-ui, -apple-system, sans-serif',
+  },
+  {
     value: "Tinos",
     label: "Tinos (Times-like)",
     stack: '"Tinos", "Times New Roman", Times, "Liberation Serif", Georgia, serif',

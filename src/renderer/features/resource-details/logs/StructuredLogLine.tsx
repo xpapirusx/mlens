@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Filter } from "lucide-react";
-import { parseLogfmt, parseZapConsole, tokenizeJson, unescapeJsonStrings, type ZapConsoleRecord } from "./log-format";
+import {
+  highlightLogSearch,
+  parseLogfmt,
+  parseZapConsole,
+  tokenizeJson,
+  tokenizeLogfmt,
+  unescapeJsonStrings,
+  type LogSearchHighlight,
+  type ZapConsoleRecord,
+} from "./log-format";
 import { selectLevelField, selectPostgresRecord } from "./log-level";
 import { useLogPalette, getLogLevelColor, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
@@ -15,6 +24,10 @@ interface StructuredLogLineProps {
   defaultExpanded?: boolean;
   /** Expanded field values become click-to-filter chips when this is set. */
   onFilterValue?: (value: string) => void;
+  /** Active search: matches stay highlighted inside the chosen format. */
+  search?: LogSearchHighlight;
+  /** `false` (ANSI colours hidden) drops token/error colours; text goes plain. */
+  colorize?: boolean;
 }
 
 /**
@@ -31,6 +44,8 @@ export function StructuredLogLine({
   isZap,
   defaultExpanded,
   onFilterValue,
+  search,
+  colorize = true,
 }: StructuredLogLineProps) {
   const palette = useLogPalette();
   // null = user hasn't toggled this line; defer to the global structured mode.
@@ -65,13 +80,19 @@ export function StructuredLogLine({
         onToggle={() => setLocalExpanded(!expanded)}
         onFilterValue={onFilterValue}
         palette={palette}
+        search={search}
+        colorize={colorize}
       />
     );
   }
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return (
-      <span className={`${wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"} ${getLogLevelColor(level, palette)}`}>
+      <span
+        className={`${wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"} ${
+          colorize ? getLogLevelColor(level, palette) : palette.textPrimary
+        }`}
+      >
         {content}
       </span>
     );
@@ -84,7 +105,16 @@ export function StructuredLogLine({
   ) : (
     <ChevronRight className={`h-3 w-3 shrink-0 ${palette.textTertiary}`} />
   );
-  const summary = <SummaryLine obj={parsed} level={level} line={content} palette={palette} />;
+  const summary = (
+    <SummaryLine
+      obj={parsed}
+      level={level}
+      line={content}
+      palette={palette}
+      search={search}
+      colorize={colorize}
+    />
+  );
   const fieldChip = <span className={`${palette.textTertiary} ml-1 inline-block whitespace-nowrap`}>{`{${fieldCount} fields}`}</span>;
 
   return (
@@ -102,12 +132,14 @@ export function StructuredLogLine({
       {expanded ? (
         <span className={`ml-4 block ${wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"}`}>
           {isLogfmt ? (
-            <ExpandedLogfmt obj={parsed} onFilterValue={onFilterValue} palette={palette} />
+            <ExpandedLogfmt obj={parsed} onFilterValue={onFilterValue} palette={palette} search={search} colorize={colorize} />
           ) : (
             <JsonExpanded
               text={unescapeJsonStrings(JSON.stringify(parsed, null, 2))}
               onFilterValue={onFilterValue}
               palette={palette}
+              search={search}
+              colorize={colorize}
             />
           )}
         </span>
@@ -129,6 +161,8 @@ function ZapConsoleLine({
   onToggle,
   onFilterValue,
   palette,
+  search,
+  colorize,
 }: {
   record: ZapConsoleRecord;
   level: LogLevel;
@@ -137,6 +171,8 @@ function ZapConsoleLine({
   onToggle: () => void;
   onFilterValue?: (value: string) => void;
   palette: LogPalette;
+  search?: LogSearchHighlight;
+  colorize: boolean;
 }) {
   const entries = record.fields ? Object.entries(record.fields) : [];
   const rawErr = record.fields?.error ?? record.fields?.err ?? record.fields?.Error;
@@ -168,9 +204,13 @@ function ZapConsoleLine({
         <span className={`${levelBadgeColor(level, palette)} mr-1.5 inline-block rounded px-1 py-px text-[10px] font-semibold`}>
           {formatLevel(record.level, level)}
         </span>
-        {record.message ? <span className={palette.textPrimary}>{record.message}</span> : null}
-        {typeof err === "string" ? <span className={`${palette.textError} ml-2`}>error={err}</span> : null}
-        {record.logger ? <span className={`${palette.textDisabled} ml-2`}>{record.logger}</span> : null}
+        {record.message ? <Hl text={record.message} search={search} className={palette.textPrimary} /> : null}
+        {typeof err === "string" ? (
+          <span className={`${colorize ? palette.textError : palette.textPrimary} ml-2`}>
+            error=<Hl text={err} search={search} />
+          </span>
+        ) : null}
+        {record.logger ? <Hl text={record.logger} search={search} className={`${palette.textDisabled} ml-2`} /> : null}
         {canExpand ? (
           <span className={`${palette.textTertiary} ml-1 inline-block whitespace-nowrap`}>{`{${entries.length} fields}`}</span>
         ) : null}
@@ -179,13 +219,14 @@ function ZapConsoleLine({
         <span className={`ml-4 block ${wrapClass}`}>
           {entries.map(([key, value]) => (
             <div key={key}>
-              <span style={{ color: palette.syntaxKey }}>{key}</span>
+              <Hl text={key} search={search} className={colorize ? "log-key" : undefined} />
               <span className={palette.textTertiary}>=</span>
               <FilterableValue
                 value={formatZapValue(value)}
                 onFilter={typeof value === "object" && value !== null ? undefined : onFilterValue}
-                color={zapValueColor(value, palette)}
+                color={colorize ? zapValueColor(value, palette) : undefined}
                 palette={palette}
+                search={search}
               />
             </div>
           ))}
@@ -209,7 +250,8 @@ function zapValueColor(value: unknown, palette: LogPalette): string | undefined 
   if (value === null) return palette.syntaxNull;
   switch (typeof value) {
     case "string":
-      return palette.syntaxString;
+      // Same as raw: string values stay plain.
+      return undefined;
     case "number":
       return palette.syntaxNumber;
     case "boolean":
@@ -219,21 +261,53 @@ function zapValueColor(value: unknown, palette: LogPalette): string | undefined 
   }
 }
 
+/** Text with the active search highlighted; escapes the text and only adds
+ *  `<mark>` wrappers, so it is safe for innerHTML. */
+function Hl({
+  text,
+  search,
+  color,
+  className,
+}: {
+  text: string;
+  search?: LogSearchHighlight;
+  color?: string;
+  className?: string;
+}) {
+  const style = color ? { color } : undefined;
+  if (!search?.query) {
+    return (
+      <span className={className} style={style}>
+        {text}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={className}
+      style={style}
+      dangerouslySetInnerHTML={{ __html: highlightLogSearch(text, search) }}
+    />
+  );
+}
+
 function FilterableValue({
   value,
   onFilter,
   color,
   palette,
+  search,
 }: {
   value: string;
   onFilter?: (value: string) => void;
   color?: string;
   palette: LogPalette;
+  search?: LogSearchHighlight;
 }) {
-  if (!onFilter) return <span style={color ? { color } : undefined}>{value}</span>;
+  if (!onFilter) return <Hl text={value} search={search} color={color} />;
   return (
     <span className={`group/flt inline-flex items-baseline gap-0.5 rounded align-baseline ${palette.hoverSurface}`}>
-      <span style={color ? { color } : undefined}>{value}</span>
+      <Hl text={value} search={search} color={color} />
       <button
         type="button"
         onClick={(event) => {
@@ -255,19 +329,21 @@ function JsonExpanded({
   text,
   onFilterValue,
   palette,
+  search,
+  colorize,
 }: {
   text: string;
   onFilterValue?: (value: string) => void;
   palette: LogPalette;
+  search?: LogSearchHighlight;
+  colorize: boolean;
 }) {
   const nodes: ReactNode[] = [];
   let idx = 0;
   for (const { type, value } of tokenizeJson(text)) {
     if (type === "key") {
       nodes.push(
-        <span key={`k${idx++}`} style={{ color: palette.syntaxKey }}>
-          {value}
-        </span>,
+        <Hl key={`k${idx++}`} text={value} search={search} className={colorize ? "log-key" : undefined} />,
       );
       nodes.push(<span key={`c${idx++}`}>:</span>);
     } else if (type === "string") {
@@ -277,8 +353,9 @@ function JsonExpanded({
           key={`s${idx++}`}
           value={inner}
           onFilter={onFilterValue}
-          color={palette.syntaxString}
+          color={undefined}
           palette={palette}
+          search={search}
         />,
       );
     } else if (type === "number" || type === "boolean") {
@@ -287,18 +364,17 @@ function JsonExpanded({
           key={`${type[0]}${idx++}`}
           value={value}
           onFilter={onFilterValue}
-          color={type === "number" ? palette.syntaxNumber : palette.syntaxBoolean}
+          color={colorize ? (type === "number" ? palette.syntaxNumber : palette.syntaxBoolean) : undefined}
           palette={palette}
+          search={search}
         />,
       );
     } else if (type === "null") {
       nodes.push(
-        <span key={`z${idx++}`} style={{ color: palette.syntaxNull }}>
-          {value}
-        </span>,
+        <Hl key={`z${idx++}`} text={value} search={search} color={colorize ? palette.syntaxNull : undefined} />,
       );
     } else {
-      nodes.push(<span key={`t${idx++}`}>{value}</span>);
+      nodes.push(<Hl key={`t${idx++}`} text={value} search={search} />);
     }
   }
   return <>{nodes}</>;
@@ -309,11 +385,15 @@ function SummaryLine({
   level,
   palette,
   line,
+  search,
+  colorize,
 }: {
   obj: Record<string, unknown>;
   level: LogLevel;
   palette: LogPalette;
   line: string;
+  search?: LogSearchHighlight;
+  colorize: boolean;
 }) {
   const rawLevel = selectLevelField(obj)?.raw;
   const pgRecord = selectPostgresRecord(obj);
@@ -334,10 +414,16 @@ function SummaryLine({
           {formatLevel(rawLevel, level)}
         </span>
       ) : null}
-      {typeof msg === "string" ? <span className={palette.textPrimary}>{msg}</span> : null}
-      {typeof err === "string" ? <span className={`${palette.textError} ml-2`}>error={err}</span> : null}
-      {typeof caller === "string" ? <span className={`${palette.textDisabled} ml-2`}>{caller}</span> : null}
-      {!hasSummary ? <span className={palette.textPrimary}>{line.trim()}</span> : null}
+      {typeof msg === "string" ? <Hl text={msg} search={search} className={palette.textPrimary} /> : null}
+      {typeof err === "string" ? (
+        <span className={`${colorize ? palette.textError : palette.textPrimary} ml-2`}>
+          error=<Hl text={err} search={search} />
+        </span>
+      ) : null}
+      {typeof caller === "string" ? (
+        <Hl text={caller} search={search} className={`${palette.textDisabled} ml-2`} />
+      ) : null}
+      {!hasSummary ? <Hl text={line.trim()} search={search} className={palette.textPrimary} /> : null}
     </>
   );
 }
@@ -346,18 +432,28 @@ function ExpandedLogfmt({
   obj,
   onFilterValue,
   palette,
+  search,
+  colorize,
 }: {
   obj: Record<string, unknown>;
   onFilterValue?: (value: string) => void;
   palette: LogPalette;
+  search?: LogSearchHighlight;
+  colorize: boolean;
 }) {
   return (
     <>
       {Object.entries(obj).map(([key, val]) => (
         <div key={key}>
-          <span style={{ color: palette.syntaxKey }}>{key}</span>
+          <Hl text={key} search={search} className={colorize ? "log-key" : undefined} />
           <span className={palette.textTertiary}>=</span>
-          <FilterableValue value={String(val)} onFilter={onFilterValue} color={palette.syntaxString} palette={palette} />
+          <FilterableValue
+            value={String(val)}
+            onFilter={onFilterValue}
+            color={undefined}
+            palette={palette}
+            search={search}
+          />
         </div>
       ))}
     </>
@@ -392,4 +488,88 @@ function levelBadgeColor(level: LogLevel, palette: LogPalette): string {
     default:
       return palette.levelBadgeNeutral;
   }
+}
+
+/** Colour a raw value token by its logfmt/JSON type; keys use the row-level
+ *  `.log-key` class and strings stay plain, exactly like the expanded tree. */
+function tokenColor(type: string, palette: LogPalette): string | undefined {
+  switch (type) {
+    case "number":
+      return palette.syntaxNumber;
+    case "boolean":
+      return palette.syntaxBoolean;
+    case "null":
+      return palette.syntaxNull;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Raw structured line: the original text with syntax colours instead of one
+ * flat level colour. The raw view now reads like the compact summary — plain
+ * text plus coloured keys, strings, numbers and booleans — and search matches
+ * stay highlighted.
+ */
+export function RawStructuredLine({
+  content,
+  isLogfmt,
+  isZap,
+  wordWrap,
+  search,
+  colorize = true,
+}: {
+  content: string;
+  isLogfmt?: boolean;
+  isZap?: boolean;
+  wordWrap: boolean;
+  search?: LogSearchHighlight;
+  colorize?: boolean;
+}) {
+  const palette = useLogPalette();
+  const wrapClass = wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre";
+  const tokens = useMemo(() => {
+    const jsonTokens = (text: string) =>
+      tokenizeJson(text).map((token) => ({
+        value: token.value,
+        key: token.type === "key",
+        color: colorize ? tokenColor(token.type, palette) : undefined,
+      }));
+    if (isLogfmt) {
+      return tokenizeLogfmt(content).map((token) => ({
+        value: token.value,
+        key: token.type === "key",
+        color: colorize ? tokenColor(token.type, palette) : undefined,
+      }));
+    }
+    if (isZap) {
+      const firstTab = content.indexOf("\t");
+      if (firstTab > 0) {
+        const secondTab = content.indexOf("\t", firstTab + 1);
+        const head: Array<{ value: string; key?: boolean; color?: string }> = [
+          { value: content.slice(0, firstTab), key: true },
+        ];
+        if (secondTab > 0) {
+          head.push({ value: content.slice(firstTab, secondTab), color: colorize ? "var(--text-disabled)" : undefined });
+        }
+        const rest = content.slice(secondTab > 0 ? secondTab : firstTab);
+        return [...head, ...jsonTokens(rest)];
+      }
+    }
+    return jsonTokens(content);
+  }, [content, isLogfmt, isZap, palette, colorize]);
+
+  return (
+    <span className={`${wrapClass} ${palette.textPrimary}`}>
+      {tokens.map((token, index) => (
+        <Hl
+          key={index}
+          text={token.value}
+          search={search}
+          className={colorize && token.key ? "log-key" : undefined}
+          color={token.color}
+        />
+      ))}
+    </span>
+  );
 }

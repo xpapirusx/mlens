@@ -1,8 +1,9 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { escapeRegExp, stripAnsi } from "./log-format";
+import { escapeRegExp, splitLogQuery, stripAnsi } from "./log-format";
 import type { LogEntry } from "./log-types";
 
 export type LogSearchMode = "highlight" | "only" | "hide";
+
 
 interface UseLogSearchReturn {
   query: string;
@@ -14,6 +15,7 @@ interface UseLogSearchReturn {
   setIsRegex: (value: boolean) => void;
   isCaseSensitive: boolean;
   toggleCaseSensitive: () => void;
+  setIsCaseSensitive: (value: boolean) => void;
   mode: LogSearchMode;
   setMode: (mode: LogSearchMode) => void;
   isFiltering: boolean;
@@ -27,6 +29,12 @@ interface UseLogSearchReturn {
   isOpen: boolean;
   open: () => void;
   close: () => void;
+  /** Literal include terms used for match highlighting. */
+  highlightTerms: string[];
+  /** Lines left after `-exclude` terms; the viewer renders this set whenever
+   *  an exclusion is active, so `-term` removes lines from every mode. */
+  baseEntries: LogEntry[];
+  hasExcludes: boolean;
 }
 
 /**
@@ -62,32 +70,58 @@ export function useLogSearch(
   const [isCaseSensitive, setIsCaseSensitive] = useState(false);
   const [mode, setMode] = useState<LogSearchMode>("highlight");
   const [currentMatch, setCurrentMatch] = useState(0);
+  // Navigation reads the index from a ref: two clicks in one render batch
+  // would otherwise both start from the same stale `currentMatch` and the
+  // second press would not move (the "previous sometimes does nothing" bug).
+  const currentMatchRef = useRef(0);
   const [isOpen, setIsOpen] = useState(false);
 
   const deferredQuery = useDeferredValue(query);
+  const parsed = useMemo(
+    () => (isRegex ? { includes: [] as string[], excludes: [] as string[] } : splitLogQuery(deferredQuery)),
+    [deferredQuery, isRegex],
+  );
+  // `-term` exclusions remove lines outright (every mode), the way grep -v and
+  // Stern behave; an include-only query keeps the whole level-filtered set.
+  const baseEntries = useMemo(() => {
+    if (parsed.excludes.length === 0) return entries;
+    const flags = isCaseSensitive ? "" : "i";
+    const patterns = parsed.excludes.map((term) => new RegExp(escapeRegExp(term), flags));
+    return entries.filter((entry) => !patterns.some((pattern) => pattern.test(stripAnsi(entry.content))));
+  }, [entries, parsed.excludes, isCaseSensitive]);
+  // Highlight follows the live query (not the deferred scan) so marks appear
+  // as the reader types; exclusions are not part of the highlight set.
+  const highlightTerms = useMemo(
+    () => (isRegex ? [] : splitLogQuery(query).includes),
+    [query, isRegex],
+  );
 
   const { matchIndices, regexError } = useMemo(() => {
     if (!deferredQuery) return { matchIndices: [] as number[], regexError: null };
     try {
-      const pattern = isRegex
-        ? new RegExp(deferredQuery, isCaseSensitive ? "g" : "gi")
-        : new RegExp(escapeRegExp(deferredQuery), isCaseSensitive ? "g" : "gi");
+      const flags = isCaseSensitive ? "" : "i";
+      // Regex mode searches the whole query; literal mode splits it into
+      // include terms and `-term` exclusions (all includes must match, any
+      // exclusion rejects the line).
+      const includePatterns = isRegex
+        ? [new RegExp(deferredQuery, flags)]
+        : parsed.includes.map((term) => new RegExp(escapeRegExp(term), flags));
       const indices: number[] = [];
-      for (let i = 0; i < entries.length; i += 1) {
-        if (pattern.test(stripAnsi(entries[i].content))) indices.push(i);
-        pattern.lastIndex = 0;
+      for (let i = 0; i < baseEntries.length; i += 1) {
+        const text = stripAnsi(baseEntries[i].content);
+        if (includePatterns.every((pattern) => pattern.test(text))) indices.push(i);
       }
       return { matchIndices: indices, regexError: null };
     } catch (error) {
       return { matchIndices: [] as number[], regexError: error instanceof Error ? error.message : "Invalid regex" };
     }
-  }, [entries, deferredQuery, isRegex, isCaseSensitive]);
+  }, [baseEntries, deferredQuery, isRegex, isCaseSensitive, parsed.includes]);
 
   // Gate on the live query too, so clearing or closing search unfilters immediately.
   const isFiltering = mode !== "highlight" && Boolean(query) && Boolean(deferredQuery) && !regexError;
   const filteredEntries = useMemo(
-    () => (isFiltering ? applySearchMode(entries, matchIndices, mode, recordIdOf) : entries),
-    [entries, isFiltering, mode, matchIndices, recordIdOf],
+    () => (isFiltering ? applySearchMode(baseEntries, matchIndices, mode, recordIdOf) : baseEntries),
+    [baseEntries, isFiltering, mode, matchIndices, recordIdOf],
   );
   const filteredIndexById = useMemo(() => {
     if (mode !== "only" || !isFiltering) return null;
@@ -101,6 +135,7 @@ export function useLogSearch(
       prevCriteria.current.isRegex !== isRegex ||
       prevCriteria.current.isCaseSensitive !== isCaseSensitive
     ) {
+      currentMatchRef.current = 0;
       setCurrentMatch(0);
       prevCriteria.current = { query, isRegex, isCaseSensitive };
     }
@@ -123,17 +158,21 @@ export function useLogSearch(
 
   const goToNext = useCallback(() => {
     if (matchIndices.length === 0 || mode === "hide") return;
-    const next = (currentMatch + 1) % matchIndices.length;
+    const base = currentMatchRef.current < matchIndices.length ? currentMatchRef.current : 0;
+    const next = (base + 1) % matchIndices.length;
+    currentMatchRef.current = next;
     setCurrentMatch(next);
     scrollToMatch(next);
-  }, [currentMatch, matchIndices.length, mode, scrollToMatch]);
+  }, [matchIndices.length, mode, scrollToMatch]);
 
   const goToPrev = useCallback(() => {
     if (matchIndices.length === 0 || mode === "hide") return;
-    const prev = (currentMatch - 1 + matchIndices.length) % matchIndices.length;
+    const base = currentMatchRef.current < matchIndices.length ? currentMatchRef.current : 0;
+    const prev = (base - 1 + matchIndices.length) % matchIndices.length;
+    currentMatchRef.current = prev;
     setCurrentMatch(prev);
     scrollToMatch(prev);
-  }, [currentMatch, matchIndices.length, mode, scrollToMatch]);
+  }, [matchIndices.length, mode, scrollToMatch]);
 
   const toggleRegex = useCallback(() => setIsRegex((value) => !value), []);
   const toggleCaseSensitive = useCallback(() => setIsCaseSensitive((value) => !value), []);
@@ -152,6 +191,7 @@ export function useLogSearch(
     setIsRegex,
     isCaseSensitive,
     toggleCaseSensitive,
+    setIsCaseSensitive,
     mode,
     setMode,
     isFiltering,
@@ -165,5 +205,8 @@ export function useLogSearch(
     isOpen,
     open,
     close,
+    highlightTerms,
+    baseEntries,
+    hasExcludes: parsed.excludes.length > 0,
   };
 }

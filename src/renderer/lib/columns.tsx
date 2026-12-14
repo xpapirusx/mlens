@@ -2441,8 +2441,13 @@ export function nodeConditionSummary(node: AnyObject): { healthy: boolean; probl
 }
 
 export interface NodeTaint {
+  /** `key=value:effect`, the form the table cell and its tooltip use. */
   text: string;
   effect: string;
+  key: string;
+  value?: string;
+  /** RFC3339 add time, when the API reported it. */
+  timeAdded?: string;
 }
 
 export function nodeTaints(node: AnyObject): NodeTaint[] {
@@ -2450,6 +2455,9 @@ export function nodeTaints(node: AnyObject): NodeTaint[] {
   return taints.map((taint) => ({
     text: `${taint.key ?? ""}${taint.value ? `=${taint.value}` : ""}:${taint.effect ?? "All"}`,
     effect: taint.effect ?? "All",
+    key: String(taint.key ?? ""),
+    value: taint.value === undefined || taint.value === null ? undefined : String(taint.value),
+    timeAdded: taint.timeAdded ? String(taint.timeAdded) : undefined,
   }));
 }
 

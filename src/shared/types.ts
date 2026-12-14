@@ -305,6 +305,8 @@ export interface LogRequest {
   previous?: boolean;
   follow?: boolean;
   tailLines?: number;
+  /** Only return lines newer than this many seconds (Kubernetes `sinceSeconds`). */
+  sinceSeconds?: number;
   timestamps?: boolean;
 }
 
@@ -766,6 +768,11 @@ export interface AppSettings {
   clusterTabsPosition: ClusterTabsPosition;
   /** Manual colour per cluster (hotbar context menu); wins over regex rules. */
   clusterColors: Record<ClusterId, string>;
+  /**
+   * Last Kubernetes version reported by each cluster. Kept after disconnect so
+   * the catalog still shows the version until the cluster is opened again.
+   */
+  clusterVersions: Record<ClusterId, string>;
   /** Custom hotbar tile name per cluster; empty means derive from the name. */
   hotbarNames: Record<ClusterId, string>;
   /** Clusters grouped into one hotbar folder tile. */
@@ -874,6 +881,20 @@ export interface AppSettings {
   tableFilterButtons: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
   fontScale: number;
+  /**
+   * App-level accessibility, independent of the OS: force reduced motion even
+   * when the system allows animations. Mirrors `prefers-reduced-motion`.
+   */
+  reduceMotion: boolean;
+  /**
+   * Larger chrome targets (icon buttons, menu rows, dock tabs). Data rows keep
+   * the table density so virtualization and row heights do not change.
+   */
+  largeTargets: boolean;
+  /** Always underline clickable resource/text links, not only on hover. */
+  underlineLinks: boolean;
+  /** Boost borders and tertiary text contrast app-wide. */
+  highContrast: boolean;
   /** Per-command keyboard overrides (`palette` → `Mod+Shift+K`); empty = disabled. */
   shortcutOverrides: Record<string, string>;
   /** UI font family: "DM Sans", "Ubuntu" or "System UI". */

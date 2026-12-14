@@ -154,9 +154,16 @@ export function Hotbar({
   const [dropSlot, setDropSlot] = useState<number | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const dragRef = useRef<{ id: string; startX: number; startY: number; active: boolean } | null>(null);
+  // Floating drag ghost (Dock-style): follows the pointer with a small lag.
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const ghostPointer = useRef({ x: 0, y: 0 });
+  const ghostPos = useRef({ x: 0, y: 0 });
   const suppressClick = useRef(false);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  // Empty-slot click opens a picker of open cluster tabs (or the catalog when
+  // none are open).
+  const [slotMenu, setSlotMenu] = useState<{ slotIndex: number; x: number; y: number } | null>(null);
   const [nameDialog, setNameDialog] = useState<
     | { kind: "cluster"; id: string; value: string }
     | { kind: "folder-new"; clusterId: string; value: string }
@@ -585,6 +592,7 @@ export function Hotbar({
     if (event.button !== 0) return;
     const sourceSlot = slots.findIndex((entry) => entry?.id === clusterId);
     dragRef.current = { id: clusterId, startX: event.clientX, startY: event.clientY, active: false };
+    ghostPointer.current = { x: event.clientX, y: event.clientY };
 
     const onMove = (moveEvent: PointerEvent) => {
       const state = dragRef.current;
@@ -593,8 +601,12 @@ export function Hotbar({
       if (!state.active && distance < 6) return;
       if (!state.active) {
         state.active = true;
+        // The ghost starts exactly under the pointer, then trails it.
+        ghostPos.current = { x: moveEvent.clientX, y: moveEvent.clientY };
+        ghostPointer.current = { x: moveEvent.clientX, y: moveEvent.clientY };
         setDragging(state.id);
       }
+      ghostPointer.current = { x: moveEvent.clientX, y: moveEvent.clientY };
       moveEvent.preventDefault();
       setDropSlot(slotUnderPointer(moveEvent.clientX, moveEvent.clientY));
     };
@@ -624,6 +636,72 @@ export function Hotbar({
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+  };
+
+  // The drag ghost trails the pointer with a soft lag (skipped when motion is
+  // reduced) and keeps a lifted scale, like dragging an icon in a Dock.
+  useEffect(() => {
+    if (!dragging) return;
+    const reduced =
+      document.documentElement.dataset.motion === "reduced" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const factor = reduced ? 1 : 0.32;
+    const scale = reduced ? 1 : 1.06;
+    let frame = 0;
+    const apply = () => {
+      const node = ghostRef.current;
+      if (!node) return;
+      const { x, y } = ghostPos.current;
+      node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${scale})`;
+    };
+    const step = () => {
+      ghostPos.current.x += (ghostPointer.current.x - ghostPos.current.x) * factor;
+      ghostPos.current.y += (ghostPointer.current.y - ghostPos.current.y) * factor;
+      apply();
+      frame = window.requestAnimationFrame(step);
+    };
+    apply();
+    frame = window.requestAnimationFrame(step);
+    document.body.classList.add("hotbar-dragging");
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.body.classList.remove("hotbar-dragging");
+    };
+  }, [dragging]);
+
+  const openClusterIds = Object.keys(sessions).filter((id) =>
+    clusters.some((cluster) => cluster.id === id),
+  );
+
+  const addClusterToSlot = (clusterId: string, slotIndex: number) => {
+    const pages = resolvedPages.map((page) => page.map((entry) => entry?.id ?? null));
+    if (pages.length === 0) return;
+    const active = Math.min(Math.max(0, pageIndex), pages.length - 1);
+    if (pages[active][slotIndex]) return;
+    // A cluster lives in one hotbar slot only: clear any previous placement.
+    for (const page of pages) {
+      for (let index = 0; index < page.length; index += 1) {
+        if (page[index] === clusterId) page[index] = null;
+      }
+    }
+    pages[active][slotIndex] = clusterId;
+    const favorites = settings?.favorites ?? [];
+    const nextFavorites = favorites.includes(clusterId) ? favorites : [...favorites, clusterId];
+    writePages(pages, active, { favorites: nextFavorites });
+  };
+
+  const openSlotPicker = (slotIndex: number, event: React.MouseEvent<HTMLButtonElement>) => {
+    if (openClusterIds.length === 0) {
+      flash(`empty-${pageIndex}-${slotIndex}`);
+      openCatalog();
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    setSlotMenu({
+      slotIndex,
+      x: sideRail ? (position === "right" ? Math.max(8, rect.left - 232) : rect.right + 6) : rect.left,
+      y: sideRail ? rect.top : rect.bottom,
+    });
   };
 
   const pageMenuItems = (close: () => void) => (    <>
@@ -764,11 +842,12 @@ export function Hotbar({
 
       <div
         className={cn(
-          "flex min-h-0 flex-1 items-center gap-[12px]",
+          "hotbar-slots flex min-h-0 flex-1 items-center",
           sideRail
             ? "hotbar-scroll flex-col overflow-y-auto overflow-x-hidden px-[12px] pt-2"
             : "hotbar-scroll-x flex-row overflow-x-auto overflow-y-hidden px-2 py-1",
         )}
+        data-dragging={dragging ? "true" : undefined}
       >
         {slots.map((entry, slotIndex) => {
           const cluster = entry?.kind === "cluster" ? entry.cluster : undefined;
@@ -803,6 +882,12 @@ export function Hotbar({
               : state === "error"
                 ? "bg-status-error-fill shadow-[0_0_5px_rgba(239,68,68,0.8)]"
                 : "bg-theme-text-disabled";
+          const draggingIndex = dragging ? slots.findIndex((item) => item?.id === dragging) : -1;
+          const showDropLine =
+            dragging !== null &&
+            draggingIndex !== -1 &&
+            dropSlot === slotIndex &&
+            draggingIndex !== slotIndex;
 
           return (
             <div
@@ -823,9 +908,29 @@ export function Hotbar({
               }}
               className={cn(
                 "relative rounded-md",
-                dropSlot === slotIndex && "ring-2 ring-skyhook-400 ring-offset-1 ring-offset-theme-sidebar",
+                dropSlot === slotIndex &&
+                  entry?.kind === "folder" &&
+                  "ring-2 ring-skyhook-400 ring-offset-1 ring-offset-theme-sidebar",
               )}
             >
+              {showDropLine ? (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "hotbar-drop-line",
+                    sideRail ? "hotbar-drop-line-v" : "hotbar-drop-line-h",
+                  )}
+                  style={
+                    sideRail
+                      ? draggingIndex > slotIndex
+                        ? { top: "-9px" }
+                        : { bottom: "-9px" }
+                      : draggingIndex > slotIndex
+                        ? { left: "-9px" }
+                        : { right: "-9px" }
+                  }
+                />
+              ) : null}
               {folder ? (
                 <HotbarTooltip
                   side={tooltipSide}
@@ -861,8 +966,57 @@ export function Hotbar({
                     )}
                     aria-label={`${folder.folder.name}, ${folder.clusters.length} clusters`}
                   >
-                    <Folder className="h-[calc(var(--shell-hotbar-tile)*0.4)] w-[calc(var(--shell-hotbar-tile)*0.4)]" />
-                    <span className="absolute bottom-[2px] right-[3px] rounded bg-theme-surface px-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                    {folder.clusters.length === 1 ? (
+                      <span
+                        className="flex h-[calc(var(--shell-hotbar-tile)*0.62)] w-[calc(var(--shell-hotbar-tile)*0.62)] items-center justify-center rounded-[4px] font-semibold uppercase"
+                        style={{
+                          background: resolveClusterColor(
+                            folder.clusters[0].id,
+                            folder.clusters[0].name,
+                            settings?.clusterColors,
+                            settings?.clusterColorRules,
+                            folder.clusters[0].context,
+                          ),
+                          color: contrastTextFor(
+                            resolveClusterColor(
+                              folder.clusters[0].id,
+                              folder.clusters[0].name,
+                              settings?.clusterColors,
+                              settings?.clusterColorRules,
+                              folder.clusters[0].context,
+                            ),
+                          ),
+                          fontSize: "calc(var(--shell-hotbar-tile) * 0.22 * var(--font-scale))",
+                        }}
+                      >
+                        {clusterShortName(folder.clusters[0].name).slice(0, 2)}
+                      </span>
+                    ) : (
+                      /* Fluxer's folder tile: a 2×2 grid of member colours reads
+                         faster than a generic folder glyph. */
+                      <span
+                        className="grid h-[calc(var(--shell-hotbar-tile)*0.66)] w-[calc(var(--shell-hotbar-tile)*0.66)] grid-cols-2 gap-[2px]"
+                        aria-hidden="true"
+                      >
+                        {folder.clusters.slice(0, 4).map((member) => {
+                          const color = resolveClusterColor(
+                            member.id,
+                            member.name,
+                            settings?.clusterColors,
+                            settings?.clusterColorRules,
+                            member.context,
+                          );
+                          return (
+                            <span
+                              key={member.id}
+                              className="rounded-[3px] border border-black/10"
+                              style={{ background: color }}
+                            />
+                          );
+                        })}
+                      </span>
+                    )}
+                    <span className="hotbar-badge absolute bottom-[1px] right-[1px] rounded bg-theme-surface px-0.5 font-mono text-[length:var(--type-meta)] leading-tight text-theme-text-tertiary">
                       {folder.clusters.length}
                     </span>
                   </button>
@@ -938,21 +1092,28 @@ export function Hotbar({
               ) : (
                 <HotbarTooltip
                   side={tooltipSide}
-                  content={`Empty hotbar slot ${pageIndex + 1}:${slotIndex + 1} — star a cluster in the catalog to pin it here`}
+                  content={
+                    openClusterIds.length
+                      ? `Add an open cluster to slot ${pageIndex + 1}:${slotIndex + 1}`
+                      : `Empty hotbar slot ${pageIndex + 1}:${slotIndex + 1} — open the catalog to add a cluster`
+                  }
                 >
                   <button
                     type="button"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onClick={() => {
-                      flash(`empty-${pageIndex}-${slotIndex}`);
-                      openCatalog();
-                    }}
+                    aria-label={
+                      openClusterIds.length
+                        ? `Add an open cluster to hotbar slot ${pageIndex + 1}:${slotIndex + 1}`
+                        : `Open catalog to add a cluster to slot ${pageIndex + 1}:${slotIndex + 1}`
+                    }
+                    aria-haspopup={openClusterIds.length ? "menu" : undefined}
+                    aria-expanded={slotMenu?.slotIndex === slotIndex}
+                    onClick={(event) => openSlotPicker(slotIndex, event)}
                     className={cn(
                       "flex h-[var(--shell-hotbar-tile)] w-[var(--shell-hotbar-tile)] items-center justify-center rounded-[6px] border transition-colors",
                       showEmptySlots
                         ? "border-dashed border-theme-border/60 text-theme-text-disabled hover:border-theme-border hover:text-theme-text-secondary"
                         : "border-transparent text-transparent hover:border-dashed hover:border-theme-border/70 hover:text-theme-text-disabled",
+                      slotMenu?.slotIndex === slotIndex && "border-theme-border text-theme-text-secondary",
                       pressed === `empty-${pageIndex}-${slotIndex}` && "hotbar-shake",
                     )}
                   >
@@ -1367,6 +1528,156 @@ export function Hotbar({
             : "Clusters stay favorites. Drag another cluster onto the folder tile to add it."}
         </p>
       </Modal>
+      <ContextMenu
+        open={Boolean(slotMenu)}
+        x={slotMenu?.x ?? 0}
+        y={slotMenu?.y ?? 0}
+        onClose={() => setSlotMenu(null)}
+        width={248}
+      >
+        {slotMenu ? (
+          <>
+            <MenuLabel>Open cluster tabs</MenuLabel>
+            {openClusterIds.map((id) => {
+              const cluster = clusters.find((entry) => entry.id === id);
+              if (!cluster) return null;
+              const color = resolveClusterColor(
+                cluster.id,
+                cluster.name,
+                settings?.clusterColors,
+                settings?.clusterColorRules,
+                cluster.context,
+              );
+              const already = slots.some((entry) => entry?.id === id);
+              return (
+                <MenuItem
+                  key={id}
+                  icon={
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-[3px]"
+                      style={{ background: color }}
+                    />
+                  }
+                  onClick={() => {
+                    addClusterToSlot(id, slotMenu.slotIndex);
+                    setSlotMenu(null);
+                  }}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="truncate">{cluster.name}</span>
+                    {already ? <span className="ml-auto text-theme-text-tertiary">move</span> : null}
+                  </span>
+                </MenuItem>
+              );
+            })}
+            <MenuSeparator />
+            <MenuItem
+              icon={<Blocks className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setSlotMenu(null);
+                openCatalog();
+              }}
+            >
+              Open cluster catalog
+            </MenuItem>
+          </>
+        ) : null}
+      </ContextMenu>
+      {dragging
+        ? (() => {
+            const draggedEntry = slots.find((entry) => entry?.id === dragging);
+            if (!draggedEntry) return null;
+            const ghostSize = sideRail
+              ? Math.max(16, Math.min(iconSize, (settings?.hotbarWidth ?? 75) - 12))
+              : bottomTile;
+            return createPortal(
+              <div
+                ref={ghostRef}
+                aria-hidden="true"
+                className="hotbar-drag-ghost pointer-events-none fixed left-0 top-0 z-[100]"
+                style={{ width: ghostSize, height: ghostSize }}
+              >
+                {draggedEntry.kind === "cluster" ? (
+                  <span
+                    className="flex h-full w-full items-center justify-center rounded-[6px] font-semibold uppercase tracking-wide"
+                    style={{
+                      background: resolveClusterColor(
+                        draggedEntry.cluster.id,
+                        draggedEntry.cluster.name,
+                        settings?.clusterColors,
+                        settings?.clusterColorRules,
+                        draggedEntry.cluster.context,
+                      ),
+                      color: contrastTextFor(
+                        resolveClusterColor(
+                          draggedEntry.cluster.id,
+                          draggedEntry.cluster.name,
+                          settings?.clusterColors,
+                          settings?.clusterColorRules,
+                          draggedEntry.cluster.context,
+                        ),
+                      ),
+                      fontSize: `calc(${ghostSize}px * ${letterCount > 2 ? 0.3 : 0.38})`,
+                    }}
+                  >
+                    {clusterShortName(
+                      settings?.hotbarNames?.[draggedEntry.cluster.id]?.trim() ||
+                        draggedEntry.cluster.name,
+                    ).slice(0, letterCount)}
+                  </span>
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center rounded-[6px] border border-theme-border bg-theme-elevated">
+                    {draggedEntry.clusters.length === 1 ? (
+                      <span
+                        className="flex h-[62%] w-[62%] items-center justify-center rounded-[4px] font-semibold uppercase"
+                        style={{
+                          background: resolveClusterColor(
+                            draggedEntry.clusters[0].id,
+                            draggedEntry.clusters[0].name,
+                            settings?.clusterColors,
+                            settings?.clusterColorRules,
+                            draggedEntry.clusters[0].context,
+                          ),
+                          color: contrastTextFor(
+                            resolveClusterColor(
+                              draggedEntry.clusters[0].id,
+                              draggedEntry.clusters[0].name,
+                              settings?.clusterColors,
+                              settings?.clusterColorRules,
+                              draggedEntry.clusters[0].context,
+                            ),
+                          ),
+                          fontSize: `calc(${ghostSize}px * 0.22)`,
+                        }}
+                      >
+                        {clusterShortName(draggedEntry.clusters[0].name).slice(0, 2)}
+                      </span>
+                    ) : (
+                      <span className="grid h-[66%] w-[66%] grid-cols-2 gap-[2px]">
+                        {draggedEntry.clusters.slice(0, 4).map((member) => (
+                          <span
+                            key={member.id}
+                            className="rounded-[3px] border border-black/10"
+                            style={{
+                              background: resolveClusterColor(
+                                member.id,
+                                member.name,
+                                settings?.clusterColors,
+                                settings?.clusterColorRules,
+                                member.context,
+                              ),
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>,
+              document.body,
+            );
+          })()
+        : null}
     </nav>
     </>
   );

@@ -533,7 +533,7 @@ export function ResourceSidebar({
           "group relative flex w-full items-center rounded-md pr-1.5 text-[length:var(--type-body)] transition-colors",
           indent,
           active
-            ? "selection-strong selection-text shadow-[inset_2px_0_0_var(--accent)]"
+            ? "selection-strong selection-text active-accent-bar"
             : "text-theme-text-secondary hover:bg-theme-hover/90 hover:text-theme-text-primary",
           searching && searchHit && !active && "bg-skyhook-500/10 text-theme-text-primary",
           searching && !searchHit && "opacity-40",
@@ -940,7 +940,7 @@ export function ResourceSidebar({
             className={cn(
               "mb-1 flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-[length:var(--type-ui)] transition-colors",
               selected?.kind === "__overview__"
-                ? "selection-strong selection-text"
+                ? "selection-strong selection-text active-accent-bar"
                 : "text-theme-text-secondary hover:bg-overlay-hover hover:text-theme-text-primary",
             )}
           >

@@ -176,7 +176,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   component, and pages are trimmed/padded to it when favourites are re-slotted,
   so shrinking the page must not silently drop a favourite. **Show empty slots**
   (`settings.hotbarShowEmptySlots`, default on) draws dashed placeholders for
-  free positions; off keeps them invisible until hover. The resize writes only
+  free positions; off keeps them invisible until hover. Clicking a plus/empty
+  slot lists the **open cluster tabs** (`useChromeSessions`): clicking one moves
+  it into that slot and adds it to favourites, reusing no-second-slot rule;
+  with no open tabs the plus opens the **catalog**. The picker ends with **Open
+  cluster catalog** (`MenuItem` after a separator). The resize writes only
   `--shell-hotbar-width` on `<html>`: never set `nav.style.width` imperatively,
   because React owns that inline style and the next render would leave the rail
   at its class width. The main settings
@@ -184,9 +188,19 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   (never a hard-coded 10), or contexts beyond ten can never be persisted.
   **Folders**: a tile's context menu creates a folder or moves the cluster into
   an existing one; the folder tile opens its members (click to connect), rename
-  and ungroup. A left click still opens the folder after a small pointer wobble:
+  and ungroup. A folder tile shows a **2×2 mini-grid of its clusters' colours**
+  (a single-member folder shows that cluster's tile), not a folder glyph; its
+  count badge carries a cut-from-surface ring (`.hotbar-badge`) so it reads on
+  the tile. A left click still opens the folder after a small pointer wobble:
   hotbar reordering uses the custom pointer drag (no HTML5 `draggable`), so only
-  a drop on another slot suppresses the click. **Remove from hotbar** sits near
+  a drop on another slot suppresses the click. While an item is dragged a
+  floating ghost tile (`.hotbar-drag-ghost`, body portal, `pointer-events: none`)
+  follows the pointer via a rAF loop with a soft lag (lerp 0.32, snapped when
+  motion is reduced), scaled 1.06 with a drop shadow; the source tile stays
+  dimmed in place. The slot gap stretches from 12px to
+  18px and a 2px insertion line (`.hotbar-drop-line`) renders on the target's
+  leading/trailing edge by drag direction; dropping on a folder keeps its ring
+  (the drop means "group into folder"). **Remove from hotbar** sits near
   the top of the cluster menu, not after the folder/colour/connect sections, so
   adding folders cannot push it out of view. A folder slot is stored as
   `folder:<id>` in `hotbarPages`, the
@@ -217,10 +231,15 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
 - Settings is GNOME 44-style: `SettingsDialog` renders a left category list
   (`SETTINGS_PAGES` / `SettingsPage`) and **one page at a time** on the right,
   inside `Modal` with `bodyClassName` turning the body into a flex row. The
-  current pages are Appearance, **Layout & position**, **Shortcuts**,
-  **Catalog**, **Sidebar**, **Data**, **Tables**, **Details**, Labels &
-  annotations, Editor, Terminal, **PATH**, Clusters, **My permissions**,
-  **Proxy**, **Helm**, Kubeconfig sources, Cluster colors and About.
+  current pages are grouped in the nav: **Interface** (Appearance,
+  **Accessibility**, **Layout & position**, **Shortcuts**), **Catalog**
+  (Catalog, Sidebar, Cluster colors), **Data & tables** (Data, Tables),
+  **Details** (Details, Resource views, Labels & annotations), **Editors**
+  (Editor, Terminal, Logs) and **Cluster** (Clusters, Kubeconfig sources,
+  Helm, Proxy, PATH, My permissions) plus About. Group labels disappear while
+  the page filter is active; instead of an ellipsis, nav labels wrap so a long
+  localized name is never unrecoverable. **Accessibility** holds the app-level
+  reduce-motion, larger-targets, underline-links and high-contrast flags.
   **Shortcuts** records a new combo per command, flags duplicates, and resets
   one or all; the stored map is `settings.shortcutOverrides` and an empty value
   unassigns the command. Rows live in a `Card` (rounded

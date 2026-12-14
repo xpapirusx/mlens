@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import type { ApiResourceInfo, CustomColumn, KubeObject, ResourceKey, TableSort } from "@shared/types";
 import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
+import { useOnlineStatus } from "../../lib/online";
 import { toolbarFontScale } from "../../lib/font-size";
 import { activePaneOf, useSessionStore, type DetailTab, type KindState, emptyKindState } from "../../stores/session-store";
 import { findResource, HELM_RELEASES_RESOURCE } from "../../lib/catalog";
@@ -2718,15 +2719,18 @@ function Freshness({
   onToggleWatch: () => void;
 }) {
   const [, setTick] = useState(0);
+  const online = useOnlineStatus();
 
   useEffect(() => {
     const interval = window.setInterval(() => setTick((value) => value + 1), 1000);
     return () => window.clearInterval(interval);
   }, []);
 
-  const label = loading
-    ? "Loading…"
-    : !watchEnabled
+  const label = !online
+    ? "Offline"
+    : loading
+      ? "Loading…"
+      : !watchEnabled
       ? refreshSeconds
         ? `Polling ${refreshSeconds}s`
         : "Manual"
@@ -2749,7 +2753,9 @@ function Freshness({
 
   return (
     <div className="ml-2 hidden items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary sm:flex">
-      {loading ? (
+      {!online ? (
+        <WifiOff className="h-3 w-3 text-status-warning" />
+      ) : loading ? (
         <LoaderCircle className="h-3 w-3 animate-spin" />
       ) : watchState === "error" ? (
         <Pause className="h-2.5 w-2.5 text-status-warning" />

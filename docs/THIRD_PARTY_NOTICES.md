@@ -138,6 +138,19 @@ Copyright (c) Freelens Authors; Copyright (c) OpenLens Authors.
 
 ---
 
+## Atkinson Hyperlegible
+
+- Source: https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible
+  (Braille Institute of America)
+- License: SIL Open Font License 1.1
+  (`../licenses/OFL-1.1-Atkinson-Hyperlegible.txt`)
+- Use: bundled `Atkinson Hyperlegible` WOFF2 subsets (Latin and Latin-Extended,
+  400/700) in `src/renderer/design-system/fonts/` (`fonts.css`), offered as a
+  readable UI font under Settings → Appearance → UI font. Files were generated
+  from the Google Fonts CSS API.
+
+---
+
 ## Skyhook Radar
 
 - Source: https://github.com/skyhook-io/radar

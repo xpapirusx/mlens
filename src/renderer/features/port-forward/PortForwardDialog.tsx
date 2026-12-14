@@ -133,11 +133,13 @@ export function StartPortForwardDialog({
           localPort: local || undefined,
         }),
       );
+      const url = `http://127.0.0.1:${info.localPort}`;
       toast.success(
         "Port forward started",
-        `http://127.0.0.1:${info.localPort} → ${service ? `service/${service}` : pod}:${remote}`,
+        `${url} → ${service ? `service/${service}` : pod}:${remote}`,
+        { label: "Open", onClick: () => void api.app.openExternal(url) },
       );
-      if (openBrowser) void api.app.openExternal(`http://127.0.0.1:${info.localPort}`);
+      if (openBrowser) void api.app.openExternal(url);
       onStarted?.();
       onClose();
     } catch (error) {
@@ -159,8 +161,8 @@ export function StartPortForwardDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void start()}>
-            {busy ? "Starting…" : "Start forwarding"}
+          <Button variant="primary" loading={busy} onClick={() => void start()}>
+            Start forwarding
           </Button>
         </>
       }

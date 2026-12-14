@@ -74,7 +74,11 @@ export function StatusPill({
             toneDotClass(tone),
           )}
         >
-          <Glyph className={size === "sm" ? "h-2 w-2" : "h-2.5 w-2.5"} strokeWidth={3} aria-hidden="true" />
+          <Glyph
+            className={size === "sm" ? "h-2 w-2" : "h-2.5 w-2.5"}
+            style={{ strokeWidth: 3 }}
+            aria-hidden="true"
+          />
         </span>
       ) : null}
       {text !== null ? (

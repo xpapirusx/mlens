@@ -12,6 +12,8 @@ export interface ResourceObjectState {
   object: KubeObject | null;
   loading: boolean;
   error: string | null;
+  /** The API answered 404: the object was deleted (or replaced). Polling stops. */
+  notFound: boolean;
   /** When the last successful fetch completed; null after a resource switch. */
   lastUpdated: number | null;
   refresh: () => Promise<void>;
@@ -26,9 +28,18 @@ export function useResourceObject(
   const [object, setObject] = useState<KubeObject | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const gen = useRef(0);
   const objectRef = useRef<KubeObject | null>(null);
+  // Failure backoff: a dead network or a timed-out credential plugin must not
+  // be retried every 15s. The interval keeps ticking, but a tick is skipped
+  // until the next allowed attempt; any success resets it.
+  const failures = useRef(0);
+  const nextAttempt = useRef(0);
+  // A 404 is terminal for this key: the object was deleted (or replaced). Stop
+  // polling until the user retries or the resource identity changes.
+  const missing = useRef(false);
   // Recently opened resources per pane. Switching tabs back to a resource the
   // user already visited paints its last object immediately and refreshes in
   // the background, instead of dropping to the full-pane loading spinner.
@@ -78,10 +89,25 @@ export function useResourceObject(
       }
       setObject(resolved);
       setError(null);
+      missing.current = false;
+      failures.current = 0;
+      nextAttempt.current = 0;
+      setNotFound(false);
       setLastUpdated(Date.now());
     } catch (fetchError) {
       if (current !== gen.current) return;
-      setError(errorText(fetchError));
+      const message = errorText(fetchError);
+      // 404 is a normal end of life for a live object, not an outage: stop the
+      // poll and show a calm state instead of retrying forever.
+      if (/not found|404|NotFound/i.test(message)) {
+        missing.current = true;
+        setNotFound(true);
+      } else {
+        failures.current += 1;
+        const base = Math.min(15_000 * 2 ** (failures.current - 1), 300_000);
+        nextAttempt.current = Date.now() + base * (0.85 + Math.random() * 0.3);
+      }
+      setError(message);
     } finally {
       if (current === gen.current) setLoading(false);
     }
@@ -103,6 +129,10 @@ export function useResourceObject(
       objectRef.current = cached;
       setObject(cached);
       setError(null);
+      setNotFound(false);
+      missing.current = false;
+      failures.current = 0;
+      nextAttempt.current = 0;
       setLastUpdated(cached ? Date.now() : null);
     }
     void refresh();
@@ -110,10 +140,30 @@ export function useResourceObject(
     const timer = window.setInterval(() => {
       // A18: hidden clusters and a hidden window must not poll the drawer.
       if (!activeRef.current || document.hidden) return;
+      // Offline: an attempt would only time out (and with an exec credential
+      // plugin, spawn a process). The `online` listener below refreshes.
+      if (navigator.onLine === false) return;
+      // Backoff after a failed poll, and stop entirely once the object is gone.
+      if (missing.current || Date.now() < nextAttempt.current) return;
       void refresh();
     }, Math.max(5, refreshSeconds) * 1000);
     return () => window.clearInterval(timer);
   }, [refresh, refreshSeconds, resourceKey]);
+
+  // The network came back (or the machine woke up): forget the failure backoff
+  // and probe once immediately. A recreated object with the same name resumes
+  // normally; a still-missing one sets the 404 state again.
+  useEffect(() => {
+    const onOnline = () => {
+      if (!ref) return;
+      failures.current = 0;
+      nextAttempt.current = 0;
+      missing.current = false;
+      void refresh();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [ref, refresh]);
 
   // Returning to a tab/workspace refreshes in place. The cached object stays,
   // so a mounted YAML editor keeps its buffer (and edit mode) across switches.
@@ -123,7 +173,7 @@ export function useResourceObject(
     wasActive.current = active;
   }, [active, ref, refresh]);
 
-  return { object, loading, error, lastUpdated, refresh };
+  return { object, loading, error, notFound, lastUpdated, refresh };
 }
 
 import { eventFacts, eventFieldSelector, eventTimestampValue } from "../../lib/events";
@@ -140,6 +190,8 @@ export function useEvents(
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [nonce, setNonce] = useState(0);
+  const failures = useRef(0);
+  const nextAttempt = useRef(0);
 
   useEffect(() => {
     if (!ref || !enabled) return;
@@ -176,18 +228,36 @@ export function useEvents(
         setEvents(sorted);
         setTruncated(Boolean(continueToken));
         setError(null);
+        failures.current = 0;
+        nextAttempt.current = 0;
       } catch (fetchError) {
-        if (!disposed) setError(errorText(fetchError));
+        if (!disposed) {
+          failures.current += 1;
+          const base = Math.min(15_000 * 2 ** (failures.current - 1), 300_000);
+          nextAttempt.current = Date.now() + base * (0.85 + Math.random() * 0.3);
+          setError(errorText(fetchError));
+        }
       } finally {
         if (!disposed) setLoading(false);
       }
     };
     void load();
     if (!refreshSeconds) return () => { disposed = true; };
-    const timer = window.setInterval(() => void load(), Math.max(5, refreshSeconds) * 1000);
+    const timer = window.setInterval(() => {
+      // Offline or backing off: skip this tick instead of timing out again.
+      if (navigator.onLine === false || Date.now() < nextAttempt.current) return;
+      void load();
+    }, Math.max(5, refreshSeconds) * 1000);
+    const onOnline = () => {
+      failures.current = 0;
+      nextAttempt.current = 0;
+      void load();
+    };
+    window.addEventListener("online", onOnline);
     return () => {
       disposed = true;
       window.clearInterval(timer);
+      window.removeEventListener("online", onOnline);
     };
   }, [clusterId, ref, refreshSeconds, enabled, nonce, uid]);
 
@@ -236,7 +306,10 @@ export function useEventProbe(
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 60_000);
+    const timer = window.setInterval(() => {
+      if (navigator.onLine === false) return;
+      void load();
+    }, 60_000);
     return () => {
       disposed = true;
       window.clearInterval(timer);

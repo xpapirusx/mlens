@@ -46,6 +46,10 @@ export function AppShell() {
     uiFontFamily: current?.uiFontFamily,
     editorFontFamily: current?.editorFontFamily,
     timeZone: current?.timeZone,
+    reduceMotion: current?.reduceMotion,
+    largeTargets: current?.largeTargets,
+    underlineLinks: current?.underlineLinks,
+    highContrast: current?.highContrast,
   }));
   useSmoothWheelScroll(settings?.smoothMouseWheel ?? false);
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
@@ -279,6 +283,23 @@ export function AppShell() {
     settings?.uiFontFamily,
     settings?.editorFontFamily,
     settings?.timeZone,
+  ]);
+
+  // App-level accessibility toggles (Settings → Accessibility). They ride data
+  // attributes on <html> so CSS can react without re-rendering a tree, and they
+  // work independently of the OS-level prefers-reduced-motion/forced-colors.
+  useEffect(() => {
+    if (!settings) return;
+    const root = document.documentElement;
+    root.dataset.motion = settings.reduceMotion ? "reduced" : "";
+    root.dataset.largeTargets = settings.largeTargets ? "on" : "";
+    root.dataset.underlineLinks = settings.underlineLinks ? "on" : "";
+    root.dataset.contrast = settings.highContrast ? "high" : "";
+  }, [
+    settings?.reduceMotion,
+    settings?.largeTargets,
+    settings?.underlineLinks,
+    settings?.highContrast,
   ]);
 
   useEffect(() => {

@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Terminal } from "lucide-react";
+import { AlertTriangle, Copy, Filter as FilterIcon, Info, Search, Terminal } from "lucide-react";
 import { api, errorText } from "../../../lib/api";
 import { copyText } from "../../../lib/clipboard";
 import { Spinner } from "../../../design-system/components/Spinner";
 import { cn } from "../../../lib/cn";
-import { useSettingsSlice } from "../../../stores/catalog-store";
+import { useCatalogStore, useSettingsSlice } from "../../../stores/catalog-store";
 import { useDocumentDarkMode } from "../../../lib/use-dark-mode";
 import { hasOverlay } from "../../../lib/overlay";
 import { SHORTCUTS, matchesShortcut } from "../../../lib/shortcuts";
+import { ContextMenu } from "../../../design-system/components/ContextMenu";
+import { MenuItem, MenuSeparator } from "../../../design-system/components/Menu";
 import { LogGroupItem } from "./LogLine";
 import { LogsSearchBar, LogsToolbar, type StructuredMode } from "./LogsToolbar";
 import { LogPaletteContext, resolveLogPalette } from "./log-palette";
-import { parseLogLine, stripAnsi } from "./log-format";
+import { formatLogTimestamp, parseLogLine, stripAnsi, type LogSearchHighlight } from "./log-format";
 import { associateContinuations, groupContinuations } from "./log-level";
-import type { LogLevel } from "./log-types";
+import type { LogEntry, LogLevel } from "./log-types";
 import { useLogBuffer } from "./use-log-buffer";
 import { useInView } from "../../../lib/use-in-view";
 import { useLogSearch } from "./use-log-search";
@@ -45,6 +47,25 @@ function storedString<T extends string>(key: string, allowed: readonly T[], fall
     // ignore
   }
   return fallback;
+}
+
+function storedNumber(key: string, allowed: readonly number[], fallback: number): number {
+  try {
+    const value = Number(localStorage.getItem(key));
+    if (allowed.includes(value)) return value;
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function storedStringList(key: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function store(key: string, value: string): void {
@@ -82,10 +103,13 @@ export function LogsViewer({
 }) {
   const { ref: rootRef, inView } = useInView<HTMLDivElement>();
   const startedRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchFocusedRef = useRef(false);
   // Dock tabs and hidden editor panes stay mounted. Do not open the log stream
   // until this surface has actually been on screen once; after that it keeps
   // streaming even if the user switches tabs.
   const shouldStart = active || inView || startedRef.current;
+  const updateSettings = useCatalogStore((state) => state.updateSettings);
   const settings = useSettingsSlice((current) => ({
     logThemeOverride: current?.logThemeOverride,
     logFontSize: current?.logFontSize,
@@ -97,9 +121,10 @@ export function LogsViewer({
     () => resolveLogPalette(appDark, logThemeOverride),
     [appDark, logThemeOverride],
   );
+  const baseLogFontSize = settings?.logFontSize ?? 12;
   const logFontSize = Math.max(
     9,
-    Math.round((settings?.logFontSize ?? 12) * (settings?.fontScale ?? 1)),
+    Math.round(baseLogFontSize * (settings?.fontScale ?? 1)),
   );
   const logLineHeight = Math.round(logFontSize * 1.55);
 
@@ -119,6 +144,9 @@ export function LogsViewer({
   );
   const [previous, setPrevious] = useState(false);
   const [tailLines, setTailLines] = useState(500);
+  const [sinceSeconds, setSinceSeconds] = useState(() =>
+    storedNumber("mlens-logs-since", [0, 300, 900, 3600], 0),
+  );
   const [streamStopped, setStreamStopped] = useState(false);
   const [connection, setConnection] = useState<
     "connecting" | "streaming" | "paused" | "ended" | "error"
@@ -127,7 +155,7 @@ export function LogsViewer({
   const [nonce, setNonce] = useState(0);
   const resumeRef = useRef(false);
 
-  const [showTimestamps, setShowTimestamps] = useState(() => storedBoolean("mlens-logs-timestamps", true));
+  const [showTimestamps, setShowTimestamps] = useState(() => storedBoolean("mlens-logs-timestamps", false));
   const [tsFormat, setTsFormat] = useState<TimestampFormat>(() =>
     storedString("mlens-logs-ts-format", TS_FORMATS, "time-local"),
   );
@@ -136,6 +164,15 @@ export function LogsViewer({
   const [collapseStacks, setCollapseStacks] = useState(() => storedBoolean("mlens-logs-collapse-stacks", true));
   const [structuredMode, setStructuredMode] = useState<StructuredMode>(() =>
     storedString("mlens-logs-structured-mode", ["compact", "expanded", "raw"] as const, "compact"),
+  );
+  const [showLineNumbers, setShowLineNumbers] = useState(() =>
+    storedBoolean("mlens-logs-line-numbers", false),
+  );
+  // Right-click on a line: copy and search actions anchored at the pointer.
+  const [lineMenu, setLineMenu] = useState<{ x: number; y: number; entry: LogEntry } | null>(null);
+  const [menuSelection, setMenuSelection] = useState("");
+  const [recentQueries, setRecentQueries] = useState<string[]>(() =>
+    storedStringList("mlens-logs-recent-queries"),
   );
   const [enabledLevels, setEnabledLevels] = useState<Set<LogLevel>>(() => new Set(ALL_LEVELS));
   const [expandedStacks, setExpandedStacks] = useState<Set<number>>(() => new Set());
@@ -252,6 +289,7 @@ export function LogsViewer({
         // A resume continues with new lines only; replaying the tail would
         // duplicate rows already kept in the buffer.
         tailLines: resuming ? 0 : tailLines,
+        sinceSeconds: resuming ? undefined : sinceSeconds > 0 ? sinceSeconds : undefined,
         timestamps: true,
       })
       .then(() => {
@@ -274,7 +312,7 @@ export function LogsViewer({
     };
     // buffer is a stable hook object; its functions are used through refs below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusterId, namespace, pod, container, previous, tailLines, nonce, streamStopped, shouldStart]);
+  }, [clusterId, namespace, pod, container, previous, tailLines, sinceSeconds, nonce, streamStopped, shouldStart]);
 
   // Associate stack-trace continuations with their record so level filters and
   // grouping treat a trace as one line.
@@ -313,8 +351,10 @@ export function LogsViewer({
   }, [buffer.entries, association]);
 
   const virtualizerRef = useRef<ReturnType<typeof useVirtualizer<HTMLDivElement, Element>> | null>(null);
+  // Jumping between matches is instant: a smooth scroll lags behind repeated
+  // ↑ presses (and can miss the target when the reader walks matches upwards).
   const scrollToIndex = useCallback((index: number) => {
-    virtualizerRef.current?.scrollToIndex(index, { align: "center", behavior: "smooth" });
+    virtualizerRef.current?.scrollToIndex(index, { align: "center", behavior: "auto" });
   }, []);
 
   const recordIdOf = useCallback(
@@ -336,7 +376,9 @@ export function LogsViewer({
   }, [setBufferFollowing]);
   const search = useLogSearch(levelFilteredEntries, scrollToIndex, recordIdOf, pauseFollowing);
 
-  const displayEntries = search.isFiltering ? search.filteredEntries : levelFilteredEntries;
+  // `-exclude` terms remove lines from the rendered set in every mode.
+  const displayedBase = search.hasExcludes ? search.baseEntries : levelFilteredEntries;
+  const displayEntries = search.isFiltering ? search.filteredEntries : displayedBase;
   const hiddenCount = levelFilteredEntries.length - displayEntries.length;
   const hasStructuredEntries = useMemo(
     () => buffer.entries.some((entry) => entry.isJson || entry.isLogfmt || entry.isZap),
@@ -359,7 +401,7 @@ export function LogsViewer({
     if (scrolledQueryRef.current === search.query || search.mode === "hide" || search.matchIndices.length === 0) return;
     scrolledQueryRef.current = search.query;
     pauseFollowing();
-    const entry = levelFilteredEntries[search.matchIndices[0]];
+    const entry = displayedBase[search.matchIndices[0]];
     const index =
       search.mode === "only" ? search.filteredEntries.findIndex((candidate) => candidate.id === entry?.id) : search.matchIndices[0];
     if (index >= 0) window.requestAnimationFrame(() => scrollToIndex(index));
@@ -376,7 +418,7 @@ export function LogsViewer({
   const currentHighlightId =
     search.matchIndices.length === 0 || search.mode === "hide"
       ? -1
-      : (levelFilteredEntries[search.matchIndices[search.currentMatch]]?.id ?? -1);
+      : (displayedBase[search.matchIndices[search.currentMatch]]?.id ?? -1);
 
   const virtualizer = useVirtualizer({
     count: groupedEntries.length,
@@ -434,10 +476,41 @@ export function LogsViewer({
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       event.preventDefault();
       search.open();
+      searchInputRef.current?.focus({ preventScroll: true });
+      searchInputRef.current?.select();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [search, active]);
+
+  // F3 / Shift+F3 walk the matches without focusing the field first.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!active || event.key !== "F3") return;
+      if (event.defaultPrevented || hasOverlay()) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest(".xterm")) return;
+      if (search.matchIndices.length === 0) return;
+      event.preventDefault();
+      if (event.shiftKey) search.goToPrev();
+      else search.goToNext();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active, search]);
+
+  // Opening a Logs surface puts the caret in the search field at once (like
+  // Freelens), so a reader can start narrowing the stream without clicking.
+  // Only the first activation focuses: switching back to a dock tab keeps
+  // whatever the user was doing elsewhere.
+  useEffect(() => {
+    if (!active || searchFocusedRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      searchFocusedRef.current = true;
+      searchInputRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [active]);
 
   // "Relative" timestamps need a periodic tick to stay honest while idle.
   const [, setNowTick] = useState(0);
@@ -462,14 +535,33 @@ export function LogsViewer({
     copyText(visibleText(), `Copied ${displayEntries.length} log line${displayEntries.length === 1 ? "" : "s"}`);
   };
 
-  const downloadVisible = () => {
-    const blob = new Blob([visibleText()], { type: "text/plain;charset=utf-8" });
+  const textForEntries = useCallback(
+    (entries: LogEntry[]) =>
+      entries
+        .map((entry) => {
+          const timestamp = showTimestamps && entry.timestamp ? `${entry.timestamp} ` : "";
+          return `${timestamp}${stripAnsi(entry.content)}`;
+        })
+        .join("\n"),
+    [showTimestamps],
+  );
+
+  const downloadEntries = (text: string, suffix: string) => {
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${namespace}_${pod}_${container}.log`;
+    anchor.download = `${namespace}_${pod}_${container}${suffix}.log`;
     anchor.click();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadShown = () => {
+    downloadEntries(textForEntries(displayEntries), "");
+  };
+
+  const downloadAll = () => {
+    downloadEntries(textForEntries(buffer.getRetainedEntries()), "_all");
   };
 
   const toggleFollow = () => {
@@ -489,6 +581,18 @@ export function LogsViewer({
     resumeRef.current = false;
     setStreamStopped(false);
     setTailLines(next);
+  };
+
+  const changeSince = (next: number) => {
+    resumeRef.current = false;
+    setStreamStopped(false);
+    setSinceSeconds(next);
+    store("mlens-logs-since", String(next));
+  };
+
+  const adjustLogFontSize = (delta: number) => {
+    const next = Math.max(11, Math.min(18, baseLogFontSize + delta));
+    if (next !== baseLogFontSize) void updateSettings({ logFontSize: next });
   };
 
   const togglePrevious = () => {
@@ -515,8 +619,13 @@ export function LogsViewer({
     setNonce((value) => value + 1);
   };
 
-  const toggleLevel = (level: LogLevel) => {
+  const toggleLevel = (level: LogLevel, solo = false) => {
     setEnabledLevels((current) => {
+      // Alt+click solos the level; Alt+click again restores every level.
+      if (solo) {
+        if (current.size === 1 && current.has(level)) return new Set(ALL_LEVELS);
+        return new Set([level]);
+      }
       const next = new Set(current);
       if (next.has(level)) next.delete(level);
       else next.add(level);
@@ -582,13 +691,103 @@ export function LogsViewer({
     });
   };
 
+  const toggleLineNumbers = () => {
+    setShowLineNumbers((current) => {
+      store("mlens-logs-line-numbers", String(!current));
+      return !current;
+    });
+  };
+
+  const openLineMenu = (entry: LogEntry, event: React.MouseEvent) => {
+    event.preventDefault();
+    // The menu is a reading action: freeze the window so the line does not
+    // slide away under the pointer while the reader decides.
+    pauseFollowing();
+    const selection = document.getSelection()?.toString().trim() ?? "";
+    setMenuSelection(selection.length > 0 && selection.length <= 120 ? selection : "");
+    setLineMenu({ x: event.clientX, y: event.clientY, entry });
+  };
+
+  const closeLineMenu = () => setLineMenu(null);
+
+  const copyLineWithTimestamp = (entry: LogEntry) => {
+    const stamp = entry.timestamp ? `${formatLogTimestamp(entry.timestamp, tsFormat)} ` : "";
+    copyText(`${stamp}${stripAnsi(entry.content)}`, "Log line copied with timestamp");
+  };
+
+  const searchMenuSelection = (mode: "highlight" | "only") => {
+    if (!menuSelection) return;
+    // Quote the phrase so a value with spaces stays one search term.
+    search.setQuery(`"${menuSelection.replace(/"/g, "")}"`);
+    search.setIsRegex(false);
+    search.setMode(mode);
+    search.open();
+    closeLineMenu();
+  };
+
+  const rememberQuery = (value: string) => {
+    const query = value.trim();
+    if (!query) return;
+    setRecentQueries((current) => {
+      const next = [query, ...current.filter((entry) => entry !== query)].slice(0, 8);
+      store("mlens-logs-recent-queries", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const clearRecentQueries = () => {
+    setRecentQueries([]);
+    store("mlens-logs-recent-queries", "[]");
+  };
+
+  const clearFilters = () => {
+    search.setQuery("");
+    search.setIsRegex(false);
+    search.setIsCaseSensitive(false);
+    search.setMode("highlight");
+    setEnabledLevels(new Set(ALL_LEVELS));
+  };
+
   const filterByValue = (value: string) => {
-    search.setQuery(value);
+    // Quote the value so filtering by "dial tcp ..." does not split it into
+    // several include terms.
+    search.setQuery(`"${value.replace(/"/g, "")}"`);
     search.setIsRegex(false);
     search.setMode("only");
     if (!search.isOpen) search.open();
   };
 
+  // Literal search may carry several include terms and `-exclude` tokens; the
+  // viewer passes only the include terms to the highlighter.
+  // An exclude-only query (`-timeout`) filters lines but has no marks to draw;
+  // leaving the line untouched keeps ANSI colours for that case.
+  const searchHighlight: LogSearchHighlight | undefined =
+    search.query && (search.isRegex || search.highlightTerms.length > 0)
+      ? {
+          query: search.query,
+          isRegex: search.isRegex,
+          isCaseSensitive: search.isCaseSensitive,
+          terms: search.isRegex ? undefined : search.highlightTerms,
+        }
+      : undefined;
+
+  const filtersActive = Boolean(search.query) || enabledLevels.size < ALL_LEVELS.length;
+
+  const viewState = streamStopped
+    ? { key: "stopped", label: "Stream stopped", tone: "neutral" as const }
+    : connection === "error"
+      ? { key: "error", label: "Stream error", tone: "error" as const }
+      : connection === "ended"
+        ? { key: "ended", label: "Stream ended", tone: "neutral" as const }
+        : connection === "connecting"
+          ? { key: "connecting", label: "Connecting", tone: "warning" as const }
+          : !buffer.isFollowing
+            ? { key: "paused", label: "Live · view paused", tone: "warning" as const }
+            : { key: "live", label: "Live", tone: "success" as const };
+  const showBanner =
+    (connection === "error" && buffer.entries.length > 0) || (connection === "ended" && !previous);
+
+  const logHelpId = useId();
   const isLoading = connection === "connecting" && buffer.entries.length === 0;
   const showError = connection === "error" && buffer.entries.length === 0;
 
@@ -607,6 +806,11 @@ export function LogsViewer({
         )}
         style={{ colorScheme: palette.colorScheme }}
       >
+      <p id={logHelpId} className="sr-only">
+        Log output for {namespace}/{pod}, container {container}. Press Command or Control plus F to search,
+        Enter and Shift+Enter (or F3 and Shift+F3) to walk matches. Right-click a line to copy it or search
+        the selected text.
+      </p>
       <LogsToolbar
         containers={containers}
         initContainers={initContainers}
@@ -614,6 +818,8 @@ export function LogsViewer({
         onContainerChange={changeContainer}
         tailLines={tailLines}
         onTailLinesChange={changeTailLines}
+        sinceSeconds={sinceSeconds}
+        onSinceChange={changeSince}
         follow={buffer.isFollowing}
         onToggleFollow={toggleFollow}
         previous={previous}
@@ -623,52 +829,111 @@ export function LogsViewer({
         levelCounts={levelCounts}
         enabledLevels={enabledLevels}
         onToggleLevel={toggleLevel}
-        hasStructuredEntries={hasStructuredEntries}
-        structuredMode={structuredMode}
-        onCycleStructuredMode={cycleStructuredMode}
-        onPickStructuredMode={pickStructuredMode}
-        showTimestamps={showTimestamps}
-        onToggleTimestamps={toggleTimestamps}
-        tsFormat={tsFormat}
-        onPickTimestampFormat={pickTimestampFormat}
-        collapseStacks={collapseStacks}
-        onToggleCollapseStacks={toggleCollapseStacks}
-        ansiEnabled={ansiEnabled}
-        onToggleAnsi={toggleAnsi}
-        wordWrap={wordWrap}
-        onToggleWrap={toggleWrap}
-        searchOpen={search.isOpen}
-        onToggleSearch={() => (search.isOpen ? search.close() : search.open())}
         lineCount={displayEntries.length}
         bufferedLineCount={buffer.entries.length}
         onReconnect={reconnect}
         onCopy={copyVisible}
-        onDownload={downloadVisible}
+        onDownloadShown={downloadShown}
+        onDownloadAll={downloadAll}
         onClear={() => {
           buffer.clear();
           setExpandedStacks(new Set());
         }}
       />
 
-      {search.isOpen ? (
-        <LogsSearchBar
-          query={search.query}
-          onQueryChange={search.setQuery}
-          isRegex={search.isRegex}
-          onToggleRegex={search.toggleRegex}
-          isCaseSensitive={search.isCaseSensitive}
-          onToggleCaseSensitive={search.toggleCaseSensitive}
-          mode={search.mode}
-          onModeChange={search.setMode}
-          regexError={search.regexError}
-          matchCount={search.matchCount}
-          currentMatch={search.currentMatch}
-          hiddenCount={hiddenCount}
-          modeIsHide={search.mode === "hide"}
-          onNext={search.goToNext}
-          onPrev={search.goToPrev}
-          onClose={search.close}
-        />
+      {/* The search row is always present: it owns the field, the modes and
+          the match navigation, and the field takes focus when the surface
+          opens. */}
+      <LogsSearchBar
+        query={search.query}
+        onQueryChange={search.setQuery}
+        isRegex={search.isRegex}
+        onToggleRegex={search.toggleRegex}
+        isCaseSensitive={search.isCaseSensitive}
+        onToggleCaseSensitive={search.toggleCaseSensitive}
+        mode={search.mode}
+        onModeChange={search.setMode}
+        regexError={search.regexError}
+        matchCount={search.matchCount}
+        currentMatch={search.currentMatch}
+        hiddenCount={hiddenCount}
+        modeIsHide={search.mode === "hide"}
+        onNext={search.goToNext}
+        onPrev={search.goToPrev}
+        searchInputRef={searchInputRef}
+        recentQueries={recentQueries}
+        onPickRecentQuery={(value) => {
+          search.setQuery(value);
+          search.setMode("highlight");
+          search.open();
+        }}
+        onClearRecentQueries={clearRecentQueries}
+        filtersActive={filtersActive}
+        onClearFilters={clearFilters}
+        onCommitQuery={rememberQuery}
+        logFontSize={baseLogFontSize}
+        onAdjustLogFontSize={adjustLogFontSize}
+        hasStructuredEntries={hasStructuredEntries}
+        structuredMode={structuredMode}
+        onCycleStructuredMode={cycleStructuredMode}
+        onPickStructuredMode={pickStructuredMode}
+        streamState={viewState}
+        collapseStacks={collapseStacks}
+        onToggleCollapseStacks={toggleCollapseStacks}
+        ansiEnabled={ansiEnabled}
+        onToggleAnsi={toggleAnsi}
+        wordWrap={wordWrap}
+        onToggleWrap={toggleWrap}
+        showLineNumbers={showLineNumbers}
+        onToggleLineNumbers={toggleLineNumbers}
+        showTimestamps={showTimestamps}
+        onToggleTimestamps={toggleTimestamps}
+        tsFormat={tsFormat}
+        onPickTimestampFormat={pickTimestampFormat}
+      />
+
+      {showBanner ? (
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-2 border-b px-2 py-1 text-[length:var(--type-meta)]",
+            palette.border,
+            palette.toolbarBgMuted,
+          )}
+        >
+          {connection === "error" ? (
+            <AlertTriangle className={cn("h-3.5 w-3.5 shrink-0", palette.textError)} />
+          ) : (
+            <Info className={cn("h-3.5 w-3.5 shrink-0", palette.textTertiary)} />
+          )}
+          <span
+            className={cn(
+              "shrink-0 font-medium",
+              connection === "error" ? palette.textError : palette.textSecondary,
+            )}
+          >
+            {connection === "error" ? "Log stream error" : "Log stream ended"}
+          </span>
+          {connection === "error" && streamError ? (
+            <span className={cn("min-w-0 flex-1 truncate", palette.textSecondary)} title={streamError}>
+              {streamError}
+            </span>
+          ) : (
+            <span className="flex-1" />
+          )}
+          <button
+            type="button"
+            onClick={reconnect}
+            className={cn(
+              "shrink-0 rounded border px-2 py-0.5 transition-colors",
+              palette.borderLight,
+              palette.textSecondary,
+              palette.hoverText,
+              palette.hoverBg,
+            )}
+          >
+            Reconnect
+          </button>
+        </div>
       ) : null}
 
       {isLoading ? (
@@ -700,6 +965,10 @@ export function LogsViewer({
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollRef}
+            role="log"
+            aria-live="off"
+            aria-label={`Log output: ${namespace}/${pod} ${container}`}
+            aria-describedby={logHelpId}
             className={cn("h-full selectable overflow-auto py-1 font-mono", palette.textPrimary)}
             style={{ fontSize: logFontSize, lineHeight: `${logLineHeight}px` }}
             onScroll={(event) => {
@@ -726,9 +995,7 @@ export function LogsViewer({
                   >
                     <LogGroupItem
                       group={group}
-                      searchQuery={search.mode === "hide" ? "" : search.query}
-                      searchIsRegex={search.isRegex}
-                      searchIsCaseSensitive={search.isCaseSensitive}
+                      search={search.mode === "hide" ? undefined : searchHighlight}
                       showTimestamp={showTimestamps}
                       tsFormat={tsFormat}
                       ansiEnabled={ansiEnabled}
@@ -739,6 +1006,8 @@ export function LogsViewer({
                       onFilterValue={filterByValue}
                       isStackExpanded={expandedStacks.has(group.head.id)}
                       onToggleStack={toggleStack}
+                      lineNumber={showLineNumbers ? virtualRow.index + 1 : undefined}
+                      onContextMenu={openLineMenu}
                     />
                   </div>
                 );
@@ -762,46 +1031,86 @@ export function LogsViewer({
           palette.textTertiary,
         )}
       >
-        <span
-          className={cn(
-            "h-1.5 w-1.5 shrink-0 rounded-full",
-            connection === "streaming"
-              ? "bg-status-success-fill"
-              : connection === "error"
-                ? "bg-status-error-fill"
-                : connection === "ended" || connection === "paused"
-                  ? "bg-theme-text-disabled"
-                  : "animate-pulse bg-status-warning-fill",
-          )}
-        />
-        <span className="shrink-0">
-          {connection === "streaming"
-            ? "Streaming"
-            : connection === "error"
-              ? "Stream error"
-              : connection === "ended"
-                ? "Stream ended"
-                : connection === "paused"
-                  ? "Paused"
-                  : "Connecting"}
-        </span>
-        {streamError && buffer.entries.length > 0 ? <span className={cn("truncate", palette.textError)}>{streamError}</span> : null}
         <span className="shrink-0">{displayEntries.length.toLocaleString()} shown</span>
         {buffer.retainedLineCount > displayEntries.length ? (
           <span className="shrink-0">{buffer.retainedLineCount.toLocaleString()} buffered</span>
         ) : null}
         {search.query ? <span className="shrink-0">{search.matchCount.toLocaleString()} matches</span> : null}
         <span className="ml-auto truncate font-mono">
-          {connection === "paused"
-            ? "Stream stopped — buffered lines kept"
-            : buffer.missingLineCount > 0
-              ? "Older lines were dropped from the buffer"
-              : buffer.isFollowing
-                ? "Following output"
-                : "Scroll paused — jump to end to follow"}
+          {connection === "error"
+            ? "Stream error — Reconnect to retry"
+            : connection === "ended"
+              ? previous
+                ? "Previous instance snapshot ended"
+                : "Stream ended — Reconnect to continue"
+              : connection === "paused"
+                ? "Stream stopped — buffered lines kept"
+                : buffer.missingLineCount > 0
+                  ? "Older lines were dropped from the buffer"
+                  : buffer.isFollowing
+                    ? "Following output"
+                    : "Scroll paused — jump to end to follow"}
         </span>
       </div>
       </div>
+
+      <ContextMenu
+        open={Boolean(lineMenu)}
+        x={lineMenu?.x ?? 0}
+        y={lineMenu?.y ?? 0}
+        onClose={closeLineMenu}
+        width={268}
+      >
+        {lineMenu ? (
+          <>
+            <MenuItem
+              icon={<Copy className="h-3.5 w-3.5" />}
+              onClick={() => {
+                copyText(stripAnsi(lineMenu.entry.content), "Log line copied");
+                closeLineMenu();
+              }}
+            >
+              Copy line
+            </MenuItem>
+            <MenuItem
+              icon={<Copy className="h-3.5 w-3.5" />}
+              onClick={() => {
+                copyLineWithTimestamp(lineMenu.entry);
+                closeLineMenu();
+              }}
+            >
+              Copy with timestamp
+            </MenuItem>
+            {menuSelection ? (
+              <>
+                <MenuSeparator />
+                <MenuItem
+                  icon={<Search className="h-3.5 w-3.5" />}
+                  onClick={() => searchMenuSelection("highlight")}
+                >
+                  Search “{menuSelection.length > 32 ? `${menuSelection.slice(0, 32)}…` : menuSelection}”
+                </MenuItem>
+                <MenuItem
+                  icon={<FilterIcon className="h-3.5 w-3.5" />}
+                  onClick={() => searchMenuSelection("only")}
+                >
+                  Only matching “{menuSelection.length > 24 ? `${menuSelection.slice(0, 24)}…` : menuSelection}”
+                </MenuItem>
+              </>
+            ) : null}
+            <MenuSeparator />
+            <MenuItem
+              icon={<Copy className="h-3.5 w-3.5" />}
+              onClick={() => {
+                copyVisible();
+                closeLineMenu();
+              }}
+            >
+              Copy all shown lines
+            </MenuItem>
+          </>
+        ) : null}
+      </ContextMenu>
     </LogPaletteContext.Provider>
   );
 }

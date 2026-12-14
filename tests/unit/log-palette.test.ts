@@ -7,18 +7,21 @@ import {
 } from "../../src/renderer/features/resource-details/logs/log-palette";
 
 describe("resolveLogPalette", () => {
-  it("keeps the theme surface but restores the vivid level ramp", () => {
+  it("keeps the theme surface, the vivid error ramp and a theme-tinted INFO", () => {
     const dark = resolveLogPalette(true);
     expect(dark.containerBg).toBe(LOG_PALETTE_THEME.containerBg);
     expect(dark.textPrimary).toBe(LOG_PALETTE_THEME.textPrimary);
     expect(dark.levelTextError).toBe(LOG_PALETTE_DARK.levelTextError);
-    expect(dark.levelTextInfo).toBe(LOG_PALETTE_DARK.levelTextInfo);
+    // INFO mixes the level blue with --color-brand at use time.
+    expect(dark.levelTextInfo).toBe("log-info-text");
+    expect(dark.levelBadgeInfo).toContain("log-info-surface");
+    expect(dark.levelActiveInfo).toContain("log-info-border");
     expect(dark.levelBadgeError).toBe(LOG_PALETTE_DARK.levelBadgeError);
 
     const light = resolveLogPalette(false);
     expect(light.containerBg).toBe(LOG_PALETTE_THEME.containerBg);
     expect(light.levelTextError).toBe(LOG_PALETTE_LIGHT.levelTextError);
-    expect(light.levelTextInfo).toBe(LOG_PALETTE_LIGHT.levelTextInfo);
+    expect(light.levelTextInfo).toBe("log-info-text");
     expect(light.colorScheme).toBe("light");
   });
 

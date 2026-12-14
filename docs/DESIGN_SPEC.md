@@ -152,8 +152,12 @@ editors are `no-drag`, so selection, scrolling and editing keep working.
   **Layout & position** with the other layout choices.
 - The rail has **10 slots per page** and shows favourite clusters only, like
   Freelens. Open clusters live in the top cluster-tab strip. Favourite tiles can
-  be dragged to reorder them (persisted in `hotbarOrder`); empty slots open the
-  catalog.
+  be dragged to reorder them (persisted in `hotbarOrder`). Clicking an **empty
+  slot** opens a picker of currently open cluster tabs — one click puts that
+  cluster into the slot (and marks it favourite), and the last item is **Open
+  cluster catalog**; if no cluster tab is open it opens the catalog instead.
+  The picker is a `ContextMenu` anchored beside the
+  slot, with each tab's cluster colour.
 - **Pages** follow Freelens' multiple hotbars: favourites that do not fit flow
   into the following pages automatically, so no favourite is ever lost. A
   favourite added from the catalog is placed on the **active page** (first free
@@ -656,9 +660,18 @@ gradients except the catalog hero background and cluster avatar tiles.
   the `--btn-*` state tokens (`tokens.css`), and a disabled button carries
   explicit disabled tokens (`--bg-disabled` + `--text-disabled`, opacity 1) —
   never a faded hover. Ghost buttons hover with the ink-alpha
-  `--overlay-hover` so they tint whatever surface they sit on.
-- **Segmented control** (`Segmented`): an inset track with equal buttons, the
-  active one raised onto the surface with a hairline shadow. Use it for
+  `--overlay-hover` so they tint whatever surface they sit on. A button whose
+  menu is open keeps the hover look via `data-menu-open="true"` (Menu marks its
+  anchor; `Button menuOpen` sets it directly). `Button loading` overlays a
+  three-dot spinner, hides the label and blocks click/Enter/Space without
+  switching to the disabled palette. An icon-only `Button` (`size="icon"`) is
+  typed to require `aria-label` or `aria-labelledby`. Outline icons use one
+  stroke weight (`--icon-stroke: 1.75`, applied by `svg.lucide`); status glyphs
+  keep an inline thicker stroke. Keycaps (`.kbd`) invert on light themes:
+  dark key, light legend.
+- **Segmented control** (`Segmented`): an inset track with equal buttons and
+  one sliding thumb (measured from the real DOM) under the active option; the
+  thumb transition is disabled under reduced motion. Use it for
   two-to-four mutually exclusive display choices
   (usage range); use `ChoiceCards` only where each option needs a description.
 - **Segment bars** (`SegmentBar`): a stacked status split with the value inside
@@ -703,7 +716,16 @@ gradients except the catalog hero background and cluster avatar tiles.
   opaque sticky header are enough. Use **`overflow-clip`, not `overflow-hidden`**
   on a rounded dialog: Chromium can drop the masked layer when the native colour
   chooser opens over it, which leaves an empty dialog until it closes.
-- **Tooltips**: portal, 260ms delay, 11px, max 320px.
+- **Tooltips**: top-layer panel (Popover API) with anchored flip/clamp, 260ms
+  cold delay, 60ms warm delay for 400ms after a tooltip just closed, 11px, max
+  320px. Keyboard focus opens immediately; `aria-describedby` is added only
+  while visible.
+- **Toasts**: tone per outcome, Copy for errors, and one optional inline action
+  (Open/Retry) that stays reachable for 8s; errors wait for dismissal.
+- **Accessibility**: Settings → Accessibility toggles app-level reduce motion,
+  larger chrome targets, underlined links and high contrast through `data-*`
+  attributes on `<html>`; they compose with the OS `prefers-reduced-motion` /
+  `forced-colors` support rather than replacing it.
 - **Empty/error states**: honest text, retry action where possible.
 
 ### 3.5 Resource browser composition
@@ -877,10 +899,18 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   Metrics/Logs tabs.
 - **Overview** — kind-specific summary. Pods: phase, node, IPs, QoS, service
   account, containers (image, readiness, restarts, requests/limits, ports),
-  a **Ports** table where clicking the port number starts an automatic local
-  forward (random local port 30000–65355) and the Forward button opens the custom-port dialog, conditions, volumes, scheduling
-  (node selector, tolerations and affinity rendered as aligned rows, not raw
-  overflowing JSON). Workloads: replicas, rollout state, conditions, container
+  a **Ports** list (container · port · protocol · name · Forward) where clicking
+  the port number starts an automatic local
+  forward (random local port 30000–65355) and the Forward button opens the custom-port dialog, conditions, volumes, **volume mounts** and scheduling
+  (node selector and affinity rendered as aligned rows, not raw
+  overflowing JSON; **Tolerations** use the same Related-style list as the
+  node's Taints — effect badge, `key=value`/`*` in mono, operator on the right
+  and one explanatory line). Volumes, volume mounts and ports render as that
+  same one-container/hairline-row list (never as a stack of separate cards), and
+  key/value blocks (`PropertyList`/`Property`) follow it across every kind,
+  custom resources included. A volume row shows its type once, on the right;
+  a volume-mount chip opens the backing ConfigMap/Secret/PVC (never scrolls the
+  drawer), and volumes that nothing mounts say so in place. Workloads: replicas, rollout state, conditions, container
   template, and a Scale + Pause/Resume action row (Radar places Scale in the
   Status section). Node: see the Node bullet below. Plus Services, Ingresses,
   ConfigMap/Secret (with explicit reveal), storage, CRDs, HPA, Jobs (with
@@ -904,9 +934,16 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   follow; CPU/memory are not repeated there),
   **Pods on this node** (collapsed by default; live `spec.nodeName` list with
   status badges, first 30 then “Show all”, click opens the Pod, count in the
-  header; the filter input appears only when the section is open),
-  Platform (instance type, zone, region, node pool, machine family — only when
-  those labels exist), Taints and Conditions. Cordon/Uncordon, Drain and
+  header; the filter input appears only when the section is open; the header’s
+  **View pods on node** button switches to the Pods table with a clearable
+  `Node` filter for this node),
+  **Taints** and Platform (instance type, zone, region, node pool, machine
+  family — only when those labels exist). Taints sit directly after the
+  pods-on-node block and render as a visible Related-style list (never behind a
+  tooltip): one row per taint with an
+  effect badge (`NoSchedule` amber, `NoExecute` red, `PreferNoSchedule`
+  neutral), `key` + `=value` in mono, the `timeAdded` age on the right and one
+  explanatory line under the list. Cordon/Uncordon, Drain and
   **Debug shell** stay in the drawer's kind-action row (and the row menu).
 - **Permissions via ServiceAccount** — Radar's reverse-lookup section at the
   bottom of Pod and workload Overviews: `Permissions via ServiceAccount: <name>`
@@ -1051,7 +1088,38 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   tab open for the next hop. This is a resource-scoped map, not a cluster-wide
   topology.
 - **Logs** — available for **Pods only**; container, tail, follow, previous,
-  timestamps, search, copy, download, clear. The viewer follows Radar's log
+  timestamps, search, copy, download, clear. Search occupies its own row under
+  the toolbar: the timestamp toggle and an icon-only format picker, the three
+  modes, then the Radar `SearchInput` field (magnifier + `⌘F` keycap, about 60%
+  of the row, not stretched to the edge), with regex and case as buttons inside
+  it, then the `N / M` counter with the match arrows. Timestamps are off by
+  default. The three mode buttons are icon-only. The field takes focus when the
+  Logs surface opens, so typing narrows the stream at once. Search highlights
+  stay inside the chosen structured format, and **Raw** is token-coloured like
+  Compact instead of one flat level colour (string values stay plain), and
+  error/fatal lines tint their keys and structural tokens with the theme's
+  error colour.
+  **Hide ANSI colours** also drops that text highlighting — tokens and the
+  level tint become the plain text colour, while level badges stay semantic.
+  Match arrows jump instantly and never drop a rapid press. The search row
+  leads with **Display**, then the structured-mode group and a tone-coloured
+  stream-state icon (tooltip explains Live / paused / stopped / ended / error);
+  a stream error or unexpected end raises a banner with **Reconnect**. The
+  Follow toggle reads Following/Paused. The Display menu holds Show timestamps,
+  the timestamp format, stack grouping, ANSI, line numbers (off by default) and
+  the log font size stepper; word wrap is a dedicated button after the
+  stream-state icon. A **Time range** picker (All time / 5m / 15m / 1h) sits by
+  Tail lines (Kubernetes `sinceSeconds`); Alt+click solos a level; the download
+  action offers shown vs all buffered lines. The log area is `role="log"`, and
+  the match counter is announced politely. Structured keys take the row's level colour in raw and expanded
+  alike (error red, warn amber, info blue, debug muted) and string values stay
+  plain in both. Right-clicking a line copies or searches, `F3` walks matches,
+  and literal search accepts several terms plus `-exclusions` that remove those
+  lines from the view. Every toolbar control carries a shared
+  `Tooltip`.
+  The INFO level is mixed a little toward the theme accent (`.log-info-*`), so
+  the ramp belongs to the palette while errors/warnings stay vivid. The viewer
+  follows Radar's log
   surface: each line is parsed into an RFC3339 timestamp (hidden behind a
   timestamp toggle with Local/UTC/ISO/Relative/Epoch formats), the message, and
   a level. Level chips (`ERR`, `WARN`, `INFO`, `DBG`, `OTHER`) carry record
@@ -1072,7 +1140,9 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
   secret/configMap/field references. Ref badges have an eye that fetches the
   referenced ConfigMap/Secret and shows the decoded value inline (no navigation).
 - **ConfigMap / Secret** — the resource name and key count sit above the value
-  table, each key is stacked over its value (not side by side), values render in
+  list, each key is stacked over its value (not side by side) inside one
+  bordered Related-style list (a hairline row per key, not a card per key),
+  values render in
   a line-number gutter, and a type header shows `type`/`kind`, key counts and
   size. Secret values
   are decoded for editing and encoded back on save; add/remove keys with a merge
@@ -1091,7 +1161,7 @@ footer 28px : loaded count · apiVersion/kind · CRD/built-in · visible / accen
 
 - A Pod action opens a start dialog (random local port 30000–65355 by default, pod port), creates a
   loopback listener and tunnels through the Kubernetes WebSocket
-  port-forward protocol. The ports table exposes one-click Forward buttons.
+  port-forward protocol. The ports list exposes one-click Forward buttons.
 - The start dialog has an **Open in browser** checkbox (on by default, stored as
   `settings.portForwardOpenBrowser`): on start the system browser opens
   `http://127.0.0.1:<localPort>`. The one-click Forward action honours the same

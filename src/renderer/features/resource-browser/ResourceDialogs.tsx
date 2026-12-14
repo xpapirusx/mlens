@@ -121,9 +121,10 @@ export function ConfirmActionDialog({
           <Button
             variant={danger ? "danger" : "primary"}
             onClick={onConfirm}
-            disabled={busy || (Boolean(acknowledgeLabel) && !acknowledged)}
+            loading={busy}
+            disabled={Boolean(acknowledgeLabel) && !acknowledged}
           >
-            {busy ? "Working…" : confirmLabel}
+            {confirmLabel}
           </Button>
         </>
       }

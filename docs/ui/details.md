@@ -29,6 +29,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   tooltips per segment; the component is the shared `SegmentBar`
   (`design-system/components/SegmentBar.tsx`) also used by the cluster
   overview's Nodes-ready card.
+  The header also carries **View pods on node**: it selects the Pods kind and
+  pins a `Node` column filter for this node (`filters: { node: [name] }`),
+  clearing the Pod search and Problems toggle first and unhiding the Node
+  column, so the table scope is exactly the node. The chip stays in the table
+  toolbar and can be removed to see every pod; a toast confirms the scope.
 - Node **Capacity** is collapsed by default and sits after **Resource usage**.
   It lists Pods, Ephemeral storage and every other
   `status.capacity`/`status.allocatable` key (GPU and other extended resources,
@@ -78,8 +83,52 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   go back to a monolithic `text` string (concat + `.slice(-1_500_000)` per
   flush) or an unvirtualized `records.map` — chatty containers used to freeze
   the tab on ~30k DOM rows. While the focused pane shows the Logs tab,
-  `⌘F`/`Ctrl+F` opens **Find in logs** (the table search yields that shortcut);
-  Enter/Shift+Enter walk the matches. The viewer is Radar's: level chips with
+  `⌘F`/`Ctrl+F` focuses **Find in logs** (the table search yields that
+  shortcut); Enter/Shift+Enter walk the matches. All search controls live on
+  one dedicated row under the toolbar: the timestamp toggle and the icon-only
+  format picker, the modes (Highlight / Only matching / Hide matching), the
+  search field (about 60% of the row, capped so the match arrows never wrap),
+  then the `N / M` counter with ↑/↓. Regex and case are buttons **inside** the
+  field, like the resource-list search; the three mode buttons are icon-only.
+  Timestamps are off by default. The field takes focus when the Logs surface
+  opens (first activation only), so the reader can type immediately. Search
+  matches are highlighted inside the **active** structured format
+  (compact/expanded/raw) instead of forcing the line back to raw text, and the
+  raw format keeps the same scheme as the expanded tree: keys take the row's
+  level tone, numbers and booleans keep their type colours, and string values
+  stay plain white (`RawStructuredLine`). Hiding ANSI
+  colours also drops the viewer's own text
+  highlighting: tokens and the level tint go to the plain text colour (the
+  level badges stay semantic). Match navigation scrolls
+  instantly and reads the current index from a ref, so rapid ↑/↓ presses never
+  drop a step. The search row leads with **Display**, then the structured-mode
+  group and a small tone-coloured stream-state icon (`Live`, view paused,
+  `Stream stopped/ended/error`, tooltip explains each); the source stays in the
+  tab title and the container selector, so there is no extra source strip. The Follow toggle reads
+  **Following / Paused** and the footer keeps counts without repeating the
+  state. A stream error (or an unexpected end) raises an inline banner with the
+  reason and **Reconnect**; a previous-instance snapshot only reports that it
+  ended. The **Display** menu holds **Show timestamps**, the timestamp format,
+  the reading switches (stack grouping, ANSI, **line numbers**, off by default)
+  and the **font size** stepper (−/+, 11–18, shared with Settings); its icon
+  shows a dot when a non-default option is on. **Word wrap** keeps its own
+  button right after the stream-state icon. Next to **Tail lines** the **Time
+  range** picker (All time / 5m / 15m / 1h) maps to Kubernetes `sinceSeconds`
+  and reopens the stream. **Alt+click** on a level chip shows only that level;
+  Alt+click again restores every level. The download button is a menu:
+  **Download shown** vs **Download all buffered**. The log area is `role="log"`
+  with a source label and a screen-reader hint for ⌘F/F3; the match counter is a
+  polite live region. Structured keys take the row's level colour (error red,
+  warn amber, info blue, debug/unknown muted) in raw and expanded alike, and
+  string values stay plain white in both. Right-clicking a line opens
+  copy/search actions (copy line, copy with timestamp, search or only-match a
+  selection, copy all shown).
+  `F3`/`Shift+F3` walk the matches, the search row adds **Clear filters** and a
+  **Recent searches** menu, and a literal query is split into include terms
+  (all must match) and `-excluded` terms — quoted phrases stay together, only
+  include terms are highlighted, and `-excluded` lines are hidden from the
+  rendered set (grep -v / Stern semantics). Every logs toolbar control uses the
+  shared `Tooltip`, not a native `title`. The viewer is Radar's: level chips with
   counts, structured JSON/logfmt/zap-console summaries (level, logger, message,
   expandable JSON fields), ANSI, timestamp formats, stack grouping (including
   blank-line-separated Go frames), and a frozen reading window when the user
@@ -149,7 +198,11 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   a clickable **Namespace** (opens the Namespace details) and an **Age** toggle
   between relative and absolute time.
 - Details → **Specification / Status** fields render as rows in one bordered
-  Related-style list (key column, value, hover, copy); a nested object/array
+  Related-style list (key column, value, hover, copy); the shared primitive is
+  `PropertyList`/`Property` in `DetailSections.tsx` — a rounded container with
+  hairline dividers and a hover tint, used by every Overview (Pods, workloads,
+  Nodes, custom resources) so key/value content reads identically across kinds.
+  A nested object/array
   expands into a `card-inner` with `YamlValue` (the `yaml` serializer,
   `lineWidth: 0`), not a JSON pre or a recursive ad-hoc tree. Status values in
   Related rows, the details header and Overview status properties render

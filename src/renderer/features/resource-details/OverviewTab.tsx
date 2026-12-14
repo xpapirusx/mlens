@@ -592,9 +592,6 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       mountsByVolume.set(mount.name, list);
     });
   });
-  const jumpTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ block: "center" });
-  };
   const claimNames = [
     ...new Set(
       volumes
@@ -781,10 +778,19 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 );
                 const envKeyWidth = `max(10ch, min(${envKeyLength + 1}ch, 82%))`;
                 return (
-                  <div key={container.name} className="card-inner">
-                    <div className="mb-1 font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{container.name}</div>
+                  <div
+                    key={container.name}
+                    className="overflow-hidden rounded-md border border-theme-border-subtle bg-theme-base"
+                  >
+                    <div className="border-b border-theme-border-subtle px-2.5 py-1.5 font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">
+                      {container.name}
+                    </div>
+                    <div className="divide-y divide-theme-border-subtle">
                     {envFrom.map((entry, index) => (
-                      <div key={`from-${index}`} className="flex flex-wrap items-center gap-2 py-0.5 text-[length:var(--type-chrome)]">
+                      <div
+                        key={`from-${index}`}
+                        className="flex flex-wrap items-center gap-2 px-2.5 py-1 text-[length:var(--type-chrome)] transition-colors hover:bg-overlay-hover"
+                      >
                         <span className="shrink-0 text-theme-text-tertiary" style={{ width: envKeyWidth }}>envFrom</span>
                         <EnvReference
                           clusterId={clusterId}
@@ -807,7 +813,10 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                                 ? `resource ${entry.valueFrom.resourceFieldRef.resource}`
                                 : undefined;
                       return (
-                        <div key={entry.name} className="flex items-start gap-2 py-0.5 text-[length:var(--type-chrome)]">
+                        <div
+                          key={entry.name}
+                          className="flex items-start gap-2 px-2.5 py-1 text-[length:var(--type-chrome)] transition-colors hover:bg-overlay-hover"
+                        >
                           <span className="shrink-0 break-all font-mono text-[length:var(--type-meta)] text-theme-text-tertiary" style={{ width: envKeyWidth }} title={entry.name}>
                             {entry.name}
                           </span>
@@ -840,6 +849,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 );
               })}
@@ -861,30 +871,37 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         return (
           <DetailSection title="Ports" icon={<Network />} count={ports.length}>
             <div className="overflow-hidden rounded-md border border-theme-border">
-              <div className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] gap-2 border-b border-theme-border bg-theme-base px-2 py-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                <span>Container</span>
-                <span>Name</span>
-                <span>Port</span>
-                <span>Protocol</span>
-                <span />
-              </div>
               {ports.map((port, index) => (
                 <div
                   key={`${port.container}-${port.port}-${index}`}
-                  className="grid grid-cols-[1fr_1.2fr_90px_90px_110px] items-center gap-2 border-b-subtle px-2 py-1.5 text-[length:var(--type-chrome)] last:border-0"
+                  className="flex items-center gap-2 border-t border-theme-border-subtle px-2 py-1.5 text-[length:var(--type-chrome)] transition-colors first:border-t-0 hover:bg-overlay-hover"
                 >
-                  <span className="truncate font-mono text-theme-text-secondary">{port.container}</span>
-                  <span className="truncate text-theme-text-secondary">{port.name ?? "—"}</span>
+                  <span
+                    className="w-24 shrink-0 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary"
+                    title={port.container}
+                  >
+                    {port.container}
+                  </span>
                   <button
                     type="button"
-                    className="justify-self-start font-mono text-accent-text hover:underline"
+                    className="shrink-0 font-mono text-[length:var(--type-body)] text-accent-text hover:underline"
                     title="Start an automatic local port forward"
                     onClick={() => onQuickPortForward?.(port.port)}
                   >
                     {port.port}
                   </button>
-                  <span className="badge-sm badge-protocol">{port.protocol}</span>
-                  <Button size="xs" variant="ghost" onClick={() => onPortForward?.(port.port)}>
+                  <span className="badge-sm badge-protocol shrink-0">{port.protocol}</span>
+                  {port.name ? (
+                    <span className="min-w-0 flex-1 truncate text-theme-text-secondary">{port.name}</span>
+                  ) : (
+                    <span className="flex-1" />
+                  )}
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="shrink-0"
+                    onClick={() => onPortForward?.(port.port)}
+                  >
                     <Plug className="h-3 w-3" />
                     Forward
                   </Button>
@@ -904,9 +921,9 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       </DetailSection>
       <PodSecuritySection pod={object} />
       <DetailSection title="Volumes" icon={<Database />} defaultOpen={false}>
-        <div className="space-y-1.5">
+        <div className="overflow-hidden rounded-md border border-theme-border">
           {(object.spec?.volumes ?? []).length === 0 ? (
-            <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No volumes.</div>
+            <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">No volumes.</div>
           ) : (
             volumes.map((volume, volumeIndex) => {
               const namespace = object.metadata?.namespace as string | undefined;
@@ -919,21 +936,18 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               const projectedSources = (volume.projected?.sources ?? []) as Array<Record<string, any>>;
               const mountedBy = mountsByVolume.get(volume.name) ?? [];
               const imageReference = volume.image?.reference as string | undefined;
-              const label = volume.configMap
-                ? `configMap/${volume.configMap.name}`
-                : volume.secret
-                  ? `secret/${volume.secret.secretName}`
-                  : volume.persistentVolumeClaim
-                    ? `pvc/${volume.persistentVolumeClaim.claimName}`
-                    : volume.emptyDir
-                      ? "emptyDir"
-                      : volume.hostPath
-                        ? `hostPath ${volume.hostPath.path}`
-                        : volume.projected
-                          ? "projected"
-                          : imageReference
-                            ? "image"
-                            : Object.keys(volume).find((key) => key !== "name") ?? "–";
+              // The type badge already names the volume kind; the line to its
+              // right carries only data that badge does not (path, driver,
+              // server, size limit) so the type never prints twice.
+              const detail = volume.hostPath
+                ? String(volume.hostPath.path ?? "")
+                : volume.nfs
+                  ? `${volume.nfs.server ?? ""}:${volume.nfs.path ?? ""}`
+                  : volume.csi
+                    ? String(volume.csi.driver ?? "")
+                    : volume.emptyDir?.sizeLimit
+                      ? `sizeLimit ${volume.emptyDir.sizeLimit}`
+                      : "";
               const link = (kind: string, name: string, text: string) => (
                 <button
                   type="button"
@@ -951,7 +965,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                 <div
                   key={volume.name}
                   id={`volume-${anchor}-${volumeIndex}`}
-                  className="card-inner"
+                  className="border-t border-theme-border-subtle px-2 py-1.5 transition-colors first:border-t-0 hover:bg-overlay-hover"
                 >
                   <div className="flex flex-wrap items-center gap-2 text-[length:var(--type-body)]">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-theme-border-subtle bg-theme-surface text-theme-text-tertiary">
@@ -960,7 +974,6 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                     <span className="min-w-0 max-w-[14rem] truncate font-mono text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                       {volume.name}
                     </span>
-                    <span className="badge-sm status-unknown shrink-0">{volumeType(volume)}</span>
                     {imageReference ? (
                       <span
                         className="badge-sm status-info max-w-[18rem] shrink-0 truncate font-mono"
@@ -1007,28 +1020,28 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                             ) : null,
                           )}
                         </span>
-                      ) : (
-                        <span className="truncate text-theme-text-secondary">{label}</span>
-                      )}
+                      ) : detail ? (
+                        <span className="min-w-0 truncate font-mono text-theme-text-secondary" title={detail}>
+                          {detail}
+                        </span>
+                      ) : null}
                     </span>
+                    <span className="badge-sm status-unknown ml-auto shrink-0">{volumeType(volume)}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8 text-[length:var(--type-meta)]">
                     {mountedBy.length ? (
                       <>
                         <span className="uppercase tracking-[0.04em] text-theme-text-disabled">Mounted by</span>
                         {mountedBy.map((mount) => (
-                          <button
+                          <span
                             key={mount.id}
-                            type="button"
-                            onClick={() => jumpTo(mount.id)}
-                            title={`Show ${mount.container} mount at ${mount.path}`}
-                            className="max-w-full truncate rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 font-mono text-theme-text-secondary transition-colors hover:border-theme-border hover:text-theme-text-primary"
+                            className="max-w-full truncate rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 font-mono text-theme-text-secondary"
                           >
                             {mount.container}
                             {mount.init ? " · init" : ""}{" "}
                             <span className="text-theme-text-tertiary">→ {mount.path}</span>
                             {mount.readOnly ? <span className="ml-1 text-theme-text-disabled">ro</span> : null}
-                          </button>
+                          </span>
                         ))}
                       </>
                     ) : (
@@ -1065,13 +1078,19 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
             count={mountCount}
           >
             {mountCount === 0 ? (
-              <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No volume mounts.</div>
+              <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">No volume mounts.</div>
             ) : (
-              <div className="space-y-2">
+              <div className="overflow-hidden rounded-md border border-theme-border">
                 {containers
                   .filter((entry) => (entry.container.volumeMounts ?? []).length > 0)
-                  .map(({ container, init }) => (
-                    <div key={`${init ? "init" : "app"}-${container.name}`}>
+                  .map(({ container, init }, groupIndex) => (
+                    <div
+                      key={`${init ? "init" : "app"}-${container.name}`}
+                      className={cn(
+                        "px-2 py-1.5 transition-colors hover:bg-overlay-hover",
+                        groupIndex > 0 && "border-t border-theme-border-subtle",
+                      )}
+                    >
                       <div className="mb-1 flex items-center gap-2 text-[length:var(--type-meta)] font-medium text-theme-text-primary">
                         <span className="truncate font-mono text-[length:var(--type-body)]">{container.name}</span>
                         {init ? <span className="badge-sm status-unknown">init</span> : null}
@@ -1079,19 +1098,25 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                       <div className="space-y-0.5">
                         {(container.volumeMounts as Array<Record<string, any>>).map((mount) => {
                           const volumeIndex = volumeIndexByName.get(mount.name);
-                          const mountId = mountsByVolume
-                            .get(mount.name)
-                            ?.find(
-                              (entry) =>
-                                entry.container === container.name &&
-                                entry.init === init &&
-                                entry.path === mount.mountPath,
-                            )?.id;
+                          const volume = volumeIndex !== undefined ? volumes[volumeIndex] : undefined;
+                          // A mount links to the resource that backs its volume
+                          // (ConfigMap/Secret/PVC), never to the volume row: the
+                          // previous scroll jumped the drawer around without
+                          // telling the user anything.
+                          const target = volume?.configMap?.name
+                            ? { kind: "ConfigMap", name: String(volume.configMap.name) }
+                            : volume?.secret?.secretName
+                              ? { kind: "Secret", name: String(volume.secret.secretName) }
+                              : volume?.persistentVolumeClaim?.claimName
+                                ? {
+                                    kind: "PersistentVolumeClaim",
+                                    name: String(volume.persistentVolumeClaim.claimName),
+                                  }
+                                : null;
                           return (
                             <div
                               key={`${container.name}-${mount.mountPath}`}
-                              id={mountId}
-                              className="card-inner flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[length:var(--type-meta)]"
+                              className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded px-1.5 py-1 font-mono text-[length:var(--type-meta)] transition-colors hover:bg-theme-base"
                             >
                               <span
                                 className="min-w-0 flex-1 truncate text-theme-text-primary"
@@ -1099,22 +1124,30 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                               >
                                 {mount.mountPath}
                               </span>
-                              <button
-                                type="button"
-                                disabled={volumeIndex === undefined}
-                                title={
-                                  volumeIndex === undefined
-                                    ? `Volume ${mount.name} is not declared`
-                                    : `Show volume ${mount.name}`
-                                }
-                                onClick={() =>
-                                  volumeIndex !== undefined &&
-                                  jumpTo(`volume-${anchor}-${volumeIndex}`)
-                                }
-                                className="shrink-0 rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 text-accent-text transition-colors hover:border-theme-border hover:underline disabled:text-theme-text-disabled disabled:no-underline"
-                              >
-                                ← {mount.name}
-                              </button>
+                              {target ? (
+                                <button
+                                  type="button"
+                                  title={`Open ${target.kind} ${target.name}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    onNavigate(target.kind, target.name, object.metadata?.namespace);
+                                  }}
+                                  className="shrink-0 rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 text-accent-text transition-colors hover:border-theme-border hover:underline"
+                                >
+                                  ← {mount.name}
+                                </button>
+                              ) : (
+                                <span
+                                  className="shrink-0 rounded border border-theme-border-subtle bg-theme-surface px-1.5 py-0.5 text-theme-text-secondary"
+                                  title={
+                                    volumeIndex === undefined
+                                      ? `Volume ${mount.name} is not declared`
+                                      : `Volume ${mount.name} has no backing resource`
+                                  }
+                                >
+                                  ← {mount.name}
+                                </span>
+                              )}
                               {mount.subPath ? (
                                 <span className="shrink-0 text-theme-text-disabled">
                                   subPath: {mount.subPath}
@@ -1161,23 +1194,48 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         {(object.spec?.tolerations ?? []).length === 0 ? (
           <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No tolerations.</div>
         ) : (
-          <div className="space-y-1">
-            {(object.spec.tolerations as Array<Record<string, any>>).map((toleration, index) => (
-              <div
-                key={`${toleration.key ?? "*"}-${index}`}
-                className="grid grid-cols-[minmax(0,1.4fr)_84px_minmax(0,1fr)_96px] items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1 text-[length:var(--type-chrome)]"
-              >
-                <span className="truncate font-mono text-theme-text-primary" title={toleration.key}>
-                  {toleration.key ?? "*"}
-                </span>
-                <span className="text-theme-text-tertiary">{toleration.operator ?? "Equal"}</span>
-                <span className="truncate font-mono text-theme-text-secondary" title={toleration.value}>
-                  {toleration.value ?? "–"}
-                </span>
-                <span className="badge-sm status-unknown justify-self-start">{toleration.effect ?? "All"}</span>
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="overflow-hidden rounded-md border border-theme-border">
+              {(object.spec.tolerations as Array<Record<string, any>>).map((toleration, index) => {
+                const effect = String(toleration.effect ?? "All");
+                return (
+                  <div
+                    key={`${toleration.key ?? "*"}-${index}`}
+                    className={cn(
+                      "flex items-center gap-2 px-2 py-1.5",
+                      index > 0 && "border-t border-theme-border-subtle",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "badge-sm shrink-0",
+                        effect === "NoExecute"
+                          ? "status-unhealthy"
+                          : effect === "NoSchedule"
+                            ? "status-degraded"
+                            : "status-neutral",
+                      )}
+                    >
+                      {effect}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-chrome)] text-theme-text-primary">
+                      {toleration.key ? toleration.key : "*"}
+                      {toleration.value !== undefined && toleration.value !== null ? (
+                        <span className="text-theme-text-secondary">={String(toleration.value)}</span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                      {toleration.operator ?? "Equal"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+              Tolerations let this pod run on nodes that carry these taints; a taint with no matching
+              toleration keeps it away.
+            </div>
+          </>
         )}
       </DetailSection>
 

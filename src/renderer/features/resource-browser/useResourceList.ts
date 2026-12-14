@@ -3,6 +3,7 @@ import type { ApiResourceInfo, KubeObject, WatchEventBatch, WatchEventPayload } 
 import { api, call, errorText } from "../../lib/api";
 import { helmRow } from "../../lib/helm";
 import { appendPage, applyWatchEvents, mergeByUid, reconcileItems } from "./list-reconcile";
+import { pollAllowed } from "../../lib/online";
 import { endPerf, startPerf } from "../../lib/perf";
 
 /**
@@ -432,16 +433,25 @@ export function useResourceList(options: {
       if (disposed) return;
       // Inactive cluster workspaces and a hidden window keep their watches but
       // pause fallback polling. Failures stretch the next interval with jitter
-      // (capped at 5 minutes) so a 429/5xx cluster is not hammered.
-      if (active && !document.hidden) void refresh(true);
+      // (capped at 5 minutes) so a 429/5xx cluster is not hammered. A machine
+      // with no network skips the tick entirely instead of timing out.
+      if (active && pollAllowed()) void refresh(true);
       const failures = Math.min(6, pollFailures.current);
       const base = refreshSeconds * 1000 * 2 ** failures;
       schedule(base * (0.85 + Math.random() * 0.3));
     };
     schedule(refreshSeconds * 1000 * (0.85 + Math.random() * 0.3));
+    // The network came back (or the machine woke up): poll immediately and
+    // forget the failure backoff.
+    const onOnline = () => {
+      pollFailures.current = 0;
+      if (active) void refresh(true);
+    };
+    window.addEventListener("online", onOnline);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
     };
   }, [resource, refresh, refreshSeconds, watchState, pollEpoch, watchEnabled, active]);
 

@@ -90,7 +90,11 @@ export function Menu({
 
   return (
     <>
-      <span ref={anchorRef} className={cn("inline-flex", wrapperClassName)}>
+      <span
+        ref={anchorRef}
+        className={cn("inline-flex", wrapperClassName)}
+        data-menu-open={open ? "true" : undefined}
+      >
         {trigger({ open, toggle: () => (open ? close() : setOpen(true)) })}
       </span>
       {(open || mounted) &&

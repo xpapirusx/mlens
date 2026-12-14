@@ -1,12 +1,14 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { FileCode, ListTree } from "lucide-react";
 import type { ResourceKey } from "@shared/types";
+import type { ApiResourceInfo } from "@shared/types";
 import { YamlEditor, type YamlEditorHandle } from "../../design-system/components/YamlEditor";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { Spinner } from "../../design-system/components/Spinner";
 import { YamlTab } from "../resource-details/YamlTab";
 import { YamlOutline } from "../resource-details/YamlOutline";
 import { useCatalogStore } from "../../stores/catalog-store";
+import { useSessionStore } from "../../stores/session-store";
 import { useResourceObject } from "../resource-details/useDetailsData";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
@@ -18,6 +20,9 @@ const BUTTON =
   "rounded-md border border-theme-border bg-theme-elevated px-2 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-40";
 const BUTTON_PRIMARY =
   "rounded-md border border-skyhook-500/50 bg-skyhook-500/15 px-2 py-0.5 text-[length:var(--type-meta)] text-accent-text transition-colors hover:bg-skyhook-500/25 disabled:opacity-40";
+
+// Stable fallback: a selector must not allocate a new array per notification.
+const EMPTY_RESOURCES: ApiResourceInfo[] = [];
 
 function documentCount(yaml: string): number {
   if (!yaml.trim()) return 0;
@@ -61,6 +66,8 @@ export function YamlDockTab({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = useResourceObject(clusterId, target ?? null, 0, active);
+  const catalogResources = useSessionStore((state) => state.sessions[clusterId]?.resources) ?? EMPTY_RESOURCES;
+  const openDetails = useSessionStore((state) => state.openDetails);
   const [yaml, setYaml] = useState(initialYaml ?? "");
   const outlineDefault = useCatalogStore((state) => state.settings?.yamlOutlineOpen ?? false);
   const [outlineOpen, setOutlineOpen] = useState(outlineDefault);
@@ -108,7 +115,10 @@ export function YamlDockTab({
     if (data.error) {
       return (
         <div className={cn("p-3", !active && "hidden")}>
-          <InlineError title="Could not load this resource" message={data.error} />
+          <InlineError
+            title={data.notFound ? "This resource no longer exists" : "Could not load this resource"}
+            message={data.notFound ? "It was deleted or replaced while the tab was open." : data.error}
+          />
         </div>
       );
     }
@@ -153,7 +163,26 @@ export function YamlDockTab({
       } else {
         const summary = results.map((entry) => `${entry.kind}/${entry.name} ${entry.action}`).join("\n");
         setLastRun(`Applied ${results.length} object${results.length === 1 ? "" : "s"} — manifest kept`);
-        toast.success(summary || "Applied");
+        const first = results[0];
+        // Open the applied object without hunting for it: resolve its
+        // apiVersion through the session's discovery catalog.
+        const action = first
+          ? {
+              label: "Open",
+              onClick: () => {
+                const match = catalogResources.find((candidate) => candidate.kind === first.kind);
+                if (!match) return;
+                openDetails(clusterId, {
+                  clusterId,
+                  apiVersion: match.apiVersion,
+                  kind: match.kind,
+                  namespace: first.namespace,
+                  name: first.name,
+                });
+              },
+            }
+          : undefined;
+        toast.success(summary || "Applied", undefined, action);
         setApplied(true);
         // Tell any mounted resource tables to refetch — the dock does not know
         // which browser is open, so the list listens for this instead.

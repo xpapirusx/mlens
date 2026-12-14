@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Box, ChevronRight, Cpu, Database, Globe, Info, Server, ShieldCheck, Tag } from "lucide-react";
+import { Box, ChevronRight, Cpu, Database, Globe, Info, ListFilter, Server, ShieldCheck, Tag } from "lucide-react";
 import type { KubeObject } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
-import { formatBytes, formatCpu, formatTimestamp, parseCpu, parseMemory, parseQuantityCount } from "../../lib/format";
+import { formatBytes, formatCpu, formatRelativeTime, formatTimestamp, parseCpu, parseMemory, parseQuantityCount } from "../../lib/format";
 import { resourceStatus, toneClass, type Tone } from "../../lib/status";
-import { ConditionsTooltip, nodeConditionSummary, nodeRoles, nodeTaints, NodeTaintsTooltip } from "../../lib/columns";
+import { ConditionsTooltip, nodeConditionSummary, nodeRoles, nodeTaints } from "../../lib/columns";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { SegmentBar } from "../../design-system/components/SegmentBar";
@@ -13,6 +13,9 @@ import { ConditionsList, DetailSection, Property, PropertyList, AgeProperty } fr
 import { CertaintyGlyph } from "../../design-system/components/CertaintyGlyph";
 import { Collapse } from "../../design-system/components/Collapse";
 import { cn } from "../../lib/cn";
+import { useSessionStore } from "../../stores/session-store";
+import { Button } from "../../design-system/components/Button";
+import { toast } from "../../design-system/components/Toast";
 import type { OverviewProps } from "./OverviewTab";
 
 type AnyObject = any;
@@ -186,12 +189,16 @@ function nodeResourceLabel(key: string): string {
 }
 
 function NodePodsSection({
+  clusterId,
+  nodeName,
   pods,
   loading,
   error,
   truncated,
   onNavigate,
 }: {
+  clusterId: string;
+  nodeName: string;
   pods: KubeObject[];
   loading: boolean;
   error: string | null;
@@ -200,6 +207,28 @@ function NodePodsSection({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
+  const selectKind = useSessionStore((state) => state.selectKind);
+  const updateKindState = useSessionStore((state) => state.updateKindState);
+
+  // The node's pod list is a snapshot; this opens the real Pods table scoped to
+  // the node with a Node column filter (clearable in the toolbar), instead of
+  // duplicating the table inside the details pane.
+  const openPodsOnNode = () => {
+    if (!clusterId || !nodeName) return;
+    selectKind(clusterId, { apiVersion: "v1", kind: "Pod" });
+    updateKindState(clusterId, "v1", "Pod", (previous) => ({
+      ...previous,
+      search: "",
+      problemsOnly: false,
+      filters: { node: [nodeName] },
+      // The filter only makes sense when the Node column is readable.
+      hiddenColumns: previous.hiddenColumns.filter((key) => key !== "node"),
+    }));
+    toast.info(
+      `Showing pods on ${nodeName}`,
+      "The Pods table is filtered by node; remove the Node filter chip to see every pod.",
+    );
+  };
   const term = query.trim().toLowerCase();
   const matching = term
     ? pods.filter((pod) => {
@@ -267,6 +296,18 @@ function NodePodsSection({
             aria-label="Filter pods by name or namespace"
             className="w-44"
           />
+        ) : null}
+        {nodeName ? (
+          <Tooltip content={`Open the Pods table filtered to ${nodeName}`} side="bottom" delay={140} wrapperClassName="shrink-0">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<ListFilter className="h-3.5 w-3.5" />}
+              onClick={openPodsOnNode}
+            >
+              View pods on node
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
       <Collapse open={open}>
@@ -589,6 +630,8 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
       </DetailSection>
 
       <NodePodsSection
+        clusterId={clusterId}
+        nodeName={nodeName}
         pods={pods}
         loading={podsLoading}
         error={podsError}
@@ -596,7 +639,52 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         onNavigate={onNavigate}
       />
 
-
+      <DetailSection title="Taints" icon={<ShieldCheck />} count={taints.length}>
+        {taints.length === 0 ? (
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No taints.</div>
+        ) : (
+          <>
+            <div className="overflow-hidden rounded-md border border-theme-border">
+              {taints.map((taint, index) => (
+                <div
+                  key={`${taint.text}-${index}`}
+                  className={cn(
+                    "flex items-center gap-2 px-2 py-1.5",
+                    index > 0 && "border-t border-theme-border-subtle",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "badge-sm shrink-0",
+                      taint.effect === "NoExecute"
+                        ? "status-unhealthy"
+                        : taint.effect === "NoSchedule"
+                          ? "status-degraded"
+                          : "status-neutral",
+                    )}
+                  >
+                    {taint.effect}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-chrome)] text-theme-text-primary">
+                    {taint.key}
+                    {taint.value !== undefined ? (
+                      <span className="text-theme-text-secondary">={taint.value}</span>
+                    ) : null}
+                  </span>
+                  {taint.timeAdded ? (
+                    <span className="shrink-0 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
+                      {formatRelativeTime(taint.timeAdded)}
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <div className="mt-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
+              Taints repel pods that do not tolerate them; NoExecute also evicts running pods.
+            </div>
+          </>
+        )}
+      </DetailSection>
 
       {hasPlatform ? (
         <DetailSection title="Platform" icon={<Tag />} defaultOpen={false}>
@@ -609,30 +697,6 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
           </PropertyList>
         </DetailSection>
       ) : null}
-
-      <DetailSection title="Taints" icon={<ShieldCheck />}>
-        {taints.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No taints.</div>
-        ) : (
-          <Tooltip
-            side="bottom"
-            wrapperClassName="w-fit"
-            content={<NodeTaintsTooltip taints={taints} />}
-          >
-            <span
-              className={`badge-sm ${
-                taints.some((taint) => taint.effect === "NoExecute")
-                  ? "status-unhealthy"
-                  : taints.some((taint) => taint.effect === "NoSchedule")
-                    ? "status-degraded"
-                    : "status-neutral"
-              }`}
-            >
-              {taints.length} taint{taints.length === 1 ? "" : "s"}
-            </span>
-          </Tooltip>
-        )}
-      </DetailSection>
     </div>
   );
 }

@@ -72,6 +72,17 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** Active log search, threaded into the structured renderers so matches stay
+ *  highlighted inside compact/expanded/raw instead of forcing raw text. */
+export interface LogSearchHighlight {
+  query: string;
+  isRegex: boolean;
+  isCaseSensitive: boolean;
+  /** Literal terms to mark; a `-term` in the query is an exclusion and does
+   *  not produce highlights. */
+  terms?: string[];
+}
+
 /**
  * Highlight search matches as an HTML string (safe for innerHTML). Literal
  * queries are escaped; regex queries fall back to a literal when invalid.
@@ -98,6 +109,45 @@ export function highlightSearchMatches(
     pattern = escapeRegExp(escapeHtml(query));
   }
   const regex = new RegExp(`(${pattern})`, flags);
+  return escaped.replace(regex, '<mark class="log-highlight">$1</mark>');
+}
+
+/** Split a literal log query into include and exclude (`-term`) tokens.
+ *  Double quotes keep a phrase together, so filtering by a value with spaces
+ *  still searches the whole phrase. */
+export interface ParsedLogQuery {
+  includes: string[];
+  excludes: string[];
+}
+
+export function splitLogQuery(query: string): ParsedLogQuery {
+  const includes: string[] = [];
+  const excludes: string[] = [];
+  const tokenRe = /"([^"]*)"|(\S+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(query)) !== null) {
+    const quoted = match[1];
+    const raw = quoted !== undefined ? quoted : match[2];
+    if (!raw) continue;
+    if (quoted === undefined && raw.startsWith("-") && raw.length > 1) {
+      excludes.push(raw.slice(1));
+    } else {
+      includes.push(raw);
+    }
+  }
+  return { includes, excludes };
+}
+
+/** Highlight every include term (or the regex) inside escaped text. */
+export function highlightLogSearch(text: string, search: LogSearchHighlight): string {
+  if (search.isRegex) {
+    return highlightSearchMatches(text, search.query, true, search.isCaseSensitive);
+  }
+  const terms = (search.terms ?? [search.query]).filter(Boolean);
+  if (terms.length === 0) return escapeHtml(text);
+  const escaped = escapeHtml(text);
+  const patterns = terms.map((term) => escapeRegExp(escapeHtml(term)));
+  const regex = new RegExp(`(${patterns.join("|")})`, search.isCaseSensitive ? "g" : "gi");
   return escaped.replace(regex, '<mark class="log-highlight">$1</mark>');
 }
 
@@ -397,6 +447,45 @@ export function unescapeJsonStrings(text: string): string {
 }
 
 const LOGFMT_PAIR_RE = /(?:^|\s)([a-zA-Z_][\w.]*)=((?:"(?:[^"\\]|\\.)*")|(?:[^\s]*))/g;
+
+export interface LogfmtToken {
+  type: "text" | "key" | "string" | "number" | "boolean" | "null";
+  value: string;
+}
+
+/**
+ * Tokenize a logfmt line without losing its original layout: the raw view
+ * colours `key`, `=` and `value` in place, the same way compact colours the
+ * parsed fields.
+ */
+export function tokenizeLogfmt(text: string): LogfmtToken[] {
+  const tokens: LogfmtToken[] = [];
+  const re = new RegExp(LOGFMT_PAIR_RE.source, "g");
+  let copied = 0;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    const key = match[1];
+    const rawValue = match[2];
+    // The pair regex consumes one leading whitespace character (or ^).
+    const keyStart = match.index + (match[0].startsWith(key) ? 0 : 1);
+    if (keyStart > copied) tokens.push({ type: "text", value: text.slice(copied, keyStart) });
+    tokens.push({ type: "key", value: key });
+    tokens.push({ type: "text", value: "=" });
+    const unquoted =
+      rawValue.startsWith('"') && rawValue.endsWith('"') ? rawValue.slice(1, -1) : rawValue;
+    const type: LogfmtToken["type"] = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(unquoted)
+      ? "number"
+      : /^(true|false)$/.test(unquoted)
+        ? "boolean"
+        : /^null$/.test(unquoted)
+          ? "null"
+          : "string";
+    tokens.push({ type, value: rawValue });
+    copied = match.index + match[0].length;
+  }
+  if (copied < text.length) tokens.push({ type: "text", value: text.slice(copied) });
+  return tokens;
+}
 
 /** Detect logfmt (`key=value` pairs covering most of the line). */
 export function isLogfmt(content: string): boolean {

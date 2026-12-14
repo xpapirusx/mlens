@@ -56,6 +56,14 @@
   --icon-sm: 0.875rem;     /* 14px */
   --icon-md: 1rem;         /* 16px */
   --icon-lg: 1.125rem;     /* 18px */
+  /* One stroke weight for lucide outline icons (CSS overrides the SVG
+     attribute); explicit thicker weights stay inline on status glyphs. */
+  --icon-stroke: 1.75;
+  /* Keyboard keycap: on light themes it is a dark key with light legend
+     (strong contrast like a physical key), on dark themes it stays subtle. */
+  --kbd-bg: light-dark(#232a36, #1b2129);
+  --kbd-text: light-dark(#f2f4f7, #939ead);
+  --kbd-border: light-dark(#12161c, #323b48);
 
   /* Spacing scale (4px base) ----------------------------------------------
      Use for new component padding/gaps; existing Tailwind spacing remains

@@ -56,6 +56,7 @@ export class LogStreams {
         follow: request.follow ?? true,
         previous: request.previous ?? false,
         tailLines: request.tailLines ?? 500,
+        sinceSeconds: request.sinceSeconds && request.sinceSeconds > 0 ? request.sinceSeconds : undefined,
         timestamps: request.timestamps ?? false,
       });
       // The stream was stopped while the request was being set up: abort now,

@@ -5,11 +5,19 @@ import { copyText } from "../../lib/clipboard";
 
 export type ToastTone = "success" | "error" | "info" | "warning";
 
+/** One inline action in a toast (Undo, Retry, Open). Kept minimal on purpose:
+ * the callback owns freshness checks, the store only holds it for the toast. */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface Toast {
   id: number;
   tone: ToastTone;
   title: string;
   message?: string;
+  action?: ToastAction;
 }
 
 interface ToastStore {
@@ -30,7 +38,8 @@ export const useToastStore = create<ToastStore>((set) => ({
     // Errors stay until dismissed: server messages are often long and need to
     // be read or copied, not chased for nine seconds.
     if (toast.tone === "error") return;
-    window.setTimeout(() => useToastStore.getState().dismiss(id), 4500);
+    // An actionable toast keeps its button reachable a little longer.
+    window.setTimeout(() => useToastStore.getState().dismiss(id), toast.action ? 8000 : 4500);
   },
   dismiss: (id) => {
     set((state) =>
@@ -46,10 +55,14 @@ export const useToastStore = create<ToastStore>((set) => ({
 }));
 
 export const toast = {
-  success: (title: string, message?: string) => useToastStore.getState().push({ tone: "success", title, message }),
-  error: (title: string, message?: string) => useToastStore.getState().push({ tone: "error", title, message }),
-  info: (title: string, message?: string) => useToastStore.getState().push({ tone: "info", title, message }),
-  warning: (title: string, message?: string) => useToastStore.getState().push({ tone: "warning", title, message }),
+  success: (title: string, message?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ tone: "success", title, message, action }),
+  error: (title: string, message?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ tone: "error", title, message, action }),
+  info: (title: string, message?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ tone: "info", title, message, action }),
+  warning: (title: string, message?: string, action?: ToastAction) =>
+    useToastStore.getState().push({ tone: "warning", title, message, action }),
 };
 
 const ICONS = {
@@ -96,6 +109,19 @@ export function ToastViewport() {
                 </div>
               ) : null}
             </div>
+            {entry.action ? (
+              <button
+                type="button"
+                className="shrink-0 rounded-md border border-theme-border bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] font-medium text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
+                onClick={() => {
+                  const action = entry.action;
+                  dismiss(entry.id);
+                  action?.onClick();
+                }}
+              >
+                {entry.action.label}
+              </button>
+            ) : null}
             {entry.tone === "error" && entry.message ? (
               <button
                 type="button"

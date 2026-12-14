@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseLogLine, parseZapConsole } from "../../src/renderer/features/resource-details/logs/log-format";
+import {
+  highlightLogSearch,
+  parseLogLine,
+  parseZapConsole,
+  splitLogQuery,
+  tokenizeLogfmt,
+} from "../../src/renderer/features/resource-details/logs/log-format";
 import {
   associateContinuations,
   detectLevel,
@@ -124,5 +130,53 @@ describe("Go stack traces", () => {
     expect(groups[0].head.id).toBe(0);
     expect(groups[0].continuations.map((entry) => entry.id)).toEqual([2, 4, 6, 8]);
     expect(groups[1].head.id).toBe(9);
+  });
+});
+
+describe("tokenizeLogfmt", () => {
+  it("keeps the original layout and types the values", () => {
+    const line = 'ts=2024-01-01 level=info msg="hello world" n=3 ok=true none=null';
+    const tokens = tokenizeLogfmt(line);
+    // Concatenating the tokens reproduces the raw line exactly.
+    expect(tokens.map((token) => token.value).join("")).toBe(line);
+    expect(tokens.filter((token) => token.type === "key").map((token) => token.value)).toEqual([
+      "ts",
+      "level",
+      "msg",
+      "n",
+      "ok",
+      "none",
+    ]);
+    expect(tokens.find((token) => token.value === "3")?.type).toBe("number");
+    expect(tokens.find((token) => token.value === "true")?.type).toBe("boolean");
+    expect(tokens.find((token) => token.value === "null")?.type).toBe("null");
+    expect(tokens.find((token) => token.value === '"hello world"')?.type).toBe("string");
+  });
+});
+
+describe("splitLogQuery", () => {
+  it("separates include terms, -exclusions and quoted phrases", () => {
+    expect(splitLogQuery('info -health "dial tcp"')).toEqual({
+      includes: ["info", "dial tcp"],
+      excludes: ["health"],
+    });
+  });
+
+  it("treats a quoted dash as an include term", () => {
+    expect(splitLogQuery('"-timeout"')).toEqual({ includes: ["-timeout"], excludes: [] });
+  });
+});
+
+describe("highlightLogSearch", () => {
+  it("marks include terms but never the excluded ones", () => {
+    const search = {
+      query: "error -timeout",
+      isRegex: false,
+      isCaseSensitive: false,
+      terms: ["error"],
+    };
+    const html = highlightLogSearch("error: timeout while reading", search);
+    expect(html).toContain('<mark class="log-highlight">error</mark>');
+    expect(html).not.toContain('<mark class="log-highlight">timeout</mark>');
   });
 });

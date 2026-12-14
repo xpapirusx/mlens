@@ -36,7 +36,7 @@ describe("nodeRoles", () => {
 });
 
 describe("nodeTaints", () => {
-  it("renders key=value:effect and key:effect", () => {
+  it("renders key=value:effect and key:effect, keeping the parts for the list", () => {
     expect(
       nodeTaints({
         spec: {
@@ -47,16 +47,42 @@ describe("nodeTaints", () => {
         },
       }),
     ).toEqual([
-      { text: "dedicated=gpu:NoSchedule", effect: "NoSchedule" },
-      { text: "node.kubernetes.io/unreachable:NoExecute", effect: "NoExecute" },
+      {
+        text: "dedicated=gpu:NoSchedule",
+        effect: "NoSchedule",
+        key: "dedicated",
+        value: "gpu",
+        timeAdded: undefined,
+      },
+      {
+        text: "node.kubernetes.io/unreachable:NoExecute",
+        effect: "NoExecute",
+        key: "node.kubernetes.io/unreachable",
+        value: undefined,
+        timeAdded: undefined,
+      },
     ]);
   });
 
   it("defaults a missing effect to All and returns an empty list", () => {
     expect(nodeTaints({ spec: { taints: [{ key: "maintenance" }] } })).toEqual([
-      { text: "maintenance:All", effect: "All" },
+      { text: "maintenance:All", effect: "All", key: "maintenance", value: undefined, timeAdded: undefined },
     ]);
     expect(nodeTaints({})).toEqual([]);
+  });
+
+  it("carries timeAdded through for the Overview list", () => {
+    expect(
+      nodeTaints({ spec: { taints: [{ key: "a", effect: "NoSchedule", timeAdded: "2026-12-01T00:00:00Z" }] } }),
+    ).toEqual([
+      {
+        text: "a:NoSchedule",
+        effect: "NoSchedule",
+        key: "a",
+        value: undefined,
+        timeAdded: "2026-12-01T00:00:00Z",
+      },
+    ]);
   });
 });
 

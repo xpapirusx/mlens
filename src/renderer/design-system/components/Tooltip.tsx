@@ -47,6 +47,13 @@ const GAP = 6;
 const ESTIMATED_WIDTH = 200;
 const ESTIMATED_HEIGHT = 36;
 
+// Moving straight from one tooltip to the next should not pay the full delay
+// again: after a tooltip closes, a new one opens warm (60ms) for a short
+// window, otherwise the normal delay applies. Shared across every Tooltip.
+const WARM_WINDOW_MS = 400;
+const WARM_DELAY_MS = 60;
+let lastTooltipHiddenAt = 0;
+
 const OPPOSITE: Record<TooltipSide, TooltipSide> = {
   top: "bottom",
   bottom: "top",
@@ -154,13 +161,15 @@ export function Tooltip({
         place();
         return;
       }
-      timer.current = window.setTimeout(place, delay);
+      const warm = performance.now() - lastTooltipHiddenAt < WARM_WINDOW_MS;
+      timer.current = window.setTimeout(place, warm ? Math.min(WARM_DELAY_MS, delay) : delay);
     },
     [clear, delay, disabled, place],
   );
 
   const hide = useCallback(() => {
     clear();
+    lastTooltipHiddenAt = performance.now();
     setPosition(null);
   }, [clear]);
 
@@ -173,12 +182,23 @@ export function Tooltip({
   }, [isOpen]);
 
   // The first pass uses estimates; remeasure once the panel is in the DOM and
-  // flip/clamp to the real size.
+  // flip/clamp to the real size. The panel is a manual popover: showing it puts
+  // the tooltip in the top layer, so it paints above dialogs, the dock and
+  // fullscreen surfaces without a z-index race. A browser without the Popover
+  // API simply renders the portal as before.
   useLayoutEffect(() => {
-    if (position) place();
+    if (!position) return;
+    const element = panel.current;
+    if (element) {
+      try {
+        if (!element.matches(":popover-open")) element.showPopover();
+      } catch {
+        // Popover API unavailable or the node is not connected yet.
+      }
+    }
+    place();
     // `content` can change the panel height while open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [position?.side, content]);
+  }, [position, content, place]);
 
   useEffect(() => {
     if (!position) return;
@@ -236,11 +256,14 @@ export function Tooltip({
             id={tooltipId}
             role="tooltip"
             aria-hidden={false}
+            popover="manual"
             className={cn(
-              "motion-tooltip pointer-events-none fixed z-[var(--z-tooltip)] max-w-xs break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[length:var(--type-chrome)] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
+              "motion-tooltip pointer-events-none fixed z-[var(--z-tooltip)] max-w-xs overflow-visible break-words rounded-md border border-theme-border bg-theme-surface px-2 py-1 text-[length:var(--type-chrome)] leading-snug text-theme-text-secondary shadow-theme-md [overflow-wrap:anywhere]",
               className,
             )}
-            style={{ left: position.left, top: position.top }}
+            // A popover is centred by the UA (inset 0 + margin auto); clear both
+            // before applying the measured coordinates.
+            style={{ inset: "auto", margin: 0, left: position.left, top: position.top }}
           >
             {typeof content === "string" ? clipTooltipText(content) : content}
           </div>,

@@ -36,6 +36,7 @@ const UI_FONT_FAMILIES = [
   "DejaVu Sans",
   "Liberation Sans",
   "FreeSans",
+  "Atkinson Hyperlegible",
   "Tinos",
   "System UI",
   "DM Mono",
@@ -545,6 +546,10 @@ export function sanitizeSettings(
   if (typeof out.fontScale === "number") {
     out.fontScale = clamp(Math.round(out.fontScale * 100) / 100, 0.5, 2);
   }
+  // Accessibility flags are plain booleans; anything else falls back to off.
+  for (const key of ["reduceMotion", "largeTargets", "underlineLinks", "highContrast"] as const) {
+    if (typeof out[key] !== "boolean") delete out[key];
+  }
   if (out.uiFontFamily && !UI_FONT_FAMILIES.includes(out.uiFontFamily)) {
     delete out.uiFontFamily;
   }
@@ -575,6 +580,17 @@ export function sanitizeSettings(
   }
   if (out.hiddenClusters) {
     out.hiddenClusters = [...new Set(out.hiddenClusters.filter((entry) => typeof entry === "string"))] as ClusterId[];
+  }
+  if (out.clusterVersions !== undefined) {
+    if (!out.clusterVersions || typeof out.clusterVersions !== "object" || Array.isArray(out.clusterVersions)) {
+      delete out.clusterVersions;
+    } else {
+      const clean: Record<string, string> = {};
+      for (const [key, value] of Object.entries(out.clusterVersions)) {
+        if (typeof value === "string" && value.length > 0 && value.length <= 64) clean[key] = value;
+      }
+      out.clusterVersions = clean;
+    }
   }
   if (out.hotbarOrder) {
     out.hotbarOrder = [...new Set(out.hotbarOrder.filter((entry) => typeof entry === "string"))] as ClusterId[];

@@ -3,13 +3,13 @@ import { contentFontScale } from "../../lib/font-size";
 import {
   ArrowUpDown,
   ChevronDown,
-  ChevronRight,
   Clock,
   Copy,
   FolderOpen,
   Globe2,
   Home,
   LogOut,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -58,7 +58,6 @@ const CATALOG_COLUMNS = [
   { key: "status", label: "Status", width: 110 },
   { key: "version", label: "Version", width: 90 },
   { key: "kubeconfig", label: "Kubeconfig", width: "minmax(160px,1fr)" },
-  { key: "namespace", label: "Namespace", width: 150 },
   { key: "lastOpened", label: "Last opened", width: 130 },
   { key: "actions", label: "Actions", width: 88 },
 ] as const;
@@ -847,7 +846,13 @@ export function CatalogPage() {
                       column.key === "actions" && "justify-end",
                     )}
                   >
-                    <span className="truncate">{column.label}</span>
+                    {column.key === "actions" ? (
+                      <Tooltip content="Cluster actions" side="bottom" delay={140}>
+                        <MoreHorizontal className="h-3.5 w-3.5" aria-label="Actions" />
+                      </Tooltip>
+                    ) : (
+                      <span className="truncate">{column.label}</span>
+                    )}
                     <div
                       role="separator"
                       aria-orientation="vertical"
@@ -880,6 +885,9 @@ export function CatalogPage() {
                 return (
                   <div
                     key={cluster.id}
+                    data-catalog-row="true"
+                    data-selected={selectedIds.has(cluster.id) ? "true" : undefined}
+                    data-favorite={isFavorite ? "true" : undefined}
                     className={cn(
                       "group relative grid cursor-pointer items-center gap-2 border-b-subtle px-3 py-2 transition-colors duration-150 last:border-0",
                       // List readability: the hovered row takes a clearly
@@ -888,7 +896,7 @@ export function CatalogPage() {
                       // stays unmistakable under the cursor.
                       selectedIds.has(cluster.id)
                         ? "selection-strong"
-                        : "hover:bg-overlay-active",
+                        : "hover:bg-theme-hover",
                       hiddenSet.has(cluster.id) && "opacity-70",
                     )}
                     style={{ gridTemplateColumns: catalogGrid }}
@@ -902,13 +910,16 @@ export function CatalogPage() {
                     }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(cluster.id)}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={() => toggleSelected(cluster.id)}
-                        className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
-                      />
+                      <Tooltip content="Select cluster" side="bottom" delay={140}>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(cluster.id)}
+                          aria-label={`Select ${cluster.name}`}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={() => toggleSelected(cluster.id)}
+                          className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
+                        />
+                      </Tooltip>
                       <div
                         className="cluster-avatar cluster-avatar-24"
                         style={{
@@ -957,8 +968,12 @@ export function CatalogPage() {
                       <span className="truncate text-[length:var(--type-chrome)] text-theme-text-secondary">{status.text}</span>
                     </div>
 
-                    <span className="font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                      {session?.info?.version ? `v${session.info.version}` : "—"}
+                    <span className="truncate font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
+                      {session?.info?.version
+                        ? `v${session.info.version}`
+                        : settings?.clusterVersions?.[cluster.id]
+                          ? `v${settings.clusterVersions[cluster.id]}`
+                          : "—"}
                     </span>
 
                     <Tooltip
@@ -972,47 +987,45 @@ export function CatalogPage() {
                       </span>
                     </Tooltip>
 
-                    <Tooltip
-                      content={cluster.defaultNamespace}
-                      side="bottom"
-                      delay={140}
-                      wrapperClassName="flex w-full min-w-0"
-                    >
-                      <span className="truncate font-mono text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                        {cluster.defaultNamespace}
-                      </span>
-                    </Tooltip>
-
                     <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
                       {recent ? formatRelativeTime(new Date(recent.openedAt).toISOString()) : "—"}
                     </span>
 
-                    <div className="flex items-center justify-end gap-0.5" onClick={(event) => event.stopPropagation()}>
-                      <button
-                        type="button"
-                        title={isFavorite ? "Remove from favorites" : "Add to favorites"}
-                        aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
-                        className={cn(
-                          "rounded p-1 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-favorite group-hover:opacity-100",
-                          isFavorite && "text-favorite opacity-100",
-                        )}
-                        onClick={() => toggleFavorite(cluster.id)}
+                    <div
+                      className="row-hover-action flex items-center justify-end gap-0.5"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Tooltip
+                        content={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        side="bottom"
+                        delay={140}
                       >
-                        <Star className={cn("h-3.5 w-3.5", isFavorite && "fill-current")} />
-                      </button>
+                        <button
+                          type="button"
+                          aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                          className={cn(
+                            "rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-favorite",
+                            isFavorite && "text-favorite",
+                          )}
+                          onClick={() => toggleFavorite(cluster.id)}
+                        >
+                          <Star className={cn("h-3.5 w-3.5", isFavorite && "fill-current")} />
+                        </button>
+                      </Tooltip>
                       <Menu
                         width={220}
                         align="end"
                         trigger={({ toggle }) => (
-                          <button
-                            type="button"
-                            className="rounded p-1 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary group-hover:opacity-100"
-                            onClick={toggle}
-                            title="Cluster actions"
-                            aria-label="Cluster actions"
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </button>
+                          <Tooltip content="More actions" side="bottom" delay={140}>
+                            <button
+                              type="button"
+                              className="rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
+                              onClick={toggle}
+                              aria-label={`More actions for ${cluster.name}`}
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </Tooltip>
                         )}
                       >
                         {({ close }) => (

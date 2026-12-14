@@ -272,6 +272,7 @@
   .row-hover-action {
     opacity: 0;
     transform: translateX(3px);
+    pointer-events: none;
     transition:
       opacity var(--duration-hover-reveal-out) var(--ease-shell) 0ms,
       transform var(--duration-hover-reveal-out) var(--ease-shell) 0ms;
@@ -279,9 +280,16 @@
   [data-resource-row="true"]:hover .row-hover-action,
   [data-resource-row="true"]:focus-within .row-hover-action,
   [data-resource-row="true"][data-selected="true"] .row-hover-action,
+  /* Catalog cluster rows reuse the same reveal: fade + 3px slide with the
+     hover intent delay, and a favourite's star stays visible without hover. */
+  [data-catalog-row="true"]:hover .row-hover-action,
+  [data-catalog-row="true"]:focus-within .row-hover-action,
+  [data-catalog-row="true"][data-selected="true"] .row-hover-action,
+  [data-catalog-row="true"][data-favorite="true"] .row-hover-action,
   .row-hover-action:focus-visible {
     opacity: 1;
     transform: none;
+    pointer-events: auto;
     transition-duration: var(--duration-hover-reveal-in);
     transition-delay: var(--delay-hover-intent);
   }
@@ -289,6 +297,7 @@
     .row-hover-action {
       opacity: 1;
       transform: none;
+      pointer-events: auto;
     }
   }
 
@@ -642,20 +651,22 @@
     box-shadow: inset 0 -2px 0 var(--color-brand);
   }
 
-  /* Keyboard hint — pressed-key anatomy: a hairline along the inner bottom
-     edge makes the chip read as a physical key. */
+  /* Keyboard hint — a physical keycap. On light themes it inverts to a dark
+     key with a light legend (readable over pale chrome), on dark themes it is
+     the subtle elevated chip. The inset bottom hairline adds the pressed-key
+     relief. */
   .kbd {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: 1.125rem;
     padding: 0 0.25rem;
-    border: 0.5px solid var(--border-default);
+    border: 0.5px solid var(--kbd-border);
     border-bottom-width: 1px;
     border-radius: 0.25rem;
-    box-shadow: 0 -1px 0 var(--border-emphasis) inset;
-    background: var(--bg-elevated);
-    color: var(--text-tertiary);
+    box-shadow: 0 -1px 0 var(--kbd-border) inset;
+    background: var(--kbd-bg);
+    color: var(--kbd-text);
     font-family: var(--font-mono);
     font-size: var(--type-meta);
     line-height: 1.125rem;
@@ -1085,4 +1096,327 @@ html .font-mono {
   .cluster-avatar {
     outline: 1px solid CanvasText;
   }
+}
+
+/*
+ * App-level accessibility (Settings → Accessibility). These ride data
+ * attributes on <html> and work regardless of the OS settings, so a user can
+ * reduce motion, enlarge chrome targets, underline links or raise contrast
+ * inside mLens alone. Geometry of data rows is deliberately untouched: the
+ * table keeps its density presets and virtualizer measurements.
+ */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-large-targets="on"] {
+  --control-xs: 1.75rem;
+  --control-sm: 2rem;
+  --control-md: 2.25rem;
+  --icon-sm: 1rem;
+}
+html[data-large-targets="on"] .shell-icon-button {
+  width: var(--control-md);
+  height: var(--control-md);
+}
+html[data-large-targets="on"]
+  :is(.btn-brand, .btn-brand-muted, .btn-secondary, .btn-ghost, .btn-danger, .btn-subtle) {
+  min-height: var(--control-md);
+}
+html[data-large-targets="on"] .menu-item,
+html[data-large-targets="on"] .dock-tab {
+  min-height: 2rem;
+}
+
+/* Resource links are buttons/spans that only underline on hover. The token
+   `hover:underline` is part of their class list, so target it by attribute and
+   keep the mode independent of component code. */
+html[data-underline-links="on"]
+  :is(a[href], [class~="text-accent-text"][class~="hover:underline"]) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+html[data-contrast="high"] {
+  --border-default: var(--border-emphasis);
+  --border-light: var(--border-emphasis);
+  --text-tertiary: var(--text-secondary);
+  --text-disabled: var(--text-tertiary);
+  --focus-ring-width: 3px;
+  --overlay-hover: color-mix(in srgb, var(--text-primary) light-dark(12%, 18%), transparent);
+}
+
+/*
+ * Active navigation bar. A 3px accent inside the row (4px clear of the top and
+ * bottom) reads calmer than an edge-to-edge 2px line that visually "cuts" the
+ * row, and the rounded cap keeps the favourite/hover ring from looking square.
+ */
+.active-accent-bar {
+  position: relative;
+}
+.active-accent-bar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--color-brand);
+  pointer-events: none;
+}
+
+/* ── Button states shared with menus and loading (Fluxer-inspired) ─────────
+   While a button's menu is open it keeps the hover look instead of dropping
+   back to rest under an open panel. Menu.tsx marks its anchor wrapper, and
+   Button can carry the attribute itself (`menuOpen`). */
+.btn-brand[data-menu-open="true"],
+[data-menu-open="true"] .btn-brand {
+  background-color: var(--btn-brand-bg-hover);
+  box-shadow: var(--shadow-glow-brand-sm);
+}
+.btn-secondary[data-menu-open="true"],
+[data-menu-open="true"] .btn-secondary {
+  background-color: var(--btn-secondary-bg-hover);
+  border-color: var(--btn-secondary-border-hover);
+}
+.btn-ghost[data-menu-open="true"],
+[data-menu-open="true"] .btn-ghost {
+  background-color: var(--btn-ghost-bg-hover);
+  color: var(--text-primary);
+}
+.btn-subtle[data-menu-open="true"],
+[data-menu-open="true"] .btn-subtle {
+  background-color: var(--btn-subtle-bg-hover);
+  color: var(--text-primary);
+}
+.btn-danger[data-menu-open="true"],
+[data-menu-open="true"] .btn-danger {
+  background-color: var(--btn-danger-bg-hover);
+  border-color: var(--status-error-text);
+}
+.shell-icon-button[data-menu-open="true"],
+[data-menu-open="true"] .shell-icon-button {
+  background-color: var(--overlay-hover);
+  color: var(--text-primary);
+}
+/* Raw trigger buttons (table toolbar, tabs, popovers) without a variant class. */
+[data-menu-open="true"] button:not([class*="btn-"]):not(.shell-icon-button) {
+  background-color: var(--overlay-hover);
+  color: var(--text-primary);
+}
+
+/* Three-dot spinner overlaid by Button's `loading` prop. */
+.btn-dots {
+  gap: 2px;
+}
+.btn-dots > i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: btn-dot-pulse 1.1s ease-in-out infinite;
+}
+.btn-dots > i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.btn-dots > i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes btn-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+html[data-motion="reduced"] .btn-dots > i {
+  animation: none;
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-dots > i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* Single icon stroke across the app (A7). Lucide renders `stroke-width="2"`
+   as an attribute; a CSS property wins over the presentation attribute.
+   Glyphs that intentionally use another weight carry an inline style. */
+svg.lucide {
+  stroke-width: var(--icon-stroke, 1.75);
+}
+
+/* Sliding thumb of Segmented: one element travels under the active option. */
+.segmented-thumb {
+  transition:
+    transform 160ms var(--ease-out-cubic),
+    width 160ms var(--ease-out-cubic);
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb {
+    transition: none;
+  }
+}
+html[data-motion="reduced"] .segmented-thumb {
+  transition: none;
+}
+
+/* ── Hotbar drag & badges (Fluxer-inspired) ──────────────────
+   While an item is dragged the slot gap stretches (the "target" spacing) so a
+   thin insertion line fits between tiles without shifting the rail layout.
+   The line sits on the leading or trailing edge of the hovered slot depending
+   on the drag direction; the folder target keeps its ring (drop = group). */
+.hotbar-slots {
+  gap: 12px;
+  transition: gap 140ms var(--ease-out-cubic);
+}
+.hotbar-slots[data-dragging="true"] {
+  gap: 18px;
+}
+.hotbar-drop-line {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  background: var(--color-brand);
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px var(--bg-sidebar);
+}
+.hotbar-drop-line-v {
+  left: 2px;
+  right: 2px;
+  height: 2px;
+}
+.hotbar-drop-line-h {
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+}
+.hotbar-badge {
+  /* cut-from-surface ring so the count reads on the coloured tile */
+  box-shadow: 0 0 0 2px var(--bg-sidebar);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotbar-slots {
+    transition: none;
+  }
+}
+html[data-motion="reduced"] .hotbar-slots {
+  transition: none;
+}
+
+/* Floating tile that follows the pointer while a hotbar item is dragged
+   (Dock-style lift). Position/scale are written by Hotbar's rAF loop; the
+   mount fade uses @starting-style like the other overlays. */
+.hotbar-drag-ghost {
+  opacity: 1;
+  transition: opacity 120ms ease-out;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.38)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22));
+  will-change: transform;
+}
+@starting-style {
+  .hotbar-drag-ghost {
+    opacity: 0;
+  }
+}
+body.hotbar-dragging,
+body.hotbar-dragging * {
+  cursor: grabbing !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotbar-drag-ghost {
+    transition: none;
+  }
+}
+html[data-motion="reduced"] .hotbar-drag-ghost {
+  transition: none;
+}
+
+/* Catalog cluster rows: the brand bar sweeps in on hover (and stays for a
+   selected row), paired with the row tint and the action reveal so hovering a
+   cluster animates like the resource table instead of snapping. */
+[data-catalog-row="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--color-brand);
+  opacity: 0.9;
+  transform: scaleY(0);
+  transition: transform var(--duration-hover-reveal-in) var(--ease-out-cubic);
+  pointer-events: none;
+}
+[data-catalog-row="true"]:hover::before,
+[data-catalog-row="true"][data-selected="true"]::before {
+  transform: scaleY(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-catalog-row="true"]::before {
+    transition: none;
+  }
+}
+html[data-motion="reduced"] [data-catalog-row="true"]::before {
+  transition: none;
+}
+
+/* Log INFO level: the familiar blue nudged toward the active theme accent, so
+   a level ramp sits inside a violet/teal palette instead of fighting it. The
+   mix happens at use time, so a named log-theme override recolours it too. */
+.log-info-text {
+  /* A vivid blue/cyan keeps INFO readable; only a hint of the accent tints it,
+     so themes with muted or dark accents do not wash the level out. Inside a
+     log row the row's level tone wins, so a badge and its keys match. */
+  color: var(--log-level-tone, color-mix(in oklab, var(--color-brand) 18%, light-dark(#1d4ed8, #38bdf8)));
+}
+.log-info-surface {
+  background-color: color-mix(
+    in srgb,
+    var(--color-brand) 8%,
+    light-dark(rgba(29, 78, 216, 0.16), rgba(56, 189, 248, 0.28))
+  );
+}
+.log-info-border {
+  border-color: color-mix(
+    in srgb,
+    var(--color-brand) 22%,
+    light-dark(rgba(29, 78, 216, 0.45), rgba(56, 189, 248, 0.55))
+  );
+}
+
+
+/* Structured-log keys follow the row's level: error red, warning amber, info
+   the vivid info blue, debug/unknown muted. Raw and expanded both use this,
+   so a field name reads the same in every format. */
+.log-row-error {
+  --log-level-tone: var(--status-error-text);
+}
+.log-row-warn {
+  --log-level-tone: var(--status-warning-text);
+}
+.log-row-info {
+  --log-level-tone: color-mix(in oklab, var(--color-brand) 18%, light-dark(#1d4ed8, #38bdf8));
+}
+.log-row-debug {
+  --log-level-tone: var(--text-secondary);
+}
+.log-row-unknown {
+  --log-level-tone: var(--text-tertiary);
+}
+.log-key {
+  color: var(--log-level-tone, var(--text-secondary));
 }

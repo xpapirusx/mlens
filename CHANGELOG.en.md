@@ -4,6 +4,163 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v3.2.1 — 14.12.2026, 17:22
+
+- The toolbar gained a **time range** picker (All time / 5 min / 15 min /
+  1 hour) that limits the stream through Kubernetes `sinceSeconds`, alongside
+  tail lines.
+- **Display** gained a log font size stepper (−/+, 11–18) shared with Settings.
+- **Alt+click** a level chip to show only that level; Alt+click again restores
+  every level.
+- Download is now a menu: **Download shown** or **Download all buffered**.
+- Accessibility: the log area is `role="log"` with a source label and a
+  screen-reader shortcut hint; the match counter is announced through
+  `aria-live`.
+
+## v3.2.0 — 14.12.2026, 17:01
+
+- Stream state is a small icon next to the Compact/Expanded/Raw control with a
+  tooltip: Live, view paused, stopped / ended / error. The mode control and the
+  icon moved to the search row right after **Display**.
+- A stream error or unexpected end raises a banner with the reason and
+  **Reconnect**; the Follow toggle now reads **Following / Paused**.
+- The **Display** menu on the search row (where the timestamp toggle used to be)
+  holds **Show timestamps**, the timestamp format, stack grouping, ANSI and line
+  numbers (off by default); **Word wrap** is a dedicated button right after the
+  stream-state icon.
+- Right-clicking a line offers copy line, copy with timestamp, search or
+  only-match the selection, and copy all shown.
+- `F3` / `Shift+F3` walk the matches; the search row gained **Clear filters**
+  and a recent-searches history.
+- Search accepts several terms (all must match) and `-excluded` terms that
+  hide those lines; quoted phrases stay together and only include terms are
+  highlighted.
+- The INFO level colour is brighter — less theme-accent mixing, so it no longer
+  looks washed out on dark or unusual themes.
+- Structured keys follow the row's level (error red, warn amber, info blue,
+  debug grey) the same way in raw and expanded; string values stay plain white
+  in both.
+
+## v3.1.9 — 14.12.2026, 15:19
+
+- Log search is more compact: the field takes about 60% of the row (it no longer
+  stretches to the edge) and regex/case are buttons inside it, like the
+  resource-list search. The counter and ↑/↓ arrows stay on the same line.
+- Timestamps are off by default; a clock button on the search row turns them on
+  and an icon-only calendar button next to it picks the format.
+- The INFO level colour is mixed slightly toward the theme accent; error and
+  warning levels keep their vivid colours.
+- Raw mode of structured logs is now coloured like compact: keys, strings,
+  numbers and booleans are coloured while the rest stays plain; search
+  highlights matches inside the chosen format (compact/expanded/raw) instead of
+  falling back to raw text.
+- The Highlight / Only matching / Hide matching buttons are icon-only with
+  tooltips, so the search row takes less space.
+- Match navigation jumps instantly (no smooth-scroll lag) and rapid ↑/↓ presses
+  no longer drop a step.
+- **Hide ANSI colours** now really turns the highlighting off: all log text
+  falls back to the plain colour (no level tint, no key/value colours) while
+  the level badges stay semantic.
+- In raw mode string values are plain white like in compact; the level, keys,
+  numbers and booleans keep their colours — no wall of green.
+- In raw mode error/fatal lines tint their structural tokens (keys, numbers,
+  booleans) with the theme's error colour; string values stay white.
+
+## v3.1.8 — 14.12.2026, 14:49
+
+- All log search controls now sit on one row under the toolbar: the three modes
+  (highlight / only matching / hide matching), the search field, regex and case,
+  then the match counter with the ↑/↓ arrows. The field takes focus as soon as
+  the Logs surface opens, so typing works without a click; ⌘F/⌘Ctrl+F focuses
+  and selects it.
+- Every logs button now shows a shared tooltip instead of a native title —
+  levels, container, tail lines, follow/stop, timestamp format and the search
+  strip.
+
+## v3.1.7 — 14.12.2026, 13:50
+
+- The node overview has a **View pods on node** button that opens the Pods table
+  with a Node filter for that node (the chip can be removed in the toolbar); it
+  clears the previous Pod search and unhides the Node column first.
+
+## v3.1.6 — 14.12.2026, 12:37
+
+- The plus on an empty hotbar slot lists the **open cluster tabs** — one click
+  adds that cluster to the slot (and to favourites); with no open tabs it opens
+  the catalog. The list ends with **Open cluster catalog**.
+- The catalog remembers a cluster's Kubernetes version after disconnect and keeps
+  showing it in the Version column.
+- The catalog is cleaner: the Namespace column is gone; the actions header and
+  row trigger are an ellipsis (`…`), the checkbox, favourite star and menu have
+  tooltips, and a hovered row animates a brand bar in on the left, tints with the
+  same colour as a resource-table row and reveals the actions on hover (a
+  favourite's star stays visible).
+
+## v3.1.5 — 14.12.2026, 12:13
+
+- A hotbar folder now shows a 2×2 mini-grid of its clusters' colours instead of
+  a generic folder icon; its count badge got a cut-from-surface ring.
+- Dragging on the hotbar is clearer: the tile lifts off and smoothly follows
+  the pointer (slight lag, lift and shadow like a Dock; no inertia under reduced
+  motion), slot gaps stretch, an insertion line appears, and a folder target is
+  outlined.
+- A button whose menu is open stays in its active look while the menu is shown.
+- Buttons gained a loading state (dots over the label), used by confirm dialogs
+  and port-forward; an icon-only button must now carry `aria-label` or
+  `aria-labelledby` at the type level.
+- One outline-icon stroke weight app-wide (1.75); status glyphs stay thicker.
+- Keyboard hints on light themes are dark keys with a light legend.
+- The 15m/1h switch in the cluster overview has a sliding thumb.
+- Disabled `<Button>` no longer fades on top of the explicit disabled tokens.
+
+## v3.1.4 — 13.12.2026, 22:40
+
+- Overviews now follow the Related style: properties (Status, Pod settings,
+  Scheduling, CR Specification/Status), Ports, Volumes, Volume mounts and
+  ConfigMap/Secret data are one bordered container with hairline rows and hover
+  instead of scattered cards and tables. A volume shows its type once, on the
+  right; a mount chip opens the backing ConfigMap/Secret/PVC; Environment keeps
+  its dark background but uses related-style rows.
+- The Copy button no longer jumps to the far edge for short values: it sits
+  right after the text, and middle truncation only kicks in for long
+  identifiers.
+
+## v3.1.3 — 13.12.2026, 22:05
+
+- Losing the network or putting the machine to sleep no longer destabilises the
+  app: table, details and events polling pauses, a calm "No network connection"
+  banner appears, and data refreshes as soon as the connection returns.
+- Failures stretch the next poll (15s → … → 5 minutes with jitter) instead of
+  retrying every 15 seconds — most visible with exec authentication plugins,
+  which are no longer spawned for nothing.
+- A deleted object (404) stops polling: the tab is marked as removed, with no
+  endless retries and no error spam in the log.
+
+## v3.1.2 — 13.12.2026, 21:07
+
+- **Settings → Accessibility**: reduce motion, larger targets, underlined links
+  and high contrast — independent of the operating system settings.
+- A readable UI font, **Atkinson Hyperlegible** (OFL), joins the font list;
+  Latin uses it, Cyrillic falls back cleanly to DM Sans.
+- Settings are grouped (Interface, Catalog, Data & tables, Details, Editors,
+  Cluster, About) and long labels wrap instead of being truncated.
+- Tooltips moved to the top layer through the Popover API: they no longer hide
+  under dialogs or the dock, and the next tooltip opens faster (60ms) after one
+  was just shown.
+- Toasts can carry an action: **Open** for an applied YAML manifest and
+  **Open** for a started port forward.
+- The active resource-catalog entry now shows a calm 3px inset bar instead of a
+  full-height line.
+
+## v3.1.1 — 11.12.2026, 13:40
+
+- A node's taints are visible immediately in Overview, no tooltip wait: instead
+  of an "N taints" badge they render as a Related-style list (effect,
+  `key=value`, added-at time and a short note), placed right after
+  "Pods on this node".
+- Pod tolerations use the same shape: effect, `key=value` (or `*`), the operator
+  on the right and a one-line explanation instead of the old colour grid.
+
 ## v3.1.0 — 10.12.2026, 00:21
 
 - The **Features** tab (in the release-notes window) is now a newcomer FAQ:
@@ -17,6 +174,9 @@ both files.
   deleted-lines side follows the theme (instead of Monaco's stock grey), and a
   Helm revision comparison always stays side-by-side — a narrow window no longer
   switches it silently to the one-column view.
+- A node's taints are visible immediately in Overview: instead of an
+  "N taints" badge whose contents hid in a tooltip, they render as a
+  Related-style list (effect, `key=value`, added-at time and a short note).
 
 ## v3.0.12 — 09.12.2026, 01:05
 

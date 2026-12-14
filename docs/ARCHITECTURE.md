@@ -326,7 +326,9 @@ Details sections additionally use `content-visibility: auto`.
 ### 4.8 Logs
 
 `Log.log(namespace, pod, container, writable, { follow, previous, tailLines,
-timestamps })` writes to a `Writable` that forwards decoded UTF-8 chunks over IPC.
+sinceSeconds, timestamps })` writes to a `Writable` that forwards decoded UTF-8
+chunks over IPC. The toolbar's time-range picker (All time / 5m / 15m / 1h) sets
+`sinceSeconds`; tail lines still cap the returned count.
 Stopping aborts the request. The renderer always requests timestamps, buffers
 chunks every 160 ms and turns each complete line into a record (timestamp,
 message, detected level, JSON/logfmt shape); the retained buffer is capped at

@@ -11,8 +11,18 @@ import { conditionToneFor, toneClass, toneTextClass } from "../../lib/status";
 import { formatRelativeTime, formatTimestamp, formatAge } from "../../lib/format";
 import { copyText } from "../../lib/clipboard";
 
+/**
+ * One bordered list of property rows — the same "related" anatomy as the
+ * Related tab: a single rounded container, hairline dividers, hover tint.
+ * Used by every Overview (Pods, workloads, nodes, custom resources) and by
+ * Details, so key/value content reads identically across kinds.
+ */
 export function PropertyList({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("space-y-2", className)}>{children}</div>;
+  return (
+    <div className={cn("overflow-hidden rounded-md border border-theme-border", className)}>
+      {children}
+    </div>
+  );
 }
 
 /** `Age` property with the exact creation timestamp on hover. */
@@ -133,7 +143,12 @@ export function Property({
   const display = value === undefined || value === null || value === "" ? "–" : value;
   const stringValue =
     typeof display === "string" || typeof display === "number" ? String(display) : null;
-  const showMiddle = Boolean(stringValue && (middle ?? mono));
+  // Middle-truncation only pays off for genuinely long identifiers. A short
+  // name or version keeps its natural width so the Copy button sits right next
+  // to the value instead of being pushed to the far edge of the row.
+  const showMiddle = Boolean(
+    stringValue && (middle ?? mono) && stringValue.length > 40,
+  );
   // Every plain value is copyable: the full string is copied, never the label.
   const canCopy = copyable !== false;
   const copyString =
@@ -146,7 +161,7 @@ export function Property({
   return (
     <div
       className={cn(
-        "group flex items-start gap-2 text-[length:var(--type-body)]",
+        "group flex items-start gap-2 border-t border-theme-border-subtle px-2 py-1.5 text-[length:var(--type-body)] transition-colors first:border-t-0 hover:bg-overlay-hover",
         className,
       )}
     >
@@ -399,11 +414,15 @@ export function KeyValueList({
           {meta}
         </div>
       ) : null}
+      <div className="overflow-hidden rounded-md border border-theme-border">
       {entries.map(([key, value]) => {
         const decoded = secret ? safeBase64(value) : value;
         const shown = !secret || revealed.has(key);
         return (
-          <div key={key} className="rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2">
+          <div
+            key={key}
+            className="border-t border-theme-border-subtle px-2.5 py-2 transition-colors first:border-t-0 hover:bg-overlay-hover"
+          >
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-mono text-[length:var(--type-chrome)] font-medium text-theme-text-secondary" title={key}>
                 {key}
@@ -452,6 +471,7 @@ export function KeyValueList({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, LoaderCircle, Server, ServerCrash } from "lucide-react";
+import { Check, Copy, LoaderCircle, Server, ServerCrash, WifiOff } from "lucide-react";
 import { useCatalogStore, useSettingsSlice } from "../stores/catalog-store";
 import {
   hasEditorTab,
@@ -14,6 +14,7 @@ import { TerminalDock } from "../features/terminal/TerminalDock";
 import { Button } from "../design-system/components/Button";
 import { cn } from "../lib/cn";
 import { copyText } from "../lib/clipboard";
+import { useOnlineStatus } from "../lib/online";
 
 const CONNECT_STEPS = [
   { key: "api", label: "Contacting the API server" },
@@ -22,6 +23,7 @@ const CONNECT_STEPS = [
 export function ClusterWorkspace({ clusterId, active }: { clusterId: string; active: boolean }) {
   // A14: field-level session selectors — dock/drawer/kindState writes from
   // other components no longer re-render the whole workspace subtree.
+  const online = useOnlineStatus();
   const status = useSessionStore((state) => state.sessions[clusterId]?.status);
   const connectStage = useSessionStore((state) => state.sessions[clusterId]?.connectStage);
   const connectPercent = useSessionStore((state) => state.sessions[clusterId]?.connectPercent);
@@ -270,7 +272,20 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
   }
 
   return (
-    <div ref={frameRef} className="flex min-h-0 flex-1 overflow-hidden">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {!online && status === "connected" ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center gap-2 border-b border-status-warning-border bg-status-warning-bg px-3 py-1.5 text-[length:var(--type-meta)] text-status-warning"
+        >
+          <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">
+            No network connection — showing the last data. mLens resumes automatically when the
+            connection returns.
+          </span>
+        </div>
+      ) : null}
+      <div ref={frameRef} className="flex min-h-0 flex-1 overflow-hidden">
       {sidebarRight ? null : (
         <ResourceSidebar
           cluster={cluster}
@@ -334,6 +349,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           side="right"
         />
       ) : null}
+    </div>
     </div>
   );
 }

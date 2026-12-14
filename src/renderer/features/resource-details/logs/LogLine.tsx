@@ -1,17 +1,23 @@
 import { ChevronDown, ChevronRight, Copy } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { copyText } from "../../../lib/clipboard";
-import { StructuredLogLine } from "./StructuredLogLine";
-import { ansiToHtml, formatLogTimestamp, highlightSearchMatches, stripAnsi, type TimestampFormat } from "./log-format";
+import { RawStructuredLine, StructuredLogLine } from "./StructuredLogLine";
+import {
+  ansiToHtml,
+  formatLogTimestamp,
+  highlightLogSearch,
+  stripAnsi,
+  type LogSearchHighlight,
+  type TimestampFormat,
+} from "./log-format";
 import { getLogLevelColor, useLogPalette } from "./log-palette";
 import type { LogGroup } from "./log-level";
 import type { LogEntry } from "./log-types";
 
 export interface LogLineProps {
   entry: LogEntry;
-  searchQuery: string;
-  searchIsRegex: boolean;
-  searchIsCaseSensitive: boolean;
+  /** Active search (query, regex/case, literal highlight terms). */
+  search?: LogSearchHighlight;
   showTimestamp: boolean;
   tsFormat: TimestampFormat;
   ansiEnabled: boolean;
@@ -21,24 +27,41 @@ export interface LogLineProps {
   rawStructured: boolean;
   onFilterValue?: (value: string) => void;
   leadSlot?: React.ReactNode;
+  /** 1-based visible row number (off unless the Display menu enables it). */
+  lineNumber?: number;
+  /** Right-click on a log line: copy and search actions. */
+  onContextMenu?: (entry: LogEntry, event: React.MouseEvent) => void;
 }
 
 function LogLine(props: LogLineProps) {
   const {
-    entry, searchQuery, searchIsRegex, searchIsCaseSensitive, showTimestamp, tsFormat,
+    entry, search, showTimestamp, tsFormat,
     ansiEnabled, isCurrentMatch, wordWrap, defaultExpanded, rawStructured, onFilterValue, leadSlot,
+    lineNumber, onContextMenu,
   } = props;
   const palette = useLogPalette();
-  const levelColor = getLogLevelColor(entry.level, palette);
+  // Hiding ANSI colours also turns off the viewer's own text highlighting:
+  // tokens, level tint and error colour all fall back to the plain text colour.
+  const colorize = ansiEnabled;
+  const levelColor = colorize ? getLogLevelColor(entry.level, palette) : palette.textPrimary;
   const wrapClass = wordWrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre";
 
+  const structured = Boolean(entry.isJson || entry.isLogfmt || entry.isZap);
+
   let content: React.ReactNode;
-  if (searchQuery) {
-    const plain = stripAnsi(entry.content);
-    const highlighted = highlightSearchMatches(plain, searchQuery, searchIsRegex, searchIsCaseSensitive);
-    content = <span className={`${wrapClass} ${levelColor}`} dangerouslySetInnerHTML={{ __html: highlighted }} />;
-  } else if ((entry.isJson || entry.isLogfmt || entry.isZap) && !rawStructured) {
-    content = (
+  if (structured) {
+    // Structured lines keep the chosen format while searching: the query is
+    // highlighted inside compact/expanded/raw instead of falling back to raw.
+    content = rawStructured ? (
+      <RawStructuredLine
+        content={entry.content}
+        wordWrap={wordWrap}
+        isLogfmt={entry.isLogfmt}
+        isZap={entry.isZap}
+        search={search}
+        colorize={colorize}
+      />
+    ) : (
       <StructuredLogLine
         content={entry.content}
         level={entry.level}
@@ -47,6 +70,15 @@ function LogLine(props: LogLineProps) {
         isZap={entry.isZap}
         defaultExpanded={defaultExpanded}
         onFilterValue={onFilterValue}
+        search={search}
+        colorize={colorize}
+      />
+    );
+  } else if (search) {
+    content = (
+      <span
+        className={`${wrapClass} ${levelColor}`}
+        dangerouslySetInnerHTML={{ __html: highlightLogSearch(stripAnsi(entry.content), search) }}
       />
     );
   } else if (ansiEnabled) {
@@ -58,7 +90,23 @@ function LogLine(props: LogLineProps) {
   }
 
   return (
-    <div className={cn("group flex px-2 leading-5", palette.hoverSurface, isCurrentMatch && palette.currentMatchBg)}>
+    <div
+      className={cn(
+        "group flex px-2 leading-5",
+        `log-row-${entry.level}`,
+        palette.hoverSurface,
+        isCurrentMatch && palette.currentMatchBg,
+      )}
+      onContextMenu={onContextMenu ? (event) => onContextMenu(entry, event) : undefined}
+    >
+      {lineNumber !== undefined ? (
+        <span
+          aria-hidden="true"
+          className={cn("w-11 shrink-0 select-none pr-2 text-right tabular-nums", palette.textDisabled)}
+        >
+          {lineNumber}
+        </span>
+      ) : null}
       {leadSlot}
       {showTimestamp && entry.timestamp ? (
         <span className={`${palette.textTertiary} shrink-0 select-none whitespace-nowrap pr-2`} title={entry.timestamp}>
@@ -91,7 +139,7 @@ export interface LogGroupItemProps extends Omit<LogLineProps, "entry" | "leadSlo
 }
 
 export function LogGroupItem(props: LogGroupItemProps) {
-  const { group, isStackExpanded, onToggleStack, ...rest } = props;
+  const { group, isStackExpanded, onToggleStack, lineNumber, ...rest } = props;
   const palette = useLogPalette();
   const hasStack = group.continuations.length > 0;
 
@@ -108,7 +156,7 @@ export function LogGroupItem(props: LogGroupItemProps) {
 
   return (
     <div>
-      <LogLine entry={group.head} {...rest} leadSlot={stackToggle} />
+      <LogLine entry={group.head} {...rest} lineNumber={lineNumber} leadSlot={stackToggle} />
       {hasStack && !isStackExpanded ? (
         <button
           type="button"
