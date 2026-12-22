@@ -7,6 +7,7 @@ import { Field, Switch, TextInput } from "../../design-system/components/Form";
 import { api, call, errorText } from "../../lib/api";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 /**
  * Upgrade/reinstall from a local chart archive. Helm's own template engine
@@ -138,15 +139,15 @@ export function HelmUpgradeDialog({
       <div className="space-y-1">
         {checking ? (
           <div className="px-4 py-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Looking for the Helm CLI…
+            {tr("Looking for the Helm CLI…")}
           </div>
         ) : cli && !cli.available ? (
           <div className="mx-4 my-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] text-status-warning">
-            Helm CLI not found{cli.error ? `: ${cli.error}` : "."} Set its path in Settings → Helm.
+            {tr("Helm CLI not found")}{cli.error ? `: ${cli.error}` : "."} {tr("Set its path in Settings → Helm.")}
           </div>
         ) : (
           <div className="px-4 pt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Using {cli?.version || "Helm"} at {cli?.path || "helm"}.
+            {tr("Using")} {cli?.version || "Helm"} {tr("at")} {cli?.path || "helm"}.
           </div>
         )}
 
@@ -157,14 +158,14 @@ export function HelmUpgradeDialog({
           <div className="flex items-center gap-2">
             <TextInput
               value={chartPath}
-              placeholder="/path/to/chart-1.2.3.tgz"
+              placeholder={tr("/path/to/chart-1.2.3.tgz")}
               spellCheck={false}
               onChange={(event) => setChartPath(event.target.value)}
               className="w-96 font-mono"
             />
             <Button size="sm" variant="secondary" onClick={() => void pickChart()}>
               <Upload className="h-3.5 w-3.5" />
-              Choose…
+              {tr("Choose…")}
             </Button>
           </div>
         </Field>
@@ -178,7 +179,7 @@ export function HelmUpgradeDialog({
 
         <div className="px-4 py-1">
           <label className="mb-1 block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-            Values (YAML)
+            {tr("Values (YAML)")}
           </label>
           <textarea
             value={draft}
@@ -188,7 +189,7 @@ export function HelmUpgradeDialog({
             className="w-full rounded-lg border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           />
           <p className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Prefilled with the current release values. Empty means <span className="font-mono">--reuse-values</span>.
+            {tr("Prefilled with the current release values. Empty means")} <span className="font-mono">{tr("--reuse-values")}</span>.
           </p>
         </div>
 
@@ -204,7 +205,7 @@ export function HelmUpgradeDialog({
         ) : null}
         <div className="flex items-center gap-2 px-4 pb-3 text-[length:var(--type-meta)] text-theme-text-disabled">
           <Package className="h-3 w-3" />
-          The release history is updated by Helm in the cluster; reopen the release to see the new revision.
+          {tr("The release history is updated by Helm in the cluster; reopen the release to see the new revision.")}
           <FileArchive className="ml-auto h-3 w-3" />
         </div>
       </div>

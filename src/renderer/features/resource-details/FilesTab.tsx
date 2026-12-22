@@ -29,6 +29,7 @@ import {
 } from "../../lib/pod-file-memory";
 import { PodFilePreviewDialog } from "./PodFilePreviewDialog";
 import { useInView } from "../../lib/use-in-view";
+import { tr } from "../../lib/i18n";
 
 const ROW_GRID = "grid-cols-[minmax(0,1fr)_70px_92px_52px_56px]";
 
@@ -232,7 +233,7 @@ export function FilesTab({
           <select
             value={container}
             onChange={(event) => chooseContainer(event.target.value)}
-            title="Container"
+            title={tr("Container")}
             className="h-6 max-w-[12rem] shrink rounded border border-theme-border bg-theme-elevated px-1.5 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
           >
             {containers.map((entry) => (
@@ -256,8 +257,8 @@ export function FilesTab({
           type="button"
           disabled={!canGoUp}
           onClick={() => navigate(path === "/" ? "/" : path.replace(/\/[^/]+$/, "") || "/")}
-          title="Parent folder"
-          aria-label="Parent folder"
+          title={tr("Parent folder")}
+          aria-label={tr("Parent folder")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent focus-ring"
         >
           <ArrowUp className="h-3.5 w-3.5" />
@@ -290,8 +291,8 @@ export function FilesTab({
         <button
           type="button"
           onClick={() => setNonce((value) => value + 1)}
-          title="Reload folder"
-          aria-label="Reload folder"
+          title={tr("Reload folder")}
+          aria-label={tr("Reload folder")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
         >
           <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
@@ -315,8 +316,8 @@ export function FilesTab({
           }}
           onBlur={() => setPathInput(path)}
           spellCheck={false}
-          placeholder="/path/in/container"
-          aria-label="Container path"
+          placeholder={tr("/path/in/container")}
+          aria-label={tr("Container path")}
           title={pathInput}
           className="h-6 min-w-0 flex-1 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
         />
@@ -325,8 +326,8 @@ export function FilesTab({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter files…"
-            aria-label="Filter files"
+            placeholder={tr("Filter files…")}
+            aria-label={tr("Filter files")}
             className="h-6 w-full rounded border border-theme-border bg-theme-elevated pl-6 pr-1.5 text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
           />
         </div>
@@ -335,14 +336,14 @@ export function FilesTab({
       {download ? (
         <div className="flex h-6 shrink-0 items-center gap-1.5 border-b border-theme-border bg-status-info-bg px-2 text-[length:var(--type-meta)] text-status-info">
           <RefreshCw className="h-3 w-3 animate-spin" />
-          <span className="min-w-0 truncate">Downloading {download.name}…</span>
+          <span className="min-w-0 truncate">{tr("Downloading")} {download.name}…</span>
           <button
             type="button"
             onClick={() => void cancelDownload()}
             className="ml-auto flex items-center gap-1 rounded px-1 py-0.5 font-medium transition-colors hover:bg-theme-hover focus-ring"
           >
             <X className="h-3 w-3" />
-            Cancel
+            {tr("Cancel")}
           </button>
         </div>
       ) : null}
@@ -350,7 +351,7 @@ export function FilesTab({
       {containersError ? (
         <div className="p-3">
           <InlineError
-            title="Could not read containers"
+            title={tr("Could not read containers")}
             message={containersError}
             action={
               <Button size="sm" variant="secondary" onClick={() => setContainersNonce((value) => value + 1)}>
@@ -362,7 +363,7 @@ export function FilesTab({
       ) : error ? (
         <div className="p-3">
           <InlineError
-            title="Could not list files"
+            title={tr("Could not list files")}
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setNonce((value) => value + 1)}>
@@ -382,13 +383,13 @@ export function FilesTab({
       ) : containers.length === 0 ? (
         <EmptyState
           icon={<FolderOpen />}
-          title="No containers"
+          title={tr("No containers")}
           description="This pod has no containers to browse."
         />
       ) : emptyListing ? (
         <EmptyState
           icon={<FolderOpen />}
-          title={query.trim() ? "No matching files" : "Empty folder"}
+          title={query.trim() ? tr("No matching files") : tr("Empty folder")}
           description={
             query.trim()
               ? "Clear the filter to see every entry in this directory."
@@ -415,10 +416,10 @@ export function FilesTab({
                 ROW_GRID,
               )}
             >
-              <span>Name</span>
-              <span className="text-right">Size</span>
-              <span>Modified</span>
-              <span>Mode</span>
+              <span>{tr("Name")}</span>
+              <span className="text-right">{tr("Size")}</span>
+              <span>{tr("Modified")}</span>
+              <span>{tr("Mode")}</span>
               <span />
             </div>
             {visible.map((entry) => {
@@ -468,7 +469,7 @@ export function FilesTab({
                     title={
                       entry.modifiedAt
                         ? formatTimestamp(entry.modifiedAt)
-                        : "The container did not report a modification time."
+                        : tr("The container did not report a modification time.")
                     }
                   >
                     {entry.modifiedAt ? formatRelativeTime(entry.modifiedAt) : "–"}

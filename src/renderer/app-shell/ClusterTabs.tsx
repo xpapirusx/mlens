@@ -9,6 +9,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../design-system/compo
 import { Tooltip } from "../design-system/components/Tooltip";
 import { cn } from "../lib/cn";
 import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
+import { tr } from "../lib/i18n";
 
 const DETAIL_TAB_LABELS: Record<string, string> = {
   overview: "Overview",
@@ -151,20 +152,20 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
           <button
             type="button"
             className="shell-icon-button h-6 w-6"
-            title="Catalog (home)"
-            aria-label="Catalog"
+            title={tr("Catalog (home)")}
+            aria-label={tr("Catalog")}
             onClick={() => openCatalog("welcome")}
           >
             <Home className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
 
-        <Tooltip content={hotbarVisible ? "Hide hotbar" : "Show hotbar"}>
+        <Tooltip content={hotbarVisible ? tr("Hide hotbar") : tr("Show hotbar")}>
           <button
             type="button"
             className="shell-icon-button h-6 w-6"
-            title={hotbarVisible ? "Hide hotbar" : "Show hotbar"}
-            aria-label={hotbarVisible ? "Hide hotbar" : "Show hotbar"}
+            title={hotbarVisible ? tr("Hide hotbar") : tr("Show hotbar")}
+            aria-label={hotbarVisible ? tr("Hide hotbar") : tr("Show hotbar")}
             aria-pressed={hotbarVisible}
             onClick={() => void updateSettings({ hotbarVisible: !hotbarVisible })}
           >
@@ -172,24 +173,36 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
           </button>
         </Tooltip>
 
-        <Tooltip content={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}>
+        <Tooltip
+          content={tr("Previous cluster tab ({shortcut})", {
+            shortcut: shortcutText(SHORTCUTS.previousCluster),
+          })}
+        >
           <button
             type="button"
             className="shell-icon-button h-6 w-6 disabled:opacity-30"
-            title={`Previous cluster tab (${shortcutText(SHORTCUTS.previousCluster)})`}
-            aria-label="Previous cluster tab"
+            title={tr("Previous cluster tab ({shortcut})", {
+              shortcut: shortcutText(SHORTCUTS.previousCluster),
+            })}
+            aria-label={tr("Previous cluster tab")}
             disabled={ids.length < 2}
             onClick={() => switchCluster(-1)}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
         </Tooltip>
-        <Tooltip content={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}>
+        <Tooltip
+          content={tr("Next cluster tab ({shortcut})", {
+            shortcut: shortcutText(SHORTCUTS.nextCluster),
+          })}
+        >
           <button
             type="button"
             className="shell-icon-button h-6 w-6 disabled:opacity-30"
-            title={`Next cluster tab (${shortcutText(SHORTCUTS.nextCluster)})`}
-            aria-label="Next cluster tab"
+            title={tr("Next cluster tab ({shortcut})", {
+              shortcut: shortcutText(SHORTCUTS.nextCluster),
+            })}
+            aria-label={tr("Next cluster tab")}
             disabled={ids.length < 2}
             onClick={() => switchCluster(1)}
           >
@@ -198,11 +211,11 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
         </Tooltip>
       </div>
       {ids.length === 0 ? (
-        <span className="px-2 text-[length:var(--type-meta)] text-theme-text-tertiary">Catalog</span>
+        <span className="px-2 text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("Catalog")}</span>
       ) : null}
       <div
         role="tablist"
-        aria-label="Open clusters"
+        aria-label={tr("Open clusters")}
         className="flex min-w-0 items-center gap-1 overflow-x-auto"
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
@@ -236,7 +249,7 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
             content={
               <div className="max-w-[280px] space-y-1">
                 <div className="font-medium text-theme-text-primary">{cluster?.name ?? id}</div>
-                <div className="text-theme-text-secondary">Open: {activeResourceLabel(session)}</div>
+                <div className="text-theme-text-secondary">{tr("Open:")} {activeResourceLabel(session)}</div>
                 <div className="flex items-center gap-1.5">
                   <span
                     className={cn(
@@ -260,10 +273,10 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
                     }
                   >
                     {session.status === "connected"
-                      ? "Connected"
+                      ? tr("Connected")
                       : session.status === "error"
-                        ? "Connection error"
-                        : "Connecting…"}
+                        ? tr("Connection error")
+                        : tr("Connecting…")}
                   </span>
                 </div>
               </div>
@@ -362,7 +375,9 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
                 "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error focus-ring",
                 active ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70 focus-visible:opacity-100",
               )}
-              title={`Disconnect and close cluster tab (${shortcutText(SHORTCUTS.closeTab)})`}
+              title={tr("Disconnect and close cluster tab ({shortcut})", {
+                shortcut: shortcutText(SHORTCUTS.closeTab),
+              })}
               aria-label={`Close ${cluster?.name ?? session.info?.name ?? id}`}
               onClick={() => void closeTab(id)}
             >
@@ -373,12 +388,18 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
         );
       })}
       </div>
-      <Tooltip content={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}>
+      <Tooltip
+        content={tr("New cluster tab ({shortcut})", {
+          shortcut: shortcutText(SHORTCUTS.newCluster),
+        })}
+      >
         <button
           type="button"
           className="shell-icon-button h-6 w-6 shrink-0"
-          title={`New cluster tab (${shortcutText(SHORTCUTS.newCluster)})`}
-          aria-label="Open another cluster"
+          title={tr("New cluster tab ({shortcut})", {
+            shortcut: shortcutText(SHORTCUTS.newCluster),
+          })}
+          aria-label={tr("Open another cluster")}
           onClick={() => openCatalog()}
         >
           <Plus className="h-3.5 w-3.5" />
@@ -391,8 +412,8 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
           <Tooltip
             content={
               secondaryId
-                ? "Split screen: switch clusters, change direction or close the second pane"
-                : "Split screen: show another open cluster side by side or stacked"
+                ? tr("Split screen: switch clusters, change direction or close the second pane")
+                : tr("Split screen: show another open cluster side by side or stacked")
             }
           >
             <button
@@ -403,10 +424,10 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
               )}
               title={
                 secondaryId
-                  ? "Split screen: switch, direction or close the second cluster"
-                  : "Split screen with another cluster"
+                  ? tr("Split screen: switch, direction or close the second cluster")
+                  : tr("Split screen with another cluster")
               }
-              aria-label="Split screen"
+              aria-label={tr("Split screen")}
               aria-haspopup="menu"
               aria-expanded={open}
               onClick={toggle}
@@ -418,25 +439,25 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
       >
         {({ close }) => (
           <>
-            <MenuLabel>Split screen</MenuLabel>
+            <MenuLabel>{tr("Split screen")}</MenuLabel>
             <MenuItem
               icon={<Columns2 className="h-3 w-3" />}
               shortcut={splitDirection === "right" ? "✓" : undefined}
               onClick={() => setSplitDirection("right")}
             >
-              Split right
+              {tr("Split right")}
             </MenuItem>
             <MenuItem
               icon={<Rows2 className="h-3 w-3" />}
               shortcut={splitDirection === "down" ? "✓" : undefined}
               onClick={() => setSplitDirection("down")}
             >
-              Split down
+              {tr("Split down")}
             </MenuItem>
             <MenuSeparator />
-            <MenuLabel>Second cluster</MenuLabel>
+            <MenuLabel>{tr("Second cluster")}</MenuLabel>
             {ids.filter((id) => id !== activeClusterId).length === 0 ? (
-              <MenuItem disabled>Open another cluster first</MenuItem>
+              <MenuItem disabled>{tr("Open another cluster first")}</MenuItem>
             ) : null}
             {ids
               .filter((id) => id !== activeClusterId)
@@ -480,7 +501,7 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
                     close();
                   }}
                 >
-                  Close split
+                  {tr("Close split")}
                 </MenuItem>
               </>
             ) : null}
@@ -497,8 +518,8 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
           <button
             type="button"
             className="shrink-0 rounded p-0.5 hover:bg-theme-hover hover:text-theme-text-primary"
-            title="Close split"
-            aria-label="Close split screen"
+            title={tr("Close split")}
+            aria-label={tr("Close split screen")}
             onClick={() => setSplitCluster(null)}
           >
             <X className="h-2.5 w-2.5" />
@@ -507,7 +528,7 @@ export function ClusterTabs({ position = "top" }: { position?: "top" | "bottom" 
       ) : null}
       <div className="ml-auto flex items-center gap-1 pl-2 text-[length:var(--type-meta)] text-theme-text-disabled">
         <Blocks className="h-3 w-3" />
-        {ids.length} open
+        {ids.length} {tr("open")}
       </div>
     </div>
   );

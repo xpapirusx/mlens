@@ -241,6 +241,7 @@ export class PortForwardManager {
       }>(
         connection.kc,
         `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}`,
+        { kind: "details" },
       );
       return current.status?.phase === "Running" && !current.metadata?.deletionTimestamp;
     } catch {
@@ -265,7 +266,7 @@ export class PortForwardManager {
       }>(
         connection.kc,
         `/apis/discovery.k8s.io/v1/namespaces/${encodeURIComponent(namespace)}/endpointslices`,
-        { query: { labelSelector: `kubernetes.io/service-name=${service}` } },
+        { query: { labelSelector: `kubernetes.io/service-name=${service}` }, kind: "lists" },
       );
       for (const slice of slices.items ?? []) {
         for (const endpoint of slice.endpoints ?? []) {
@@ -283,6 +284,7 @@ export class PortForwardManager {
       const definition = await kubeRequest<{ spec?: { selector?: Record<string, string> } }>(
         connection.kc,
         `/api/v1/namespaces/${encodeURIComponent(namespace)}/services/${encodeURIComponent(service)}`,
+        { kind: "details" },
       );
       const selector = Object.entries(definition.spec?.selector ?? {})
         .map(([key, value]) => `${key}=${value}`)
@@ -292,6 +294,7 @@ export class PortForwardManager {
         items?: Array<{ metadata?: { name?: string; deletionTimestamp?: string }; status?: { phase?: string } }>;
       }>(connection.kc, `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods`, {
         query: { labelSelector: selector },
+        kind: "lists",
       });
       const candidate = (pods.items ?? []).find(
         (entry) => entry.status?.phase === "Running" && !entry.metadata?.deletionTimestamp,

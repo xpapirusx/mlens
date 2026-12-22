@@ -6,6 +6,7 @@ import { Button } from "../../design-system/components/Button";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 type CreateKindId =
   | "Deployment"
@@ -355,8 +356,8 @@ export function GuidedCreateDialog({
       open={open}
       onClose={onClose}
       width={700}
-      title="Create resource"
-      subtitle="Guided form · creates only; the YAML editor stays available for anything not covered here."
+      title={tr("Create resource")}
+      subtitle={tr("Guided form · creates only; the YAML editor stays available for anything not covered here.")}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenYaml(yaml)}>
@@ -393,7 +394,7 @@ export function GuidedCreateDialog({
               value={name}
               onChange={(event) => setName(event.target.value)}
               spellCheck={false}
-              placeholder="my-resource"
+              placeholder={tr("my-resource")}
               className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
             />
           </Field>
@@ -405,7 +406,7 @@ export function GuidedCreateDialog({
               value={namespace}
               onChange={(event) => setNamespace(event.target.value)}
               spellCheck={false}
-              placeholder="default"
+              placeholder={tr("default")}
               className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
             />
           </Field>
@@ -451,9 +452,9 @@ export function GuidedCreateDialog({
                   onChange={(event) => setServiceType(event.target.value)}
                   className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
                 >
-                  <option value="ClusterIP">ClusterIP</option>
-                  <option value="NodePort">NodePort</option>
-                  <option value="LoadBalancer">LoadBalancer</option>
+                  <option value="ClusterIP">{tr("ClusterIP")}</option>
+                  <option value="NodePort">{tr("NodePort")}</option>
+                  <option value="LoadBalancer">{tr("LoadBalancer")}</option>
                 </select>
               </Field>
             </div>
@@ -475,7 +476,7 @@ export function GuidedCreateDialog({
                 value={image}
                 onChange={(event) => setImage(event.target.value)}
                 spellCheck={false}
-                placeholder="nginx:1.27"
+                placeholder={tr("nginx:1.27")}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               />
             </Field>
@@ -484,7 +485,7 @@ export function GuidedCreateDialog({
                 value={command}
                 onChange={(event) => setCommand(event.target.value)}
                 spellCheck={false}
-                placeholder="/docker-entrypoint.sh nginx -g 'daemon off;'"
+                placeholder={tr("/docker-entrypoint.sh nginx -g 'daemon off;'")}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               />
             </Field>
@@ -523,8 +524,8 @@ export function GuidedCreateDialog({
                 onChange={(event) => setRestartPolicy(event.target.value)}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               >
-                <option value="Never">Never</option>
-                <option value="OnFailure">OnFailure</option>
+                <option value="Never">{tr("Never")}</option>
+                <option value="OnFailure">{tr("OnFailure")}</option>
               </select>
             </Field>
             <Field label="Backoff limit">
@@ -557,9 +558,9 @@ export function GuidedCreateDialog({
                   onChange={(event) => setConcurrencyPolicy(event.target.value)}
                   className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
                 >
-                  <option value="Allow">Allow</option>
-                  <option value="Forbid">Forbid</option>
-                  <option value="Replace">Replace</option>
+                  <option value="Allow">{tr("Allow")}</option>
+                  <option value="Forbid">{tr("Forbid")}</option>
+                  <option value="Replace">{tr("Replace")}</option>
                 </select>
               </Field>
               <Field label="Backoff limit">
@@ -579,7 +580,7 @@ export function GuidedCreateDialog({
                 onChange={(event) => setSuspend(event.target.checked)}
                 className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
               />
-              Suspend this CronJob after creation
+              {tr("Suspend this CronJob after creation")}
             </label>
           </>
         ) : null}
@@ -591,7 +592,7 @@ export function GuidedCreateDialog({
                 value={size}
                 onChange={(event) => setSize(event.target.value)}
                 spellCheck={false}
-                placeholder="1Gi"
+                placeholder={tr("1Gi")}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               />
             </Field>
@@ -601,10 +602,10 @@ export function GuidedCreateDialog({
                 onChange={(event) => setAccessMode(event.target.value)}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               >
-                <option value="ReadWriteOnce">ReadWriteOnce</option>
-                <option value="ReadOnlyMany">ReadOnlyMany</option>
-                <option value="ReadWriteMany">ReadWriteMany</option>
-                <option value="ReadWriteOncePod">ReadWriteOncePod</option>
+                <option value="ReadWriteOnce">{tr("ReadWriteOnce")}</option>
+                <option value="ReadOnlyMany">{tr("ReadOnlyMany")}</option>
+                <option value="ReadWriteMany">{tr("ReadWriteMany")}</option>
+                <option value="ReadWriteOncePod">{tr("ReadWriteOncePod")}</option>
               </select>
             </Field>
             <Field label="Storage class" hint="Empty uses the cluster default.">
@@ -612,7 +613,7 @@ export function GuidedCreateDialog({
                 value={storageClass}
                 onChange={(event) => setStorageClass(event.target.value)}
                 spellCheck={false}
-                placeholder="standard"
+                placeholder={tr("standard")}
                 className="h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
               />
             </Field>
@@ -635,7 +636,7 @@ export function GuidedCreateDialog({
             onClick={() => setPreview((value) => !value)}
             className="text-[length:var(--type-meta)] font-medium uppercase tracking-wide text-theme-text-tertiary hover:text-theme-text-primary"
           >
-            {preview ? "Hide" : "Show"} YAML
+            {preview ? "Hide" : "Show"} {tr("YAML")}
           </button>
           {preview ? (
             <pre className="mt-1 max-h-56 overflow-auto rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-relaxed text-theme-text-secondary">
@@ -644,7 +645,7 @@ export function GuidedCreateDialog({
           ) : null}
         </div>
 
-        {error ? <InlineError title="Create failed" message={error} /> : null}
+        {error ? <InlineError title={tr("Create failed")} message={error} /> : null}
       </div>
     </Modal>
   );
@@ -702,14 +703,14 @@ function KeyValueEditor({
             <input
               value={row.key}
               onChange={(event) => update(index, { key: event.target.value })}
-              placeholder="key"
+              placeholder={tr("key")}
               spellCheck={false}
               className="h-7 min-w-0 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             />
             <input
               value={row.value}
               onChange={(event) => update(index, { value: event.target.value })}
-              placeholder="value"
+              placeholder={tr("value")}
               spellCheck={false}
               className="h-7 min-w-0 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             />
@@ -735,7 +736,7 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">Ports</span>
+        <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">{tr("Ports")}</span>
         <button
           type="button"
           onClick={() =>
@@ -744,7 +745,7 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
           className="flex items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
         >
           <Plus className="h-3 w-3" />
-          Add port
+          {tr("Add port")}
         </button>
       </div>
       <div className="mt-1 space-y-1.5">
@@ -756,7 +757,7 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
             <input
               value={row.name}
               onChange={(event) => update(index, { name: event.target.value })}
-              placeholder="name"
+              placeholder={tr("name")}
               spellCheck={false}
               className="h-7 min-w-0 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             />
@@ -766,13 +767,13 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
               max={65535}
               value={row.port}
               onChange={(event) => update(index, { port: event.target.value })}
-              placeholder="port"
+              placeholder={tr("port")}
               className="h-7 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             />
             <input
               value={row.targetPort}
               onChange={(event) => update(index, { targetPort: event.target.value })}
-              placeholder="target"
+              placeholder={tr("target")}
               spellCheck={false}
               className="h-7 rounded border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             />
@@ -781,12 +782,12 @@ function PortsEditor({ rows, onChange }: { rows: PortRow[]; onChange: (rows: Por
               onChange={(event) => update(index, { protocol: event.target.value })}
               className="h-7 rounded border border-theme-border bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
             >
-              <option value="TCP">TCP</option>
-              <option value="UDP">UDP</option>
+              <option value="TCP">{tr("TCP")}</option>
+              <option value="UDP">{tr("UDP")}</option>
             </select>
             <button
               type="button"
-              aria-label="Remove port"
+              aria-label={tr("Remove port")}
               onClick={() => onChange(rows.filter((_, position) => position !== index))}
               className="flex h-7 w-6 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
             >

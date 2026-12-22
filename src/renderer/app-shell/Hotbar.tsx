@@ -28,6 +28,7 @@ import { clusterShortName } from "../lib/short-name";
 import { CLUSTER_COLOR_PALETTE, resolveClusterColor } from "../lib/cluster-color";
 import { contrastTextFor } from "../lib/contrast";
 import type { AppSettings, ClusterSummary, HotbarFolder } from "@shared/types";
+import { tr } from "../lib/i18n";
 
 /** Upper bound on hotbar pages; slots per page are configurable. */
 const MAX_PAGES = 12;
@@ -705,7 +706,7 @@ export function Hotbar({
   };
 
   const pageMenuItems = (close: () => void) => (    <>
-      <MenuLabel>Hotbar pages</MenuLabel>
+      <MenuLabel>{tr("Hotbar pages")}</MenuLabel>
       {resolvedPages.map((_, index) => (
         <MenuItem
           key={index}
@@ -715,7 +716,7 @@ export function Hotbar({
             close();
           }}
         >
-          Page {index + 1}
+          {tr("Page")} {index + 1}
         </MenuItem>
       ))}
       <MenuSeparator />
@@ -727,7 +728,7 @@ export function Hotbar({
           close();
         }}
       >
-        New page
+        {tr("New page")}
       </MenuItem>
       <MenuItem
         danger
@@ -737,7 +738,7 @@ export function Hotbar({
           close();
         }}
       >
-        Remove this page
+        {tr("Remove this page")}
       </MenuItem>
     </>
   );
@@ -771,7 +772,7 @@ export function Hotbar({
         sideRail && position === "right" && "border-l border-theme-border",
         sideRail && position !== "right" && "border-r border-theme-border",
       )}
-      aria-label="Clusters"
+      aria-label={tr("Clusters")}
       style={
         sideRail
           ? { width: "var(--shell-hotbar-width)" }
@@ -785,8 +786,8 @@ export function Hotbar({
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize the hotbar"
-          title="Drag to resize the hotbar · double-click to reset"
+          aria-label={tr("Resize the hotbar")}
+          title={tr("Drag to resize the hotbar · double-click to reset")}
           className={cn(
             "app-no-drag absolute inset-y-0 z-20 w-[6px] cursor-col-resize transition-colors hover:bg-skyhook-500/30",
             position === "right" ? "-left-[3px]" : "-right-[3px]",
@@ -805,8 +806,8 @@ export function Hotbar({
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize the hotbar"
-          title="Drag to resize the hotbar · double-click to reset"
+          aria-label={tr("Resize the hotbar")}
+          title={tr("Drag to resize the hotbar · double-click to reset")}
           className={cn(
             "app-no-drag absolute inset-x-0 -top-[3px] z-20 h-[6px] cursor-row-resize transition-colors hover:bg-skyhook-500/30",
             bottomResizing && "bg-skyhook-500/40",
@@ -942,7 +943,7 @@ export function Hotbar({
                         {folder.clusters.length > 4 ? ` +${folder.clusters.length - 4}` : ""}
                       </div>
                       <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-disabled">
-                        {folder.clusters.length} cluster{folder.clusters.length === 1 ? "" : "s"} · click to open
+                        {folder.clusters.length} {tr("cluster")}{folder.clusters.length === 1 ? "" : tr("s")} {tr("· click to open")}
                       </div>
                     </div>
                   }
@@ -1037,14 +1038,14 @@ export function Hotbar({
                         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot)} />
                         <span>
                           {state === "connected"
-                            ? "Connected"
+                            ? tr("Connected")
                             : state === "connecting"
-                              ? "Connecting…"
+                              ? tr("Connecting…")
                               : state === "error"
-                                ? "Connection error"
-                                : "Not connected"}
+                                ? tr("Connection error")
+                                : tr("Not connected")}
                         </span>
-                        <span>· drag to reposition</span>
+                        <span>{tr("· drag to reposition")}</span>
                       </div>
                     </div>
                   }
@@ -1128,9 +1129,10 @@ export function Hotbar({
 
       {overflowFavorites > 0 ? (
         <Tooltip
-          content={`${overflowFavorites} favourite${overflowFavorites === 1 ? "" : "s"} ${
-            overflowFavorites === 1 ? "does" : "do"
-          } not fit in ${MAX_PAGES} pages; open the catalog to reach them.`}
+          content={tr(
+            "{count} favourites do not fit in {pages} pages; open the catalog to reach them.",
+            { count: overflowFavorites, pages: MAX_PAGES },
+          )}
           side="top"
         >
           <button
@@ -1163,11 +1165,17 @@ export function Hotbar({
             side="top"
             width={200}
             trigger={({ toggle }) => (
-              <Tooltip content={`Hotbar pages · ${pageIndex + 1} of ${pageCount}`} side="top">
+              <Tooltip
+                content={tr("Hotbar pages · {page} of {count}", {
+                  page: pageIndex + 1,
+                  count: pageCount,
+                })}
+                side="top"
+              >
                 <button
                   type="button"
                   onClick={toggle}
-                  aria-label="Hotbar pages"
+                  aria-label={tr("Hotbar pages")}
                   className="flex h-6 w-6 items-center justify-center rounded border border-theme-border bg-theme-surface font-mono text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
                 >
                   {pageIndex + 1}
@@ -1193,7 +1201,7 @@ export function Hotbar({
               className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
               disabled={pageIndex <= 0}
               onClick={() => switchPage(pageIndex - 1)}
-              aria-label="Previous hotbar page"
+              aria-label={tr("Previous hotbar page")}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -1207,7 +1215,10 @@ export function Hotbar({
               <button
                 type="button"
                 onClick={toggle}
-                title={`Hotbar page ${pageIndex + 1} of ${pageCount} — click to switch or add a page`}
+                title={tr("Hotbar page {page} of {count} — click to switch or add a page", {
+                  page: pageIndex + 1,
+                  count: pageCount,
+                })}
                 className="min-w-[3ch] rounded border border-theme-border bg-theme-surface px-1.5 py-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
               >
                 {pageIndex + 1}
@@ -1223,7 +1234,7 @@ export function Hotbar({
               className="flex h-6 w-6 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30 disabled:hover:bg-transparent"
               disabled={pageIndex >= pageCount - 1}
               onClick={() => switchPage(pageIndex + 1)}
-              aria-label="Next hotbar page"
+              aria-label={tr("Next hotbar page")}
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -1272,7 +1283,7 @@ export function Hotbar({
                   setMenu(null);
                 }}
               >
-                Move up
+                {tr("Move up")}
               </MenuItem>
               <MenuItem
                 icon={<ChevronDown className="h-3.5 w-3.5" />}
@@ -1282,7 +1293,7 @@ export function Hotbar({
                   setMenu(null);
                 }}
               >
-                Move down
+                {tr("Move down")}
               </MenuItem>
               <MenuItem
                 icon={<Pencil className="h-3.5 w-3.5" />}
@@ -1295,7 +1306,7 @@ export function Hotbar({
                   });
                 }}
               >
-                Rename hotbar name…
+                {tr("Rename hotbar name…")}
               </MenuItem>
               <MenuItem
                 icon={<StarOff className="h-3.5 w-3.5" />}
@@ -1304,7 +1315,7 @@ export function Hotbar({
                   void toggleFavorite(menu.id);
                 }}
               >
-                Remove from hotbar
+                {tr("Remove from hotbar")}
               </MenuItem>
               <MenuSeparator />
               <MenuItem
@@ -1314,12 +1325,12 @@ export function Hotbar({
                   setNameDialog({ kind: "folder-new", clusterId: menu.id, value: "" });
                 }}
               >
-                Create hotbar folder…
+                {tr("Create hotbar folder…")}
               </MenuItem>
               {(settings?.hotbarFolders ?? []).length > 0 ? (
                 <>
                   <MenuSeparator />
-                  <MenuLabel>Move into folder</MenuLabel>
+                  <MenuLabel>{tr("Move into folder")}</MenuLabel>
                   {(settings?.hotbarFolders ?? []).map((folder) => (
                     <MenuItem
                       key={folder.id}
@@ -1335,7 +1346,7 @@ export function Hotbar({
                 </>
               ) : null}
               <MenuSeparator />
-              <MenuLabel>Move to page</MenuLabel>
+              <MenuLabel>{tr("Move to page")}</MenuLabel>
               {resolvedPages.map((_, index) => (
                 <MenuItem
                   key={index}
@@ -1345,11 +1356,11 @@ export function Hotbar({
                     setMenu(null);
                   }}
                 >
-                  Page {index + 1}
+                  {tr("Page")} {index + 1}
                 </MenuItem>
               ))}
               <MenuSeparator />
-              <MenuLabel>Color</MenuLabel>
+              <MenuLabel>{tr("Color")}</MenuLabel>
               <div className="flex flex-wrap gap-1.5 px-1.5 pb-1">
                 {CLUSTER_COLOR_PALETTE.map((color) => (
                   <button
@@ -1381,7 +1392,7 @@ export function Hotbar({
                   setMenu(null);
                 }}
               >
-                Use automatic color
+                {tr("Use automatic color")}
               </MenuItem>
               <MenuSeparator />
               <MenuItem
@@ -1393,7 +1404,7 @@ export function Hotbar({
                   void openCluster(menu.id);
                 }}
               >
-                Connect
+                {tr("Connect")}
               </MenuItem>
               <MenuItem
                 icon={<Unplug className="h-3.5 w-3.5" />}
@@ -1404,7 +1415,7 @@ export function Hotbar({
                   void disconnectCluster(menu.id);
                 }}
               >
-                Disconnect
+                {tr("Disconnect")}
               </MenuItem>
             </>
           );
@@ -1458,7 +1469,7 @@ export function Hotbar({
                   setNameDialog({ kind: "folder-rename", id: folder.id, value: folder.name });
                 }}
               >
-                Rename folder…
+                {tr("Rename folder…")}
               </MenuItem>
               <MenuItem
                 icon={<Folder className="h-3.5 w-3.5" />}
@@ -1467,7 +1478,7 @@ export function Hotbar({
                   ungroupFolder(folder.id);
                 }}
               >
-                Ungroup folder
+                {tr("Ungroup folder")}
               </MenuItem>
             </>
           );
@@ -1479,10 +1490,10 @@ export function Hotbar({
         onClose={() => setNameDialog(null)}
         title={
           nameDialog?.kind === "cluster"
-            ? "Hotbar name"
+            ? tr("Hotbar name")
             : nameDialog?.kind === "folder-new"
-              ? "New hotbar folder"
-              : "Rename folder"
+              ? tr("New hotbar folder")
+              : tr("Rename folder")
         }
         subtitle={
           nameDialog?.kind === "cluster"
@@ -1495,10 +1506,10 @@ export function Hotbar({
         footer={
           <>
             <Button variant="ghost" onClick={() => setNameDialog(null)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button variant="primary" onClick={saveName}>
-              Save
+              {tr("Save")}
             </Button>
           </>
         }
@@ -1518,7 +1529,7 @@ export function Hotbar({
               }
             }}
             maxLength={32}
-            placeholder={nameDialog?.kind === "cluster" ? "3-letter name" : "Folder name"}
+            placeholder={nameDialog?.kind === "cluster" ? tr("3-letter name") : tr("Folder name")}
             className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           />
         </label>
@@ -1537,7 +1548,7 @@ export function Hotbar({
       >
         {slotMenu ? (
           <>
-            <MenuLabel>Open cluster tabs</MenuLabel>
+            <MenuLabel>{tr("Open cluster tabs")}</MenuLabel>
             {openClusterIds.map((id) => {
               const cluster = clusters.find((entry) => entry.id === id);
               if (!cluster) return null;
@@ -1565,7 +1576,7 @@ export function Hotbar({
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
                     <span className="truncate">{cluster.name}</span>
-                    {already ? <span className="ml-auto text-theme-text-tertiary">move</span> : null}
+                    {already ? <span className="ml-auto text-theme-text-tertiary">{tr("move")}</span> : null}
                   </span>
                 </MenuItem>
               );
@@ -1578,7 +1589,7 @@ export function Hotbar({
                 openCatalog();
               }}
             >
-              Open cluster catalog
+              {tr("Open cluster catalog")}
             </MenuItem>
           </>
         ) : null}

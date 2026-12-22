@@ -1,6 +1,7 @@
 import { Modal } from "../design-system/components/Modal";
 import { Button } from "../design-system/components/Button";
 import { shortcutGroups, shortcutSequences, shortcutText } from "../lib/shortcuts";
+import { tr } from "../lib/i18n";
 
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   // Labels come from lib/shortcuts.ts, so the sheet spells ⌘ on macOS and
@@ -11,11 +12,11 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
       open={open}
       onClose={onClose}
       width={820}
-      title="Keyboard shortcuts"
+      title={tr("Keyboard shortcuts")}
       subtitle={`The same sheet is available with ${shortcutText("?")}`}
       footer={
         <Button variant="secondary" onClick={onClose}>
-          Close
+          {tr("Close")}
         </Button>
       }
     >

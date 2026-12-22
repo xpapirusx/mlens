@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
+  ArrowRightToLine,
   Accessibility,
   Blocks,
   Check,
@@ -34,12 +35,14 @@ import {
   ShieldCheck,
   Waypoints,
 } from "lucide-react";
-import type {
-  ClusterColorRule,
-  ColorTheme,
-  CustomTheme,
-  HelmCliInfo,
-  ShellPathStatus,
+import {
+  DEFAULT_KUBE_GZIP_KINDS,
+  type ClusterColorRule,
+  type ColorTheme,
+  type CustomTheme,
+  type HelmCliInfo,
+  type KubeGzipRequestKind,
+  type ShellPathStatus,
 } from "@shared/types";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
@@ -74,6 +77,7 @@ import { toast } from "../../design-system/components/Toast";
 import { api } from "../../lib/api";
 import { MyPermissionsPanel } from "./MyPermissionsPanel";
 import { ResourceViewsSettings } from "./ResourceViewsSettings";
+import { tr } from "../../lib/i18n";
 
 /** GNOME-style settings pages: one sidebar entry per group. */
 type SettingsPage =
@@ -119,6 +123,18 @@ interface ThemeChoice {
 }
 
 const RADAR_LIGHT_PREVIEW = { bg: "#f3f5f8", surface: "#ffffff", accent: "#3b5bdb" };
+
+const KUBE_GZIP_KIND_OPTIONS: ReadonlyArray<{
+  kind: KubeGzipRequestKind;
+  label: string;
+  hint: string;
+}> = [
+  { kind: "discovery", label: "Discovery", hint: "API groups, resource lists and the CRD inventory." },
+  { kind: "lists", label: "Lists & counts", hint: "Resource tables, counts, namespaces, RBAC/Helm/policy lists." },
+  { kind: "details", label: "Details & checks", hint: "Single-object reads, version/health and permission checks." },
+  { kind: "metrics", label: "Metrics", hint: "metrics.k8s.io samples for Nodes and Pods." },
+  { kind: "mutations", label: "Mutations", hint: "Apply, create, patch, delete, scale and restart requests." },
+];
 
 const TABLE_DENSITY_PRESETS = [
   { id: "compact", label: "Compact", row: 30, text: 12, toolbar: 12 },
@@ -430,33 +446,36 @@ export function SettingsDialog() {
   )?.id;
   const pageTerm = pageSearch.trim().toLowerCase();
   const visiblePages = pageTerm
-    ? SETTINGS_PAGES.filter((entry) => entry.label.toLowerCase().includes(pageTerm))
+    ? SETTINGS_PAGES.filter((entry) =>
+        tr(entry.label).toLowerCase().includes(pageTerm) ||
+        entry.label.toLowerCase().includes(pageTerm),
+      )
     : SETTINGS_PAGES;
-  const pageLabel = SETTINGS_PAGES.find((entry) => entry.id === page)?.label ?? "Settings";
+  const pageLabel = tr(SETTINGS_PAGES.find((entry) => entry.id === page)?.label ?? "Settings");
 
   return (
     <Modal
       open={open}
       onClose={() => openSettings(false)}
       width={960}
-      title="Settings"
-      subtitle="Preferences are stored locally in the mLens data directory."
+      title={tr("Settings")}
+      subtitle={tr("Preferences are stored locally in the mLens data directory.")}
       bodyClassName="flex min-h-[520px] flex-1 overflow-hidden p-0"
       footer={
         <Button variant="secondary" onClick={() => openSettings(false)}>
-          Close
+          {tr("Close")}
         </Button>
       }
     >
-      <nav aria-label="Settings sections" className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-theme-border bg-theme-base/40 p-2">
+      <nav aria-label={tr("Settings sections")} className="flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-theme-border bg-theme-base/40 p-2">
         <div className="mb-1">
           <SearchInput
             value={pageSearch}
             onChange={setPageSearch}
             size="sm"
             shortcut=""
-            placeholder="Filter pages…"
-            aria-label="Filter settings pages"
+            placeholder={tr("Filter pages…")}
+            aria-label={tr("Filter settings pages")}
           />
         </div>
         {visiblePages.map((entry, index) => {
@@ -467,7 +486,7 @@ export function SettingsDialog() {
             <Fragment key={entry.id}>
               {showGroup ? (
                 <div className="px-2 pb-1 pt-3 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled first:pt-0">
-                  {entry.group}
+                  {tr(entry.group)}
                 </div>
               ) : null}
               <button
@@ -487,14 +506,14 @@ export function SettingsDialog() {
                 {/* Wrapped, not truncated: a clipped settings label is
                     unrecoverable (the nav cannot be resized). */}
                 <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
-                  {entry.label}
+                  {tr(entry.label)}
                 </span>
               </button>
             </Fragment>
           );
         })}
         {visiblePages.length === 0 ? (
-          <div className="px-2 py-3 text-xs text-theme-text-disabled">No matching pages.</div>
+          <div className="px-2 py-3 text-xs text-theme-text-disabled">{tr("No matching pages.")}</div>
         ) : null}
       </nav>
       <div className="min-w-0 flex-1 overflow-y-auto">
@@ -504,18 +523,41 @@ export function SettingsDialog() {
         <div className="mx-auto max-w-[700px] space-y-4 p-5">
         {page === "appearance" ? (
           <Card>
+          <Field
+            label={tr("Language")}
+            layout="stack"
+            hint={tr("Interface language for settings, tooltips and app chrome. Kubernetes resource names, fields and statuses are never translated.")}
+          >
+            <ChoiceCards
+              ariaLabel={tr("Language")}
+              columns={2}
+              value={settings.language ?? "en"}
+              onChange={(value) => void updateSettings({ language: value })}
+              options={[
+                {
+                  value: "en",
+                  title: "English",
+                  description: "Default interface language.",
+                },
+                {
+                  value: "ru",
+                  title: "Русский",
+                  description: "Russian interface for settings, tooltips and app chrome.",
+                },
+              ]}
+            />
+          </Field>
           <div className="space-y-3 px-4 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">Color theme</div>
+                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">{tr("Color theme")}</div>
                 <div className="mt-0.5 max-w-md text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-                  Preview cards use the theme's own surfaces and accent. User themes are read
-                  from the themes folder and reload when their file changes.
+                  {tr("Preview cards use the theme's own surfaces and accent. User themes are read from the themes folder and reload when their file changes.")}
                 </div>
               </div>
               <Button size="sm" variant="secondary" disabled={themeBusy} onClick={() => void handleImportTheme()}>
                 <Upload className="h-3.5 w-3.5" />
-                Import theme…
+                {tr("Import theme…")}
               </Button>
             </div>
             {themeChoices.length > 8 ? (
@@ -524,8 +566,8 @@ export function SettingsDialog() {
                 onChange={setThemeQuery}
                 size="sm"
                 shortcut=""
-                placeholder="Search themes…"
-                aria-label="Search themes"
+                placeholder={tr("Search themes…")}
+                aria-label={tr("Search themes")}
               />
             ) : null}
             <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
@@ -587,7 +629,7 @@ export function SettingsDialog() {
                             className="mt-auto flex h-4 w-12 items-center justify-center rounded text-[length:var(--type-meta)] font-medium"
                             style={{ background: choice.preview.accent, color: accentText }}
                           >
-                            Aa
+                            {tr("Aa")}
                           </span>
                         </span>
                       </span>
@@ -603,14 +645,14 @@ export function SettingsDialog() {
                         <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
                           <span className="truncate">
                             {choice.mode === "both"
-                              ? "Light + Dark"
+                              ? tr("Light + Dark")
                               : choice.mode === "light"
-                                ? "Light"
-                                : "Dark"}
+                                ? tr("Light")
+                                : tr("Dark")}
                           </span>
                           {choice.custom ? (
                             <span className="shrink-0 rounded bg-theme-elevated px-1 py-0.5 text-[length:var(--type-meta)]">
-                              Custom
+                              {tr("Custom")}
                             </span>
                           ) : null}
                         </div>
@@ -620,7 +662,7 @@ export function SettingsDialog() {
                       <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         <button
                           type="button"
-                          title="Export theme"
+                          title={tr("Export theme")}
                           aria-label={`Export ${choice.label}`}
                           className="flex h-6 w-6 items-center justify-center rounded-md border border-theme-border bg-theme-surface/95 text-theme-text-secondary shadow-theme-sm transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
                           onClick={(event) => {
@@ -638,7 +680,7 @@ export function SettingsDialog() {
                         </button>
                         <button
                           type="button"
-                          title="Remove theme"
+                          title={tr("Remove theme")}
                           aria-label={`Remove ${choice.label}`}
                           className="flex h-6 w-6 items-center justify-center rounded-md border border-theme-border bg-theme-surface/95 text-danger transition-colors hover:bg-danger-bg"
                           onClick={(event) => {
@@ -656,12 +698,12 @@ export function SettingsDialog() {
             </div>
             {themeChoices.length === 0 ? (
               <div className="rounded-lg border border-dashed border-theme-border px-3 py-4 text-center text-xs text-theme-text-tertiary">
-                No themes match “{themeQuery}”.
+                {tr("No themes match “")}{themeQuery}”.
               </div>
             ) : null}
             {themeErrors.length > 0 ? (
               <div className="space-y-1 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-[length:var(--type-meta)] text-status-warning">
-                <div className="font-medium">Some theme files were ignored</div>
+                <div className="font-medium">{tr("Some theme files were ignored")}</div>
                 {themeErrors.map((entry) => (
                   <div key={entry.file} className="break-words">
                     <span className="font-mono">{entry.file}</span>: {entry.error}
@@ -673,9 +715,9 @@ export function SettingsDialog() {
           <div className="border-t border-theme-border px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
-                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">Accent color</div>
+                <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">{tr("Accent color")}</div>
                 <div className="mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-                  Overrides the theme's brand colour; label text and links adjust automatically.
+                  {tr("Overrides the theme's brand colour; label text and links adjust automatically.")}
                 </div>
               </div>
               <button
@@ -688,7 +730,7 @@ export function SettingsDialog() {
                     : "border-theme-border text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary",
                 )}
               >
-                Theme default
+                {tr("Theme default")}
               </button>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -716,23 +758,23 @@ export function SettingsDialog() {
               })}
               <label
                 className="relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-theme-border px-2 text-xs text-theme-text-secondary hover:bg-theme-hover hover:text-theme-text-primary focus-within:ring-1 focus-within:ring-skyhook-500/60"
-                title="Custom accent color"
+                title={tr("Custom accent color")}
               >
                 <span
                   aria-hidden
                   className="h-3.5 w-3.5 rounded-sm border border-theme-border"
                   style={{ background: settings.accentColor || "#3b5bdb" }}
                 />
-                Custom
+                {tr("Custom")}
                 {/* The input covers the whole control so the native picker opens
                     at the visible swatch instead of an off-screen anchor. */}
                 <input
                   type="color"
                   className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  title="Custom accent color"
+                  title={tr("Custom accent color")}
                   value={settings.accentColor || "#3b5bdb"}
                   onChange={(event) => void updateSettings({ accentColor: event.target.value })}
-                  aria-label="Custom accent color"
+                  aria-label={tr("Custom accent color")}
                 />
               </label>
             </div>
@@ -766,7 +808,7 @@ export function SettingsDialog() {
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  {option.label}
+                  {tr(option.label)}
                 </button>
               );
             })}
@@ -774,15 +816,20 @@ export function SettingsDialog() {
           {namedTheme ? (
             <div className="px-4 pb-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               {customTheme
-                ? `This theme file only has a ${forcedMode} variant, so Light/Dark/System is fixed for it.`
-                : `This named theme always uses a ${forcedMode} palette. Choose `}
+                ? tr(
+                    "This theme file only has a {mode} variant, so Light/Dark/System is fixed for it.",
+                    { mode: forcedMode ?? "" },
+                  )
+                : tr("This named theme always uses a {mode} palette. Choose ", {
+                    mode: forcedMode ?? "",
+                  })}
               {customTheme ? null : (
-                <span className="font-medium text-theme-text-secondary">Default</span>
+                <span className="font-medium text-theme-text-secondary">{tr("Default")}</span>
               )}
-              {customTheme ? null : " to use Light, Dark or System."}
+              {customTheme ? null : tr(" to use Light, Dark or System.")}
             </div>
           ) : null}
-          <Field label="Font size" hint="Scales every font (interface, terminal, YAML editor) without changing layout density.">
+          <Field label={tr("Font size")} hint={tr("Scales every font (interface, terminal, YAML editor) without changing layout density.")}>
             <NumberInput
               value={settings.fontScale}
               min={0.5}
@@ -792,8 +839,8 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="Overview style"
-            hint="How the cluster overview shows its counts: cards or a compact multi-column list."
+            label={tr("Overview style")}
+            hint={tr("How the cluster overview shows its counts: cards or a compact multi-column list.")}
           >
             <Select
               value={settings.clusterOverviewStyle ?? "cards"}
@@ -801,11 +848,11 @@ export function SettingsDialog() {
                 void updateSettings({ clusterOverviewStyle: event.target.value as "cards" | "compact" })
               }
             >
-              <option value="cards">Cards</option>
-              <option value="compact">Compact</option>
+              <option value="cards">{tr("Cards")}</option>
+              <option value="compact">{tr("Compact")}</option>
             </Select>
           </Field>
-          <Field label="UI font" hint="Proportional interface text. Ubuntu and DM Sans are bundled; Noto, DejaVu, Liberation and FreeSans use the fonts shipped with Ubuntu 24; System UI uses the operating system font. Monospace values follow Editor font.">
+          <Field label={tr("UI font")} hint={tr("Proportional interface text. Ubuntu and DM Sans are bundled; Noto, DejaVu, Liberation and FreeSans use the fonts shipped with Ubuntu 24; System UI uses the operating system font. Monospace values follow Editor font.")}>
             <Select
               value={settings.uiFontFamily ?? "DM Sans"}
               onChange={(event) => void updateSettings({ uiFontFamily: event.target.value })}
@@ -818,8 +865,8 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
-            label="Corner style"
-            hint="Square removes decorative rounding from panels, tables, inputs and docks; Round makes every rounded surface softer. Circular status dots, spinners and avatars keep their shape."
+            label={tr("Corner style")}
+            hint={tr("Square removes decorative rounding from panels, tables, inputs and docks; Round makes every rounded surface softer. Circular status dots, spinners and avatars keep their shape.")}
           >
             <div className="flex items-center gap-1">
               {(
@@ -832,8 +879,8 @@ export function SettingsDialog() {
                 <button
                   key={option.value}
                   type="button"
-                  title={option.label}
-                  aria-label={option.label}
+                  title={tr(option.label)}
+                  aria-label={tr(option.label)}
                   aria-pressed={(settings.cornerStyle ?? "soft") === option.value}
                   onClick={() => void updateSettings({ cornerStyle: option.value })}
                   className={cn(
@@ -848,14 +895,14 @@ export function SettingsDialog() {
                     style={{ borderRadius: option.radius }}
                     aria-hidden="true"
                   />
-                  {option.label}
+                  {tr(option.label)}
                 </button>
               ))}
             </div>
           </Field>
           <Field
-            label="Smooth mouse wheel"
-            hint="Animate scrolling from a mouse wheel. Trackpads keep their native scrolling; off by default."
+            label={tr("Smooth mouse wheel")}
+            hint={tr("Animate scrolling from a mouse wheel. Trackpads keep their native scrolling; off by default.")}
           >
             <Switch
               checked={settings.smoothMouseWheel ?? false}
@@ -863,21 +910,21 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="Show CPU and RAM"
-            hint="Display total app CPU and memory in the status bar. Sampled every 5 seconds only while enabled; off by default."
+            label={tr("Show CPU and RAM")}
+            hint={tr("Display total app CPU and memory in the status bar. Sampled every 5 seconds only while enabled; off by default.")}
           >
             <Switch
               checked={settings.showPerformanceMetrics ?? false}
               onChange={(checked) => void updateSettings({ showPerformanceMetrics: checked })}
             />
           </Field>
-          <Field label="Timezone" hint="Timestamps and Age tooltips use local time or UTC.">
+          <Field label={tr("Timezone")} hint={tr("Timestamps and Age tooltips use local time or UTC.")}>
             <Select
               value={settings.timeZone ?? "local"}
               onChange={(event) => void updateSettings({ timeZone: event.target.value as "local" | "utc" })}
             >
-              <option value="local">Local time</option>
-              <option value="utc">UTC</option>
+              <option value="local">{tr("Local time")}</option>
+              <option value="utc">{tr("UTC")}</option>
             </Select>
           </Field>
         </Card>
@@ -886,8 +933,8 @@ export function SettingsDialog() {
         {page === "accessibility" ? (
           <Card>
             <Field
-              label="Reduce motion"
-              hint="Stops hover, panel, dialog, toast and row animations inside mLens even when the operating system allows them. Layout and status colours stay unchanged."
+              label={tr("Reduce motion")}
+              hint={tr("Stops hover, panel, dialog, toast and row animations inside mLens even when the operating system allows them. Layout and status colours stay unchanged.")}
             >
               <Switch
                 checked={settings.reduceMotion}
@@ -895,8 +942,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Larger targets"
-              hint="Bigger icon buttons, menu rows and dock tabs for touch and motor accessibility. Table rows keep their density setting so large inventories stay fast."
+              label={tr("Larger targets")}
+              hint={tr("Bigger icon buttons, menu rows and dock tabs for touch and motor accessibility. Table rows keep their density setting so large inventories stay fast.")}
             >
               <Switch
                 checked={settings.largeTargets}
@@ -904,8 +951,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Underline links"
-              hint="Always underline clickable resource links instead of only on hover, so links are identifiable without relying on colour."
+              label={tr("Underline links")}
+              hint={tr("Always underline clickable resource links instead of only on hover, so links are identifiable without relying on colour.")}
             >
               <Switch
                 checked={settings.underlineLinks}
@@ -913,8 +960,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="High contrast"
-              hint="Stronger borders and brighter secondary/tertiary text app-wide, plus a thicker keyboard focus ring. Status colours and themes are unchanged."
+              label={tr("High contrast")}
+              hint={tr("Stronger borders and brighter secondary/tertiary text app-wide, plus a thicker keyboard focus ring. Status colours and themes are unchanged.")}
             >
               <Switch
                 checked={settings.highContrast}
@@ -926,14 +973,14 @@ export function SettingsDialog() {
 
         {page === "layout" ? (
           <>
-            <SettingsGroup title="Resource tabs" hint="Where open resources live inside a cluster.">
+            <SettingsGroup title={tr("Resource tabs")} hint={tr("Where open resources live inside a cluster.")}>
               <Field
-                label="Layout style"
+                label={tr("Layout style")}
                 layout="stack"
-                hint="Classic up keeps one strip above the table; classic down puts the same strip below the table, above the dock. Modern keeps per-pane tab strips and the restore tray."
+                hint={tr("Classic up keeps one strip above the table; classic down puts the same strip below the table, above the dock. Modern keeps per-pane tab strips and the restore tray.")}
               >
                 <ChoiceCards
-                  ariaLabel="Layout style"
+                  ariaLabel={tr("Layout style")}
                   value={settings.layoutStyle ?? "classic"}
                   onChange={(value) => void updateSettings({ layoutStyle: value })}
                   options={[
@@ -960,14 +1007,14 @@ export function SettingsDialog() {
               </Field>
             </SettingsGroup>
 
-            <SettingsGroup title="Cluster tabs" hint="The open-cluster strip and the shell chrome around it.">
+            <SettingsGroup title={tr("Cluster tabs")} hint={tr("The open-cluster strip and the shell chrome around it.")}>
               <Field
-                label="Position"
+                label={tr("Position")}
                 layout="stack"
-                hint="Open-cluster tabs above the cluster frame (default) or at the bottom, above a bottom hotbar."
+                hint={tr("Open-cluster tabs above the cluster frame (default) or at the bottom, above a bottom hotbar.")}
               >
                 <ChoiceCards
-                  ariaLabel="Cluster tabs position"
+                  ariaLabel={tr("Cluster tabs position")}
                   columns={2}
                   value={settings.clusterTabsPosition ?? "top"}
                   onChange={(value) => void updateSettings({ clusterTabsPosition: value })}
@@ -990,16 +1037,16 @@ export function SettingsDialog() {
             </SettingsGroup>
 
             <SettingsGroup
-              title="Clusters & hotbar"
-              hint="Where the favourite-cluster rail lives and how it behaves."
+              title={tr("Clusters & hotbar")}
+              hint={tr("Where the favourite-cluster rail lives and how it behaves.")}
             >
               <Field
-                label="Position"
+                label={tr("Position")}
                 layout="stack"
-                hint="Cluster rail on the left or right, or a horizontal strip at the bottom of the window. Side rails keep the width drag; the bottom bar has its own height drag."
+                hint={tr("Cluster rail on the left or right, or a horizontal strip at the bottom of the window. Side rails keep the width drag; the bottom bar has its own height drag.")}
               >
                 <ChoiceCards
-                  ariaLabel="Hotbar position"
+                  ariaLabel={tr("Hotbar position")}
                   columns={3}
                   value={settings.hotbarPosition ?? "left"}
                   onChange={(value) => void updateSettings({ hotbarPosition: value })}
@@ -1026,8 +1073,8 @@ export function SettingsDialog() {
                 />
               </Field>
               <Field
-                label="Show hotbar"
-                hint="Turning it off hides the cluster rail; the eye button in the cluster tab strip brings it back."
+                label={tr("Show hotbar")}
+                hint={tr("Turning it off hides the cluster rail; the eye button in the cluster tab strip brings it back.")}
               >
                 <Switch
                   checked={settings.hotbarVisible ?? true}
@@ -1035,8 +1082,8 @@ export function SettingsDialog() {
                 />
               </Field>
               <Field
-                label="Height (bottom bar)"
-                hint="40–200px. Drag the bar's top edge or double-click the handle for 56px; tile icons scale with the height."
+                label={tr("Height (bottom bar)")}
+                hint={tr("40–200px. Drag the bar's top edge or double-click the handle for 56px; tile icons scale with the height.")}
               >
                 <div className="flex items-center gap-1.5">
                   <NumberInput
@@ -1051,13 +1098,13 @@ export function SettingsDialog() {
                     className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
                     onClick={() => void updateSettings({ hotbarHeight: 56 })}
                   >
-                    Reset
+                    {tr("Reset")}
                   </button>
                 </div>
               </Field>
               <Field
-                label="Icon size"
-                hint="Largest cluster tile size; the bottom bar's tiles shrink below it when the bar is shortened."
+                label={tr("Icon size")}
+                hint={tr("Largest cluster tile size; the bottom bar's tiles shrink below it when the bar is shortened.")}
               >
                 <Select
                   value={settings.hotbarIconSize ?? 40}
@@ -1065,14 +1112,14 @@ export function SettingsDialog() {
                 >
                   {[24, 28, 32, 36, 40, 44, 48, 56, 64].map((size) => (
                     <option key={size} value={size}>
-                      {size}px
+                      {size}{tr("px")}
                     </option>
                   ))}
                 </Select>
               </Field>
               <Field
-                label="Width (side rails)"
-                hint="30–160px. Drag the rail's inner edge; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1)."
+                label={tr("Width (side rails)")}
+                hint={tr("30–160px. Drag the rail's inner edge; double-click the handle to return to 75px. Below 60px the page picker folds into one button and tiles keep fewer initials (3 → 2 → 1).")}
               >
                 <div className="flex items-center gap-1.5">
                   <NumberInput
@@ -1087,11 +1134,11 @@ export function SettingsDialog() {
                     className="h-8 rounded-md border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
                     onClick={() => void updateSettings({ hotbarWidth: 75 })}
                   >
-                    Reset
+                    {tr("Reset")}
                   </button>
                 </div>
               </Field>
-              <Field label="Clusters per page" hint="How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.">
+              <Field label={tr("Clusters per page")} hint={tr("How many hotbar slots one page holds (4–20). Extra favourites flow onto the next page.")}>
                 <Select
                   value={settings.hotbarSlotsPerPage ?? 10}
                   onChange={(event) => void updateSettings({ hotbarSlotsPerPage: Number(event.target.value) })}
@@ -1104,8 +1151,8 @@ export function SettingsDialog() {
                 </Select>
               </Field>
               <Field
-                label="Show empty slots"
-                hint="Draw empty hotbar slots as dashed placeholders. Off: the plus appears only when hovering the slot."
+                label={tr("Show empty slots")}
+                hint={tr("Draw empty hotbar slots as dashed placeholders. Off: the plus appears only when hovering the slot.")}
               >
                 <Switch
                   checked={settings.hotbarShowEmptySlots ?? true}
@@ -1114,14 +1161,14 @@ export function SettingsDialog() {
               </Field>
             </SettingsGroup>
 
-            <SettingsGroup title="Panels" hint="Where the resource catalog sits inside a cluster.">
+            <SettingsGroup title={tr("Panels")} hint={tr("Where the resource catalog sits inside a cluster.")}>
               <Field
-                label="Resource catalog position"
+                label={tr("Resource catalog position")}
                 layout="stack"
-                hint="Left (default) or right edge of the cluster frame. The resize handle follows the sidebar."
+                hint={tr("Left (default) or right edge of the cluster frame. The resize handle follows the sidebar.")}
               >
                 <ChoiceCards
-                  ariaLabel="Resource catalog position"
+                  ariaLabel={tr("Resource catalog position")}
                   columns={2}
                   value={settings.sidebarPosition ?? "left"}
                   onChange={(value) => void updateSettings({ sidebarPosition: value })}
@@ -1148,20 +1195,20 @@ export function SettingsDialog() {
 
         {page === "sidebar" ? (
           <Card>
-            <Field label="Show system namespaces" hint="Include kube-* namespaces in the namespace picker.">
+            <Field label={tr("Show system namespaces")} hint={tr("Include kube-* namespaces in the namespace picker.")}>
               <Switch
-                checked={settings.showSystemNamespaces}
+                checked={settings.showSystemNamespaces ?? true}
                 onChange={(checked) => void updateSettings({ showSystemNamespaces: checked })}
               />
             </Field>
             <div className="space-y-1 p-4">
-              <div className="text-xs font-medium text-theme-text-primary">Sidebar favorites</div>
+              <div className="text-xs font-medium text-theme-text-primary">{tr("Sidebar favorites")}</div>
               <div className="mb-2 mt-0.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-                Pinned kinds stay at the top of every cluster sidebar.
+                {tr("Pinned kinds stay at the top of every cluster sidebar.")}
               </div>
               {settings.favoriteKinds.length === 0 ? (
                 <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                  Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.
+                  {tr("Pin resource kinds from the sidebar (pin icon on hover) to keep them at the top of every cluster.")}
                 </p>
               ) : (
                 <div className="space-y-1">
@@ -1179,7 +1226,7 @@ export function SettingsDialog() {
                         <button
                           type="button"
                           className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
-                          title="Remove favorite"
+                          title={tr("Remove favorite")}
                           onClick={() =>
                             void updateSettings({
                               favoriteKinds: settings.favoriteKinds.filter((entry) => entry !== key),
@@ -1205,7 +1252,7 @@ export function SettingsDialog() {
                 }}
               >
                 <PanelLeft className="h-3.5 w-3.5" />
-                Reset sidebar width
+                {tr("Reset sidebar width")}
               </Button>
             </div>
           </Card>
@@ -1250,7 +1297,7 @@ export function SettingsDialog() {
                             ? "border-skyhook-500/40 bg-theme-elevated text-theme-text-primary"
                             : "border-theme-border bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover",
                       )}
-                      title="Click, then press the new key combination"
+                      title={tr("Click, then press the new key combination")}
                     >
                       {recordingShortcut === id
                         ? "Press keys…"
@@ -1269,7 +1316,7 @@ export function SettingsDialog() {
                         void updateSettings({ shortcutOverrides: next });
                       }}
                     >
-                      Reset
+                      {tr("Reset")}
                     </Button>
                   </div>
                 </Field>
@@ -1277,7 +1324,7 @@ export function SettingsDialog() {
             })}
             <div className="flex items-center justify-between gap-2 px-4 py-3">
               <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                Click a combo and press the new keys. Escape cancels.
+                {tr("Click a combo and press the new keys. Escape cancels.")}
               </span>
               <Button
                 size="sm"
@@ -1288,7 +1335,7 @@ export function SettingsDialog() {
                   void updateSettings({ shortcutOverrides: {} });
                 }}
               >
-                Reset all shortcuts
+                {tr("Reset all shortcuts")}
               </Button>
             </div>
           </Card>
@@ -1297,8 +1344,8 @@ export function SettingsDialog() {
         {page === "catalog" ? (
           <Card>
             <Field
-              label="Collapse catalog groups by default"
-              hint="Start with groups folded, and remember what you expand."
+              label={tr("Collapse catalog groups by default")}
+              hint={tr("Start with groups folded, and remember what you expand.")}
             >
               <Switch
                 checked={settings.collapseCatalogGroups}
@@ -1306,8 +1353,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Color resource icons"
-              hint="Tint kind icons with their Kubernetes identity colour. Off by default: monochrome keeps the tree calm."
+              label={tr("Color resource icons")}
+              hint={tr("Tint kind icons with their Kubernetes identity colour. Off by default: monochrome keeps the tree calm.")}
             >
               <Switch
                 checked={settings.colorfulCatalogIcons}
@@ -1315,12 +1362,12 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Resource counts"
+              label={tr("Resource counts")}
               layout="stack"
-              hint="Which kinds the sidebar counts. The open page counts the selected kind plus Nodes and CRD definitions (default); All counts every listable kind and costs more API calls; Never disables counts."
+              hint={tr("Which kinds the sidebar counts. The open page counts the selected kind plus Nodes and CRD definitions (default); All counts every listable kind and costs more API calls; Never disables counts.")}
             >
               <ChoiceCards
-                ariaLabel="Resource counts"
+                ariaLabel={tr("Resource counts")}
                 value={settings.catalogCountsMode ?? "active"}
                 onChange={(value) => void updateSettings({ catalogCountsMode: value })}
                 options={[
@@ -1347,21 +1394,21 @@ export function SettingsDialog() {
 
         {page === "data" ? (
           <Card>
-          <Field label="Auto-refresh interval" hint="Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.">
+          <Field label={tr("Auto-refresh interval")} hint={tr("Lists, counts and the details drawer poll at this cadence. Watch streams keep rows live between polls.")}>
             <Select
               value={settings.refreshIntervalSeconds}
               onChange={(event) => void updateSettings({ refreshIntervalSeconds: Number(event.target.value) })}
             >
-              <option value={0}>Manual only</option>
-              <option value={10}>Every 10 seconds</option>
-              <option value={30}>Every 30 seconds</option>
-              <option value={60}>Every minute</option>
-              <option value={120}>Every 2 minutes</option>
+              <option value={0}>{tr("Manual only")}</option>
+              <option value={10}>{tr("Every 10 seconds")}</option>
+              <option value={30}>{tr("Every 30 seconds")}</option>
+              <option value={60}>{tr("Every minute")}</option>
+              <option value={120}>{tr("Every 2 minutes")}</option>
             </Select>
           </Field>
           <Field
-            label="Live watches"
-            hint="Use Kubernetes watch streams for resource tables. Turn off to poll only at the interval above (lower API load, less instant updates)."
+            label={tr("Live watches")}
+            hint={tr("Use Kubernetes watch streams for resource tables. Turn off to poll only at the interval above (lower API load, less instant updates).")}
           >
             <Switch
               checked={settings.liveWatch ?? true}
@@ -1369,37 +1416,82 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="Reduce API load"
-            hint="Keep watches live, but poll the details drawer every 60s and counts, warnings and fallback lists every 5 minutes. The leaf icon in the table toolbar toggles it too."
+            label={tr("Reduce API load")}
+            hint={tr("Keep watches live, but poll the details drawer every 60s and counts, warnings and fallback lists every 5 minutes. The leaf icon in the table toolbar toggles it too.")}
           >
             <Switch
               checked={settings.reduceApiLoad ?? false}
               onChange={(checked) => void updateSettings({ reduceApiLoad: checked })}
             />
           </Field>
+          <Field
+            label={tr("Gzip API responses")}
+            hint={tr("Ask the Kubernetes API for gzip-compressed responses. On by default — large lists and CRD inventories load much faster. Turn off for ordinary uncompressed requests if a proxy or API server has trouble with gzip.")}
+          >
+            <Switch
+              checked={settings.kubeGzip ?? true}
+              onChange={(checked) => void updateSettings({ kubeGzip: checked })}
+            />
+          </Field>
+          {settings.kubeGzip ?? true ? (
+            <Field
+              label={tr("Gzip request types")}
+              layout="stack"
+              hint={tr("Choose which request categories ask for gzip while compression is on. Unchecked categories use ordinary uncompressed requests.")}
+            >
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {KUBE_GZIP_KIND_OPTIONS.map((option) => {
+                  const kinds = settings.kubeGzipKinds ?? DEFAULT_KUBE_GZIP_KINDS;
+                  return (
+                    <label
+                      key={option.kind}
+                      className="flex cursor-pointer items-start gap-2 rounded-md border border-theme-border bg-theme-elevated px-2.5 py-2 text-[length:var(--type-chrome)] text-theme-text-secondary transition-colors hover:bg-theme-hover"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={kinds[option.kind] ?? true}
+                        onChange={(event) =>
+                          void updateSettings({
+                            kubeGzipKinds: { ...kinds, [option.kind]: event.target.checked },
+                          })
+                        }
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-medium text-theme-text-primary">{tr(option.label)}</span>
+                        <span className="block text-[length:var(--type-meta)] leading-snug text-theme-text-tertiary">
+                          {tr(option.hint)}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </Field>
+          ) : null}
         </Card>
         ) : null}
 
         {page === "tables" ? (
           <Card>
           <Field
-            label="Guided create first"
-            hint="Put the guided form first in the Create menu. The menu always offers guided create, snippets and a blank YAML editor; this only sets the order."
+            label={tr("Guided create first")}
+            hint={tr("Put the guided form first in the Create menu. The menu always offers guided create, snippets and a blank YAML editor; this only sets the order.")}
           >
             <Switch
               checked={settings.guidedCreate ?? false}
               onChange={(checked) => void updateSettings({ guidedCreate: checked })}
             />
           </Field>
-          <Field label="Table borders" hint="Show row separators and column dividers; turn off for a borderless table.">
+          <Field label={tr("Table borders")} hint={tr("Show row separators and column dividers; turn off for a borderless table.")}>
             <Switch
               checked={settings.tableBorders ?? true}
               onChange={(checked) => void updateSettings({ tableBorders: checked })}
             />
           </Field>
           <Field
-            label="Search box width"
-            hint="160–640px. Drag the search box's left edge in the toolbar (drag right to narrow), or set it here; the width is shared by every cluster."
+            label={tr("Search box width")}
+            hint={tr("160–640px. Drag the search box's left edge in the toolbar (drag right to narrow), or set it here; the width is shared by every cluster.")}
           >
             <NumberInput
               value={settings.tableSearchWidth ?? 300}
@@ -1410,8 +1502,8 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="Namespace picker width"
-            hint="0 keeps the content-sized button. Drag the picker's left edge in the toolbar (drag right to narrow), or set 120–420px; the width is shared by every cluster."
+            label={tr("Namespace picker width")}
+            hint={tr("0 keeps the content-sized button. Drag the picker's left edge in the toolbar (drag right to narrow), or set 120–420px; the width is shared by every cluster.")}
           >
             <NumberInput
               value={settings.tableNamespaceWidth ?? 0}
@@ -1422,12 +1514,12 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="Density"
+            label={tr("Density")}
             layout="stack"
-            hint="Sets row height, table text and toolbar text together. Use the controls below for a custom combination."
+            hint={tr("Sets row height, table text and toolbar text together. Use the controls below for a custom combination.")}
           >
             <ChoiceCards
-              ariaLabel="Table density"
+              ariaLabel={tr("Table density")}
               columns={3}
               value={activeDensity}
               onChange={(presetId) => {
@@ -1442,33 +1534,36 @@ export function SettingsDialog() {
               options={TABLE_DENSITY_PRESETS.map((preset) => ({
                 value: preset.id,
                 title: preset.label,
-                description: `${preset.row}px rows · ${preset.text}px text`,
+                description: tr("{row}px rows · {text}px text", {
+                  row: preset.row,
+                  text: preset.text,
+                }),
               }))}
             />
             {activeDensity ? null : (
               <span className="mt-1 inline-flex rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                Custom combination — pick a preset to snap back
+                {tr("Custom combination — pick a preset to snap back")}
               </span>
             )}
           </Field>
-          <Field label="Table row height" hint="Minimum row height; rows grow when the selected text size or font scale needs more space.">
+          <Field label={tr("Table row height")} hint={tr("Minimum row height; rows grow when the selected text size or font scale needs more space.")}>
             <Select
               value={settings.tableRowHeight}
               onChange={(event) => void updateSettings({ tableRowHeight: Number(event.target.value) })}
             >
-              <option value={24}>Ultra compact · 24px</option>
-              <option value={28}>Dense · 28px</option>
-              <option value={32}>Compact · 32px</option>
-              <option value={36}>Normal · 36px</option>
-              <option value={40}>Relaxed · 40px</option>
-              <option value={44}>Comfortable · 44px</option>
-              <option value={48}>Roomy · 48px</option>
-              <option value={52}>Large · 52px</option>
+              <option value={24}>{tr("Ultra compact · 24px")}</option>
+              <option value={28}>{tr("Dense · 28px")}</option>
+              <option value={32}>{tr("Compact · 32px")}</option>
+              <option value={36}>{tr("Normal · 36px")}</option>
+              <option value={40}>{tr("Relaxed · 40px")}</option>
+              <option value={44}>{tr("Comfortable · 44px")}</option>
+              <option value={48}>{tr("Roomy · 48px")}</option>
+              <option value={52}>{tr("Large · 52px")}</option>
             </Select>
           </Field>
           <Field
-            label="Table toolbar font size"
-            hint="Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. Relative to the table text size — 14 matches the table. The global Font size multiplier still applies."
+            label={tr("Table toolbar font size")}
+            hint={tr("Scales the row above the table: All namespaces, search, kind name, Live/poll status, filters and buttons. Relative to the table text size — 14 matches the table. The global Font size multiplier still applies.")}
           >
             <Select
               value={settings.tableToolbarFontSize ?? 14}
@@ -1476,14 +1571,14 @@ export function SettingsDialog() {
             >
               {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
                 <option key={size} value={size}>
-                  {size}px
+                  {size}{tr("px")}
                 </option>
               ))}
             </Select>
           </Field>
           <Field
-            label="Table text size"
-            hint="Row and column header text inside resource tables. Also sets the base size of the cluster catalog, the resource catalog sidebar, the table toolbar and the open resource page (Overview, Details and the other tabs), so they read at the table's size. The global Font size multiplier still applies."
+            label={tr("Table text size")}
+            hint={tr("Row and column header text inside resource tables. Also sets the base size of the cluster catalog, the resource catalog sidebar, the table toolbar and the open resource page (Overview, Details and the other tabs), so they read at the table's size. The global Font size multiplier still applies.")}
           >
             <Select
               value={settings.tableTextSize ?? 14}
@@ -1491,14 +1586,23 @@ export function SettingsDialog() {
             >
               {[11, 12, 13, 14, 15, 16, 18, 20].map((size) => (
                 <option key={size} value={size}>
-                  {size}px
+                  {size}{tr("px")}
                 </option>
               ))}
             </Select>
           </Field>
           <Field
-            label="Toolbar filter buttons"
-            hint="Show the Filter by … shortcut buttons next to the table search. Off by default; the filter icon in each column header keeps working either way."
+            label={tr("Middle truncation")}
+            hint={tr("Keep the start and end of long names, UIDs and paths (for example prod-…a1b2) when a column is narrowed. Off by default: text is cut on the right with an ellipsis.")}
+          >
+            <Switch
+              checked={settings.tableMiddleEllipsis ?? false}
+              onChange={(checked) => void updateSettings({ tableMiddleEllipsis: checked })}
+            />
+          </Field>
+          <Field
+            label={tr("Toolbar filter buttons")}
+            hint={tr("Show the Filter by … shortcut buttons next to the table search. Off by default; the filter icon in each column header keeps working either way.")}
           >
             <Switch
               checked={settings.tableFilterButtons ?? false}
@@ -1511,8 +1615,8 @@ export function SettingsDialog() {
         {page === "details" ? (
           <Card>
             <Field
-              label="Map tab"
-              hint="Show the Map graph tab in resource details. It follows the owner chain and the same relationships as Related. Off by default."
+              label={tr("Map tab")}
+              hint={tr("Show the Map graph tab in resource details. It follows the owner chain and the same relationships as Related. Off by default.")}
             >
               <Switch
                 checked={settings.mapTab ?? false}
@@ -1520,8 +1624,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Previous/next resource arrows"
-              hint="Show arrows in the resource header that switch to the previous or next open resource tab. Off by default."
+              label={tr("Previous/next resource arrows")}
+              hint={tr("Show arrows in the resource header that switch to the previous or next open resource tab. Off by default.")}
             >
               <Switch
                 checked={settings.detailResourceNav ?? false}
@@ -1529,8 +1633,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Status badge next to kind"
-              hint="Show the resource status badge in the header row beside the kind. Turn off to hide it. On by default."
+              label={tr("Status badge next to kind")}
+              hint={tr("Show the resource status badge in the header row beside the kind. Turn off to hide it. On by default.")}
             >
               <Switch
                 checked={!(settings.detailStatusHidden ?? false)}
@@ -1538,8 +1642,8 @@ export function SettingsDialog() {
               />
             </Field>
             <Field
-              label="Namespace badge position"
-              hint="Where the namespace badge sits in the resource header: next to the kind (top) or next to the resource name (bottom). Top by default."
+              label={tr("Namespace badge position")}
+              hint={tr("Where the namespace badge sits in the resource header: next to the kind (top) or next to the resource name (bottom). Top by default.")}
             >
               <Select
                 value={settings.detailNamespacePlacement ?? "top"}
@@ -1549,13 +1653,13 @@ export function SettingsDialog() {
                   })
                 }
               >
-                <option value="top">Next to kind (top)</option>
-                <option value="bottom">Next to name (bottom)</option>
+                <option value="top">{tr("Next to kind (top)")}</option>
+                <option value="bottom">{tr("Next to name (bottom)")}</option>
               </Select>
             </Field>
             <Field
-              label="Files tab"
-              hint="Show the Pod Files browser. It is only available while the Pod is Running — other phases cannot be browsed reliably. On by default."
+              label={tr("Files tab")}
+              hint={tr("Show the Pod Files browser. It is only available while the Pod is Running — other phases cannot be browsed reliably. On by default.")}
             >
               <Switch
                 checked={settings.filesTab ?? true}
@@ -1572,39 +1676,39 @@ export function SettingsDialog() {
         {page === "metadata" ? (
           <Card>
             <Field
-              label="Saved annotations"
-              hint="Reused by the Annotate action in the resource selection bar. Paste key=value lines or a YAML annotations: block; merge patches leave every other annotation alone."
+              label={tr("Saved annotations")}
+              hint={tr("Reused by the Annotate action in the resource selection bar. Paste key=value lines or a YAML annotations: block; merge patches leave every other annotation alone.")}
             >
               <Button
                 variant="secondary"
                 size="sm"
-                aria-label="Edit saved annotations"
+                aria-label={tr("Edit saved annotations")}
                 onClick={() => setPresetEditor("annotations")}
               >
                 <Tags className="h-3.5 w-3.5" />
-                Edit {Object.keys(settings.annotationPresets ?? {}).length}
+                {tr("Edit")} {Object.keys(settings.annotationPresets ?? {}).length}
               </Button>
             </Field>
             <Field
-              label="Saved labels"
-              hint="Reused by the Labels action in the resource selection bar. Pastes key=value lines or a YAML labels: block."
+              label={tr("Saved labels")}
+              hint={tr("Reused by the Labels action in the resource selection bar. Pastes key=value lines or a YAML labels: block.")}
             >
               <Button
                 variant="secondary"
                 size="sm"
-                aria-label="Edit saved labels"
+                aria-label={tr("Edit saved labels")}
                 onClick={() => setPresetEditor("labels")}
               >
                 <Tags className="h-3.5 w-3.5" />
-                Edit {Object.keys(settings.labelPresets ?? {}).length}
+                {tr("Edit")} {Object.keys(settings.labelPresets ?? {}).length}
               </Button>
             </Field>
             <Field
-              label="Custom columns"
-              hint="Label/annotation values shown as sortable table columns. Bound to the kind (apiVersion + kind) and shared across every cluster. Add them from Choose columns in a resource table."
+              label={tr("Custom columns")}
+              hint={tr("Label/annotation values shown as sortable table columns. Bound to the kind (apiVersion + kind) and shared across every cluster. Add them from Choose columns in a resource table.")}
             >
               <span className="text-[length:var(--type-meta)] tabular-nums text-theme-text-tertiary">
-                {customColumns.length} defined
+                {customColumns.length} {tr("defined")}
               </span>
             </Field>
             {customColumns.length > 0 ? (
@@ -1615,7 +1719,7 @@ export function SettingsDialog() {
                   return (
                     <div key={source}>
                       <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled">
-                        {source === "annotation" ? "Annotation columns" : "Label columns"} · {rows.length}
+                        {source === "annotation" ? tr("Annotation columns") : tr("Label columns")} · {rows.length}
                       </div>
                       <div className="overflow-hidden rounded-md border border-theme-border">
                         {rows.map((column) => (
@@ -1626,7 +1730,7 @@ export function SettingsDialog() {
                             <span className="badge-sm status-unknown shrink-0">{column.kind}</span>
                             <span
                               className="min-w-0 flex-1 truncate font-mono text-theme-text-primary"
-                              title={`${column.apiVersion} ${column.kind} · metadata.${column.source === "label" ? "labels" : "annotations"}.${column.key}`}
+                              title={`${column.apiVersion} ${column.kind} · metadata.${column.source === "label" ? tr("labels") : tr("annotations")}.${column.key}`}
                             >
                               {column.key}
                             </span>
@@ -1637,7 +1741,7 @@ export function SettingsDialog() {
                             ) : null}
                             <button
                               type="button"
-                              title="Remove custom column"
+                              title={tr("Remove custom column")}
                               aria-label={`Remove ${column.source} ${column.key}`}
                               className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-status-error-bg hover:text-status-error"
                               onClick={() =>
@@ -1657,8 +1761,7 @@ export function SettingsDialog() {
               </div>
             ) : (
               <div className="px-4 pb-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                No custom columns yet. Open a resource table and use Choose columns → Custom
-                columns.
+                {tr("No custom columns yet. Open a resource table and use Choose columns → Custom columns.")}
               </div>
             )}
           </Card>
@@ -1667,8 +1770,8 @@ export function SettingsDialog() {
         {page === "editor" ? (
           <Card>
           <Field
-            label="Editor font"
-            hint="Monaco plus every monospace UI value — Pod IP, ports, UIDs, resource versions. Terminals keep their own font in Settings → Terminal."
+            label={tr("Editor font")}
+            hint={tr("Monaco plus every monospace UI value — Pod IP, ports, UIDs, resource versions. Terminals keep their own font in Settings → Terminal.")}
           >
             <Select
               value={settings.editorFontFamily ?? "DM Mono"}
@@ -1681,7 +1784,7 @@ export function SettingsDialog() {
               ))}
             </Select>
           </Field>
-          <Field label="Font size" hint="Base size for YAML/Monaco; the global Font size multiplier still applies.">
+          <Field label={tr("Font size")} hint={tr("Base size for YAML/Monaco; the global Font size multiplier still applies.")}>
             <NumberInput
               value={settings.editorFontSize ?? 12}
               min={8}
@@ -1691,8 +1794,8 @@ export function SettingsDialog() {
             />
           </Field>
           <Field
-            label="YAML theme"
-            hint="Match the app theme, or keep the YAML editor and diff on another colour theme independently of the shell."
+            label={tr("YAML theme")}
+            hint={tr("Match the app theme, or keep the YAML editor and diff on another colour theme independently of the shell.")}
           >
             <Select
               value={settings.yamlThemeOverride ?? ""}
@@ -1700,7 +1803,7 @@ export function SettingsDialog() {
                 void updateSettings({ yamlThemeOverride: event.target.value as ColorTheme | "" })
               }
             >
-              <option value="">Match app theme</option>
+              <option value="">{tr("Match app theme")}</option>
               {COLOR_THEME_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -1708,7 +1811,7 @@ export function SettingsDialog() {
               ))}
             </Select>
           </Field>
-          <Field label="Tab size">
+          <Field label={tr("Tab size")}>
             <Select
               value={settings.editorTabSize ?? 2}
               onChange={(event) => void updateSettings({ editorTabSize: Number(event.target.value) })}
@@ -1720,21 +1823,21 @@ export function SettingsDialog() {
               ))}
             </Select>
           </Field>
-          <Field label="Line numbers">
+          <Field label={tr("Line numbers")}>
             <Switch
               checked={settings.editorLineNumbers ?? true}
               onChange={(checked) => void updateSettings({ editorLineNumbers: checked })}
             />
           </Field>
-          <Field label="Minimap">
+          <Field label={tr("Minimap")}>
             <Switch
               checked={settings.editorMinimap ?? false}
               onChange={(checked) => void updateSettings({ editorMinimap: checked })}
             />
           </Field>
           <Field
-            label="YAML outline"
-            hint="Open the YAML outline panel by default; it can still be toggled from the editor toolbar. Off by default."
+            label={tr("YAML outline")}
+            hint={tr("Open the YAML outline panel by default; it can still be toggled from the editor toolbar. Off by default.")}
           >
             <Switch
               checked={settings.yamlOutlineOpen ?? false}
@@ -1747,8 +1850,8 @@ export function SettingsDialog() {
         {page === "logs" ? (
           <Card>
             <Field
-              label="Theme override"
-              hint="Render the log surface with another colour theme's tokens. App theme follows the shell's light/dark mode."
+              label={tr("Theme override")}
+              hint={tr("Render the log surface with another colour theme's tokens. App theme follows the shell's light/dark mode.")}
             >
               <Select
                 value={settings.logThemeOverride ?? ""}
@@ -1756,7 +1859,7 @@ export function SettingsDialog() {
                   void updateSettings({ logThemeOverride: event.target.value as ColorTheme | "" })
                 }
               >
-                <option value="">App theme</option>
+                <option value="">{tr("App theme")}</option>
                 {COLOR_THEME_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -1765,8 +1868,8 @@ export function SettingsDialog() {
               </Select>
             </Field>
             <Field
-              label="Log font size"
-              hint="Text size for Pod logs, before the global Font size multiplier. Line height grows with it so long logs stay readable."
+              label={tr("Log font size")}
+              hint={tr("Text size for Pod logs, before the global Font size multiplier. Line height grows with it so long logs stay readable.")}
             >
               <Select
                 value={settings.logFontSize ?? 12}
@@ -1774,14 +1877,14 @@ export function SettingsDialog() {
               >
                 {[11, 12, 13, 14, 15, 16, 18].map((size) => (
                   <option key={size} value={size}>
-                    {size}px
+                    {size}{tr("px")}
                   </option>
                 ))}
               </Select>
             </Field>
             <Field
-              label="Open logs in the bottom dock"
-              hint="The Pod Logs action opens next to the terminals, so the table and resource details stay visible. On by default."
+              label={tr("Open logs in the bottom dock")}
+              hint={tr("The Pod Logs action opens next to the terminals, so the table and resource details stay visible. On by default.")}
             >
               <Switch
                 checked={settings.logsInDock ?? true}
@@ -1793,7 +1896,7 @@ export function SettingsDialog() {
 
         {page === "terminal" ? (
           <Card>
-          <Field label="Font size">
+          <Field label={tr("Font size")}>
             <NumberInput
               value={settings.terminalFontSize}
               min={9}
@@ -1802,7 +1905,7 @@ export function SettingsDialog() {
               onCommit={(value) => void updateSettings({ terminalFontSize: Math.round(value) })}
             />
           </Field>
-          <Field label="Font family">
+          <Field label={tr("Font family")}>
             <Select
               value={settings.terminalFontFamily}
               onChange={(event) => void updateSettings({ terminalFontFamily: event.target.value })}
@@ -1815,8 +1918,8 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
-            label="Theme override"
-            hint="Use another colour theme's terminal palette. App theme keeps the shell theme; light and dark come from the chosen theme's own variant."
+            label={tr("Theme override")}
+            hint={tr("Use another colour theme's terminal palette. App theme keeps the shell theme; light and dark come from the chosen theme's own variant.")}
           >
             <Select
               value={settings.terminalThemeOverride ?? ""}
@@ -1824,7 +1927,7 @@ export function SettingsDialog() {
                 void updateSettings({ terminalThemeOverride: event.target.value as ColorTheme | "" })
               }
             >
-              <option value="">App theme</option>
+              <option value="">{tr("App theme")}</option>
               {COLOR_THEME_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -1833,8 +1936,8 @@ export function SettingsDialog() {
             </Select>
           </Field>
           <Field
-            label="Dock menu font size"
-            hint="Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size."
+            label={tr("Dock menu font size")}
+            hint={tr("Scales the terminal dock's tab strip, plus/menu and window buttons. The terminal text itself keeps its own Font size.")}
           >
             <Select
               value={settings.dockFontSize ?? 13}
@@ -1842,14 +1945,46 @@ export function SettingsDialog() {
             >
               {[11, 12, 13, 14, 15, 16].map((size) => (
                 <option key={size} value={size}>
-                  {size}px
+                  {size}{tr("px")}
                 </option>
               ))}
             </Select>
           </Field>
           <Field
-            label="Edit YAML in the bottom dock"
-            hint="The header pencil opens the YAML editor in the bottom dock; the right-panel YAML tab stays available and its Edit button edits in place. On by default."
+            label={tr("Terminal button position")}
+            layout="stack"
+            hint={tr("Left: always before the tabs (default). End of tabs: right after the last tab, moving with them. Right: always at the right edge, before the dock window controls. Once tabs are open the button is a compact + with a dropdown menu.")}
+          >
+            <ChoiceCards
+              ariaLabel={tr("Terminal button position")}
+              columns={3}
+              value={settings.dockLauncherPosition ?? "left"}
+              onChange={(value) => void updateSettings({ dockLauncherPosition: value })}
+              options={[
+                {
+                  value: "left",
+                  title: "Always left",
+                  description: "Always before the tabs (default).",
+                  icon: <PanelLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                },
+                {
+                  value: "tabs-end",
+                  title: "End of tabs",
+                  description: "Right after the last tab, moving with them.",
+                  icon: <PanelRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                },
+                {
+                  value: "right",
+                  title: "Always right",
+                  description: "Always before the dock window controls.",
+                  icon: <ArrowRightToLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+                },
+              ]}
+            />
+          </Field>
+          <Field
+            label={tr("Edit YAML in the bottom dock")}
+            hint={tr("The header pencil opens the YAML editor in the bottom dock; the right-panel YAML tab stays available and its Edit button edits in place. On by default.")}
           >
             <Switch
               checked={settings.yamlInDock ?? true}
@@ -1867,19 +2002,20 @@ export function SettingsDialog() {
               }}
             >
               <PanelBottom className="h-3.5 w-3.5" />
-              Reset dock height
+              {tr("Reset dock height")}
             </Button>
           </div>
           <Field
-            label="Shell path"
+            label={tr("Shell path")}
             hint={
               <>
-                Local terminal binary. Empty uses <span className="font-mono">$SHELL</span> (zsh/bash/sh on macOS and
-                Linux).
+                {tr("Local terminal binary. Empty uses")} <span className="font-mono">{tr("$SHELL")}</span> {tr("(zsh/bash/sh on macOS and Linux).")}
                 {settings.defaultShell?.trim() && shellStatus ? (
                   <span className={shellStatus.exists ? "text-status-success" : "text-status-error"}>
                     {" "}
-                    {shellStatus.exists ? `Found: ${shellStatus.resolved}` : "Not found on PATH"}
+                    {shellStatus.exists
+                      ? tr("Found: {path}", { path: shellStatus.resolved ?? "" })
+                      : tr("Not found on PATH")}
                   </span>
                 ) : null}
               </>
@@ -1888,21 +2024,20 @@ export function SettingsDialog() {
             <TextInput
               type="text"
               value={settings.defaultShell ?? ""}
-              placeholder="/bin/zsh"
+              placeholder={tr("/bin/zsh")}
               spellCheck={false}
               onChange={(event) => void updateSettings({ defaultShell: event.target.value })}
               className="w-48 font-mono"
             />
           </Field>
-          <Field label="Copy on select" hint="Copy a terminal selection to the clipboard as soon as it is made.">
+          <Field label={tr("Copy on select")} hint={tr("Copy a terminal selection to the clipboard as soon as it is made.")}>
             <Switch
               checked={settings.terminalCopyOnSelect ?? false}
               onChange={(checked) => void updateSettings({ terminalCopyOnSelect: checked })}
             />
           </Field>
           <p className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Terminals open in the bottom dock. Local shells use node-pty; pod shells use the Kubernetes exec
-            WebSocket (no kubectl required).
+            {tr("Terminals open in the bottom dock. Local shells use node-pty; pod shells use the Kubernetes exec WebSocket (no kubectl required).")}
           </p>
         </Card>
         ) : null}
@@ -1910,13 +2045,13 @@ export function SettingsDialog() {
         {page === "path" ? (
           <Card>
             <Field
-              label="Custom PATH"
-              hint="Colon-separated entries (one per line also works), highest priority. Used by kubeconfig exec plugins (kubectl oidc_login, aws, gke-gcloud-auth-plugin), local terminals and the optional Helm CLI. Leave empty to use the login-shell PATH plus Homebrew, krew, go and standard system paths."
+              label={tr("Custom PATH")}
+              hint={tr("Colon-separated entries (one per line also works), highest priority. Used by kubeconfig exec plugins (kubectl oidc_login, aws, gke-gcloud-auth-plugin), local terminals and the optional Helm CLI. Leave empty to use the login-shell PATH plus Homebrew, krew, go and standard system paths.")}
             >
               <div className="flex flex-col items-end gap-1.5">
                 <TextArea
                   value={pathDraft}
-                  placeholder={"/opt/homebrew/bin:/usr/local/bin:~/.krew/bin"}
+                  placeholder={tr("/opt/homebrew/bin:/usr/local/bin:~/.krew/bin")}
                   spellCheck={false}
                   onChange={(event) => setPathDraft(event.target.value)}
                 />
@@ -1930,7 +2065,7 @@ export function SettingsDialog() {
                       toast.success("PATH reset to automatic");
                     }}
                   >
-                    Automatic
+                    {tr("Automatic")}
                   </Button>
                   <Button
                     size="xs"
@@ -1940,16 +2075,13 @@ export function SettingsDialog() {
                       toast.success("PATH updated");
                     }}
                   >
-                    Apply
+                    {tr("Apply")}
                   </Button>
                 </div>
               </div>
             </Field>
             <div className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              Current process PATH starts with your custom entries, then the login shell PATH, then the
-              app-inherited PATH and standard Homebrew/krew/go/Cryptex locations. Changes apply to new
-              terminals, connections and exec plugins immediately; already running processes keep their
-              environment.
+              {tr("Current process PATH starts with your custom entries, then the login shell PATH, then the app-inherited PATH and standard Homebrew/krew/go/Cryptex locations. Changes apply to new terminals, connections and exec plugins immediately; already running processes keep their environment.")}
             </div>
           </Card>
         ) : null}
@@ -1973,19 +2105,19 @@ export function SettingsDialog() {
                       else void openCluster(cluster.id);
                     }}
                   >
-                    {connected ? "Disconnect" : "Connect"}
+                    {connected ? tr("Disconnect") : tr("Connect")}
                   </Button>
                 </div>
               );
             })}
             {clusters.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No clusters discovered yet.</div>
+              <div className="px-4 py-3 text-xs text-theme-text-tertiary">{tr("No clusters discovered yet.")}</div>
             ) : null}
           </div>
           <div className="flex items-center gap-2 px-4 py-3">
             <Button size="sm" variant="secondary" onClick={() => void importViaDialog()}>
               <Plus className="h-3.5 w-3.5" />
-              Add cluster
+              {tr("Add cluster")}
             </Button>
           </div>
         </Card>
@@ -2004,13 +2136,11 @@ export function SettingsDialog() {
         {page === "proxy" ? (
           <Card>
             <p className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              Used for the Kubernetes API, log streams, exec/attach and port-forwarding. Values
-              apply to new connections — reconnect an open cluster to switch proxies. The kubeconfig's
-              own <span className="font-mono">proxy-url</span> stays in effect when the mode is Direct.
+              {tr("Used for the Kubernetes API, log streams, exec/attach and port-forwarding. Values apply to new connections — reconnect an open cluster to switch proxies. The kubeconfig's own")} <span className="font-mono">{tr("proxy-url")}</span> {tr("stays in effect when the mode is Direct.")}
             </p>
             <Field
-              label="Mode"
-              hint="Direct ignores proxy settings; Manual uses the URL below; System resolves the OS/PAC proxy for the API server."
+              label={tr("Mode")}
+              hint={tr("Direct ignores proxy settings; Manual uses the URL below; System resolves the OS/PAC proxy for the API server.")}
             >
               <Select
                 value={settings.proxyMode ?? "none"}
@@ -2018,16 +2148,16 @@ export function SettingsDialog() {
                   void updateSettings({ proxyMode: event.target.value as "none" | "manual" | "system" })
                 }
               >
-                <option value="none">Direct</option>
-                <option value="manual">Manual</option>
-                <option value="system">System</option>
+                <option value="none">{tr("Direct")}</option>
+                <option value="manual">{tr("Manual")}</option>
+                <option value="system">{tr("System")}</option>
               </Select>
             </Field>
             {(settings.proxyMode ?? "none") === "manual" ? (
-              <Field label="Proxy URL" hint="http://, https:// or socks5://. A bare host:port defaults to http://.">
+              <Field label={tr("Proxy URL")} hint={tr("http://, https:// or socks5://. A bare host:port defaults to http://.")}>
                 <TextInput
                   value={settings.proxyUrl ?? ""}
-                  placeholder="http://proxy.example:3128"
+                  placeholder={tr("http://proxy.example:3128")}
                   spellCheck={false}
                   onChange={(event) => void updateSettings({ proxyUrl: event.target.value })}
                   className="w-72 font-mono"
@@ -2036,7 +2166,7 @@ export function SettingsDialog() {
             ) : null}
             {(settings.proxyMode ?? "none") !== "none" ? (
               <>
-                <Field label="Proxy username" hint="Optional. Sent as Basic proxy authentication.">
+                <Field label={tr("Proxy username")} hint={tr("Optional. Sent as Basic proxy authentication.")}>
                   <TextInput
                     value={settings.proxyUsername ?? ""}
                     autoComplete="off"
@@ -2044,7 +2174,7 @@ export function SettingsDialog() {
                     className="w-56"
                   />
                 </Field>
-                <Field label="Proxy password" hint="Optional. Stored in settings.json (mode 0600).">
+                <Field label={tr("Proxy password")} hint={tr("Optional. Stored in settings.json (mode 0600).")}>
                   <TextInput
                     type="password"
                     value={settings.proxyPassword ?? ""}
@@ -2056,8 +2186,8 @@ export function SettingsDialog() {
               </>
             ) : null}
             <Field
-              label="Allow untrusted certificates"
-              hint="Skip TLS verification for every API server. Prefer a correct CA; use this only for lab clusters."
+              label={tr("Allow untrusted certificates")}
+              hint={tr("Skip TLS verification for every API server. Prefer a correct CA; use this only for lab clusters.")}
             >
               <Switch
                 checked={settings.allowUntrustedCAs ?? false}
@@ -2070,32 +2200,31 @@ export function SettingsDialog() {
         {page === "helm" ? (
           <Card>
             <p className="px-4 py-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              Chart upgrade/reinstall needs the Helm CLI: mLens renders releases from Secrets without
-              it, but rendering a new chart is Helm's template engine. Leave the path empty to use
-              <span className="font-mono"> helm </span> from PATH.
+              {tr("Chart upgrade/reinstall needs the Helm CLI: mLens renders releases from Secrets without it, but rendering a new chart is Helm's template engine. Leave the path empty to use")}
+              <span className="font-mono"> {tr("helm")} </span> {tr("from PATH.")}
             </p>
-            <Field label="Helm binary" hint="Absolute path or a command name available on PATH.">
+            <Field label={tr("Helm binary")} hint={tr("Absolute path or a command name available on PATH.")}>
               <TextInput
                 value={settings.helmPath ?? ""}
-                placeholder="helm"
+                placeholder={tr("helm")}
                 spellCheck={false}
                 onChange={(event) => void updateSettings({ helmPath: event.target.value })}
                 className="w-72 font-mono"
               />
             </Field>
             <Field
-              label="Server-side Helm"
-              hint="Pass --server-side to helm upgrade so the cluster performs server-side apply."
+              label={tr("Server-side Helm")}
+              hint={tr("Pass --server-side to helm upgrade so the cluster performs server-side apply.")}
             >
               <Switch
                 checked={settings.helmServerSide ?? false}
                 onChange={(checked) => void updateSettings({ helmServerSide: checked })}
               />
             </Field>
-            <Field label="Availability" hint={helmInfo?.error ?? "Probe the configured binary with helm version --short."}>
+            <Field label={tr("Availability")} hint={helmInfo?.error ?? "Probe the configured binary with helm version --short."}>
               <div className="flex items-center gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void checkHelm()} disabled={helmChecking}>
-                  {helmChecking ? "Checking…" : "Check Helm"}
+                  {helmChecking ? tr("Checking…") : tr("Check Helm")}
                 </Button>
                 {helmInfo ? (
                   <span
@@ -2106,7 +2235,7 @@ export function SettingsDialog() {
                   >
                     {helmInfo.available
                       ? `${helmInfo.version || "available"} · ${helmInfo.path ?? "helm"}`
-                      : "Not available"}
+                      : tr("Not available")}
                   </span>
                 ) : null}
               </div>
@@ -2132,7 +2261,7 @@ export function SettingsDialog() {
                 <button
                   type="button"
                   className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
-                  title="Remove kubeconfig source"
+                  title={tr("Remove kubeconfig source")}
                   onClick={() => void removeKubeconfig(source.path)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -2140,34 +2269,33 @@ export function SettingsDialog() {
               </div>
             ))}
             {sources.length === 0 ? (
-              <div className="px-4 py-3 text-xs text-theme-text-tertiary">No kubeconfig sources configured.</div>
+              <div className="px-4 py-3 text-xs text-theme-text-tertiary">{tr("No kubeconfig sources configured.")}</div>
             ) : null}
           </div>
           <div className="flex gap-2 px-4 py-3">
             <Button size="sm" variant="secondary" onClick={() => void importViaDialog()}>
               <Upload className="h-3.5 w-3.5" />
-              Import kubeconfig
+              {tr("Import kubeconfig")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => void loadCatalog()}>
               <RefreshCw className="h-3.5 w-3.5" />
-              Rescan
+              {tr("Rescan")}
             </Button>
           </div>
           <div className="border-t border-theme-border">
             <div className="flex items-center gap-2 px-4 pt-3">
-              <span className="text-xs font-medium text-theme-text-primary">Sync folders</span>
+              <span className="text-xs font-medium text-theme-text-primary">{tr("Sync folders")}</span>
               <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                scanned every 30s and watched for changes
+                {tr("scanned every 30s and watched for changes")}
               </span>
               <Button size="sm" variant="secondary" className="ml-auto" onClick={() => void addSyncFolders()}>
                 <Plus className="h-3.5 w-3.5" />
-                Add folder
+                {tr("Add folder")}
               </Button>
             </div>
             {(settings.kubeconfigSyncPaths ?? []).length === 0 ? (
               <div className="px-4 py-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                No sync folders. Add a directory (or a single kubeconfig file) and every usable
-                kubeconfig inside it is picked up automatically.
+                {tr("No sync folders. Add a directory (or a single kubeconfig file) and every usable kubeconfig inside it is picked up automatically.")}
               </div>
             ) : (
               <div className="mt-2 divide-y divide-theme-border">
@@ -2181,7 +2309,7 @@ export function SettingsDialog() {
                     <button
                       type="button"
                       className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
-                      title="Remove sync folder"
+                      title={tr("Remove sync folder")}
                       onClick={() => void removeSyncFolder(entry)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -2197,10 +2325,8 @@ export function SettingsDialog() {
         {page === "colors" ? (
           <Card>
           <p className="p-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-            Rules are checked top to bottom against the cluster name and context.
-            Patterns are regular expressions; a bare <span className="font-mono">*prod*</span>{" "}
-            also works as a wildcard. A colour picked in the hotbar context menu
-            overrides every rule; without a match the seeded colour is kept.
+            {tr("Rules are checked top to bottom against the cluster name and context. Patterns are regular expressions; a bare")} <span className="font-mono">{tr("*prod*")}</span>{" "}
+            {tr("also works as a wildcard. A colour picked in the hotbar context menu overrides every rule; without a match the seeded colour is kept.")}
           </p>
           <div className="space-y-1.5 px-4 py-3">
             {colorRules.map((rule, index) => {
@@ -2223,7 +2349,7 @@ export function SettingsDialog() {
                   <div className="min-w-0 flex-1">
                     <input
                       value={rule.pattern}
-                      placeholder="e.g. *prod* or ^msk-"
+                      placeholder={tr("e.g. *prod* or ^msk-")}
                       spellCheck={false}
                       aria-label={`Color rule ${index + 1} pattern`}
                       onChange={(event) => {
@@ -2240,11 +2366,11 @@ export function SettingsDialog() {
                     />
                     <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
                       {!pattern ? (
-                        <span>Enter a pattern.</span>
+                        <span>{tr("Enter a pattern.")}</span>
                       ) : matches.length > 0 ? (
                         <>
                           <span>
-                            {matches.length} match{matches.length === 1 ? "" : "es"}:
+                            {matches.length} {tr("match")}{matches.length === 1 ? "" : "es"}:
                           </span>
                           {matches.slice(0, 3).map((cluster) => (
                             <span
@@ -2257,17 +2383,17 @@ export function SettingsDialog() {
                           {matches.length > 3 ? <span>+{matches.length - 3}</span> : null}
                         </>
                       ) : (
-                        <span className="text-status-warning">No cluster matches this rule.</span>
+                        <span className="text-status-warning">{tr("No cluster matches this rule.")}</span>
                       )}
                       {pattern && !regexValid ? (
-                        <span className="text-status-warning">· wildcard/literal</span>
+                        <span className="text-status-warning">{tr("· wildcard/literal")}</span>
                       ) : null}
                     </div>
                   </div>
                   <input
                     type="color"
                     value={rule.color}
-                    title="Rule colour"
+                    title={tr("Rule colour")}
                     aria-label={`Color rule ${index + 1} colour`}
                     onChange={(event) => {
                       const next = colorRules.map((entry, position) =>
@@ -2281,7 +2407,7 @@ export function SettingsDialog() {
                   <button
                     type="button"
                     className="shrink-0 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
-                    title="Remove rule"
+                    title={tr("Remove rule")}
                     aria-label={`Remove color rule ${index + 1}`}
                     onClick={() => {
                       const next = colorRules.filter((_, position) => position !== index);
@@ -2296,7 +2422,7 @@ export function SettingsDialog() {
             })}
             {colorRules.length === 0 ? (
               <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
-                No rules yet.
+                {tr("No rules yet.")}
               </div>
             ) : null}
           </div>
@@ -2312,16 +2438,16 @@ export function SettingsDialog() {
               }
             >
               <Plus className="h-3.5 w-3.5" />
-              Add rule
+              {tr("Add rule")}
             </Button>
             {Object.keys(settings.clusterColors).length > 0 ? (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => void updateSettings({ clusterColors: {} })}
-                title="Clear colours assigned from the hotbar context menu"
+                title={tr("Clear colours assigned from the hotbar context menu")}
               >
-                Reset manual colors ({Object.keys(settings.clusterColors).length})
+                {tr("Reset manual colors (")}{Object.keys(settings.clusterColors).length})
               </Button>
             ) : null}
           </div>
@@ -2332,28 +2458,44 @@ export function SettingsDialog() {
           <>
           <Card>
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 p-4 text-xs">
-            <span className="text-theme-text-tertiary">mLens</span>
+            <span className="text-theme-text-tertiary">{tr("mLens")}</span>
             <span className="font-mono text-theme-text-primary">{info?.version ?? "—"}</span>
-            <span className="text-theme-text-tertiary">Electron / Chromium</span>
+            <span className="text-theme-text-tertiary">{tr("Electron / Chromium")}</span>
             <span className="font-mono text-theme-text-primary">
               {info?.electron ?? "—"} / {info?.chrome ?? "—"}
             </span>
-            <span className="text-theme-text-tertiary">Node</span>
+            <span className="text-theme-text-tertiary">{tr("Node")}</span>
             <span className="font-mono text-theme-text-primary">{info?.node ?? "—"}</span>
-            <span className="text-theme-text-tertiary">Platform</span>
+            <span className="text-theme-text-tertiary">{tr("Platform")}</span>
             <span className="font-mono text-theme-text-primary">
               {info?.platform ?? "—"} {info?.arch ?? ""}
             </span>
           </div>
           <p className="px-4 pb-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-            Standalone Electron app with a Kubernetes resource browser, dense tables and resource details.
-            mLens contains no Go backend and runs entirely on your machine.
+            {tr("Standalone Electron app with a Kubernetes resource browser, dense tables and resource details. mLens contains no Go backend and runs entirely on your machine.")}
           </p>
+          <Field
+            label={tr("Release notes & FAQ")}
+            hint={tr("Opens the same window as clicking the mLens version in the status bar.")}
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                openSettings(false);
+                window.setTimeout(() => {
+                  window.dispatchEvent(new CustomEvent("mlens:open-changelog"));
+                }, 180);
+              }}
+            >
+              {tr("Open release notes & FAQ")}
+            </Button>
+          </Field>
         </Card>
         <Card>
           <Field
-            label="Reset all settings"
-            hint="Theme, fonts, editor and terminal options, table density, column widths/order/sorts, sidebar/hotbar layout and other preferences return to defaults. Imported kubeconfig sources are kept."
+            label={tr("Reset all settings")}
+            hint={tr("Theme, fonts, editor and terminal options, table density, column widths/order/sorts, sidebar/hotbar layout and other preferences return to defaults. Imported kubeconfig sources are kept.")}
           >
             <Button
               variant="danger"
@@ -2362,7 +2504,7 @@ export function SettingsDialog() {
               onClick={() => setResetOpen(true)}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset to defaults
+              {tr("Reset to defaults")}
             </Button>
           </Field>
         </Card>
@@ -2383,17 +2525,16 @@ export function SettingsDialog() {
             })
             .finally(() => setResetting(false));
         }}
-        title="Reset all settings to defaults?"
-        confirmLabel="Reset settings"
+        title={tr("Reset all settings to defaults?")}
+        confirmLabel={tr("Reset settings")}
         danger
         busy={resetting}
         description={
           <div className="space-y-2">
             <p>
-              Theme, fonts, editor and terminal options, table density, column widths/order/sorts,
-              sidebar/hotbar layout and other preferences return to their defaults.
+              {tr("Theme, fonts, editor and terminal options, table density, column widths/order/sorts, sidebar/hotbar layout and other preferences return to their defaults.")}
             </p>
-            <p>Imported kubeconfig sources are kept; everything else is reset.</p>
+            <p>{tr("Imported kubeconfig sources are kept; everything else is reset.")}</p>
           </div>
         }
       />
@@ -2419,14 +2560,14 @@ export function SettingsDialog() {
             })
             .finally(() => setThemeBusy(false));
         }}
-        title="Replace the theme file?"
-        confirmLabel="Replace theme"
+        title={tr("Replace the theme file?")}
+        confirmLabel={tr("Replace theme")}
         danger
         busy={themeBusy}
         description={
           <p>
-            A theme named <span className="font-medium text-theme-text-primary">{pendingThemeImport?.displayName}</span>{" "}
-            already exists. Importing this file replaces its file in the themes folder.
+            {tr("A theme named")} <span className="font-medium text-theme-text-primary">{pendingThemeImport?.displayName}</span>{" "}
+            {tr("already exists. Importing this file replaces its file in the themes folder.")}
           </p>
         }
       />
@@ -2446,18 +2587,18 @@ export function SettingsDialog() {
             })
             .finally(() => setThemeBusy(false));
         }}
-        title="Remove this theme file?"
-        confirmLabel="Remove theme"
+        title={tr("Remove this theme file?")}
+        confirmLabel={tr("Remove theme")}
         danger
         busy={themeBusy}
         description={
           <p>
-            The theme file{" "}
+            {tr("The theme file")}{" "}
             <span className="font-medium text-theme-text-primary">
               {themes.find((theme) => theme.metadata.name === removeThemeName)?.spec.displayName ??
                 removeThemeName}
             </span>{" "}
-            is deleted from the themes folder. You can import it again later.
+            {tr("is deleted from the themes folder. You can import it again later.")}
           </p>
         }
       />

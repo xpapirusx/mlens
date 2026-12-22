@@ -19,16 +19,16 @@ export MLENS_TEST_CONTEXT
 DOCKER ?= docker
 DOCKER_PLATFORM ?= linux/amd64
 PNPM_VERSION ?= 12.23.0
-BUILDER_LINUX ?= harbor.m.ru/hub.docker.com/electronuserland/builder:22
-BUILDER_WIN ?= harbor.m.ru/hub.docker.com/electronuserland/builder:wine
+BUILDER_LINUX ?= harbor.m-team.ru/hub.docker.com/electronuserland/builder:22
+BUILDER_WIN ?= harbor.m-team.ru/hub.docker.com/electronuserland/builder:wine
 RELEASE_DIR ?= release
 NODE_MODULES_LINUX_VOLUME ?= mlens-node-modules-linux-x64
 NODE_MODULES_WIN_VOLUME ?= mlens-node-modules-win-x64
 PNPM_STORE_VOLUME ?= mlens-pnpm-store
 ELECTRON_CACHE_VOLUME ?= mlens-electron-cache
 ELECTRON_BUILDER_CACHE_VOLUME ?= mlens-electron-builder-cache
-NEXUS_HOST ?= https://nexus.m.ru
-NEXUS_REPOSITORY ?= repository/public
+NEXUS_HOST ?= https://nexus.m-team.ru
+NEXUS_REPOSITORY ?= repository/kore-public
 ELECTRON_VERSION ?= $(shell node -p "require('./package.json').devDependencies.electron.replace(/^[~^]/, '')")
 ELECTRON_MIRROR_DIR ?= electron
 ELECTRON_PLATFORMS ?= linux-x64 win32-x64 darwin-x64 darwin-arm64
@@ -117,7 +117,7 @@ dist-clean:
 
 # GitLab runners cannot reach GitHub releases. Download the Electron runtimes
 # here (the Mac can) and publish them to the Nexus raw repository; then set
-# ELECTRON_MIRROR=https://nexus.m.ru/repository/public/electron/
+# ELECTRON_MIRROR=https://nexus.m-team.ru/repository/kore-public/electron/
 # in GitLab CI/CD variables.
 publish-electron:
 	@: "$${NEXUS_USER:?set NEXUS_USER}"; : "$${NEXUS_PASSWORD:?set NEXUS_PASSWORD}"

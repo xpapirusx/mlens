@@ -1,4 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
+import { tr } from "../../lib/i18n";
 
 /**
  * Edge grip for a toolbar control. Widths are written straight to the DOM
@@ -66,7 +67,7 @@ export function ToolbarResizer({
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
-      title="Drag to resize · double-click to reset"
+      title={tr("Drag to resize · double-click to reset")}
       className={
         side === "left"
           ? "absolute -left-[3px] top-0 z-10 h-full w-[6px] cursor-col-resize transition-colors hover:bg-skyhook-500/30"

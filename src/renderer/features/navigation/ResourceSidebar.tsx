@@ -16,7 +16,6 @@ import {
   Settings,
   SlidersHorizontal,
   Star,
-  TriangleExclamationPoint,
 } from "lucide-react";
 import type { ApiResourceInfo, ClusterSummary } from "@shared/types";
 import { useCatalogStore, useSettingsSlice } from "../../stores/catalog-store";
@@ -29,15 +28,16 @@ import { CountBadge } from "../../design-system/components/Badge";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { Tooltip } from "../../design-system/components/Tooltip";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
-import { Spinner } from "../../design-system/components/Spinner";
 import { countFor, useResourceCounts } from "./useResourceCounts";
 import { CatalogCustomizeDialog } from "./CatalogCustomizeDialog";
+import { DiscoveryStatus } from "./DiscoveryStatus";
 import { errorText } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { clusterInitials } from "../../lib/short-name";
 import { resolveClusterColor } from "../../lib/cluster-color";
 import { contrastTextFor } from "../../lib/contrast";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 // Stable fallbacks: selector results must keep their identity (React #185).
 const EMPTY_RESOURCES: ApiResourceInfo[] = [];
@@ -79,6 +79,9 @@ export function ResourceSidebar({
   const discovering = useSessionStore((state) => state.sessions[clusterId]?.discovering ?? false);
   const discoveryWarnings =
     useSessionStore((state) => state.sessions[clusterId]?.discoveryWarnings) ?? EMPTY_WARNINGS;
+  const discoveryPercent = useSessionStore(
+    (state) => state.sessions[clusterId]?.discoveryPercent,
+  );
   const refreshDiscovery = useSessionStore((state) => state.refreshDiscovery);
   const selectKind = useSessionStore((state) => state.selectKind);
   const toggleGroup = useSessionStore((state) => state.toggleGroup);
@@ -343,12 +346,12 @@ export function ResourceSidebar({
       <aside
         className="flex h-full min-h-0 w-12 shrink-0 flex-col items-center border-r border-theme-border bg-theme-sidebar py-2"
         style={{ "--font-scale": String(contentScale) } as CSSProperties}
-        aria-label="Resource catalog"
+        aria-label={tr("Resource catalog")}
       >
         <div className="mt-2 flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto px-1">
           <RailIconButton
             active={selected?.kind === "__overview__"}
-            title="Overview"
+            title={tr("Overview")}
             onClick={() => selectKind(clusterId, { apiVersion: "", kind: "__overview__" })}
           >
             <LayoutDashboard className="h-4 w-4" />
@@ -360,8 +363,8 @@ export function ResourceSidebar({
               trigger={({ open, toggle }) => (
                 <button
                   type="button"
-                  title="Favorites"
-                  aria-label="Favorites"
+                  title={tr("Favorites")}
+                  aria-label={tr("Favorites")}
                   onClick={toggle}
                   className={railButtonClass(
                     Boolean(selectedKey && favoriteKeys.includes(selectedKey)) || open,
@@ -373,7 +376,7 @@ export function ResourceSidebar({
             >
               {({ close }) => (
                 <>
-                  <MenuLabel>Favorites</MenuLabel>
+                  <MenuLabel>{tr("Favorites")}</MenuLabel>
                   {favoriteResources.map((resource) => {
                     const Icon = getKindIcon(resource.kind, resource.group);
                     const active =
@@ -411,7 +414,7 @@ export function ResourceSidebar({
                 <RailIconButton
                   key={group.id}
                   active={active}
-                  title={group.title}
+                  title={tr(group.title)}
                   onClick={() => {
                     if (first) selectKind(clusterId, { apiVersion: first.apiVersion, kind: first.kind });
                   }}
@@ -428,8 +431,8 @@ export function ResourceSidebar({
                 trigger={({ open, toggle }) => (
                   <button
                     type="button"
-                    title={group.title}
-                    aria-label={group.title}
+                    title={tr(group.title)}
+                    aria-label={tr(group.title)}
                     onClick={toggle}
                     className={railButtonClass(active || open)}
                   >
@@ -439,7 +442,7 @@ export function ResourceSidebar({
               >
                 {({ close }) => (
                   <>
-                    <MenuLabel>{group.title}</MenuLabel>
+                    <MenuLabel>{tr(group.title)}</MenuLabel>
                     {railGroupItems(group, close)}
                   </>
                 )}
@@ -450,8 +453,8 @@ export function ResourceSidebar({
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-          title={`Expand catalog (${shortcutText(SHORTCUTS.sidebar)})`}
-          aria-label="Expand catalog"
+          title={tr("Expand catalog ({shortcut})", { shortcut: shortcutText(SHORTCUTS.sidebar) })}
+          aria-label={tr("Expand catalog")}
           onClick={() => void updateSettings({ sidebarCollapsed: false })}
         >
           <PanelLeftOpen className="h-4 w-4" />
@@ -546,7 +549,7 @@ export function ResourceSidebar({
         <button
           type="button"
           onClick={() => selectKind(clusterId, { apiVersion: resource.apiVersion, kind: resource.kind })}
-          title={`${resource.apiVersion} ${resource.kind}${resource.isCrd ? " (CRD)" : ""}`}
+          title={`${resource.apiVersion} ${resource.kind}${resource.isCrd ? tr("(CRD)") : ""}`}
           aria-current={active ? "page" : undefined}
           className="flex min-h-8 min-w-0 flex-1 items-center gap-2 py-1 text-left"
         >
@@ -569,7 +572,7 @@ export function ResourceSidebar({
         </button>
         <button
           type="button"
-          title={pinned ? "Remove from sidebar favorites" : "Pin to sidebar favorites"}
+          title={pinned ? tr("Remove from sidebar favorites") : tr("Pin to sidebar favorites")}
           className={cn(
             "ml-1 shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
             pinned ? "opacity-100 text-theme-text-secondary" : "opacity-0 group-hover:opacity-100",
@@ -738,17 +741,20 @@ export function ResourceSidebar({
           )}
         >
           {depth === 0 ? <GroupIcon className="h-4 w-4 shrink-0" /> : null}
-          <span className="truncate">{group.title}</span>
+          <span className="truncate">{tr(group.title)}</span>
           <span
             className="ml-auto shrink-0 font-mono text-[length:var(--type-meta)] font-normal tabular-nums text-theme-text-disabled"
             title={
               aggregate !== null
-                ? `${kindCount} kind${kindCount === 1 ? "" : "s"} · ${aggregate} resource${aggregate === 1 ? "" : "s"} counted`
-                : `${kindCount} kind${kindCount === 1 ? "" : "s"}`
+                ? tr("{kinds} kinds · {resources} resources counted", {
+                    kinds: kindCount,
+                    resources: aggregate,
+                  })
+                : tr("{kinds} kinds", { kinds: kindCount })
             }
           >
             {kindCount}
-            <span className="sr-only">{kindCount === 1 ? " kind" : " kinds"}</span>
+            <span className="sr-only">{tr(kindCount === 1 ? "kind" : "kinds")}</span>
           </span>
           {expanded ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
           {depth === 0 ? (
@@ -780,7 +786,7 @@ export function ResourceSidebar({
         side === "right" ? "border-l border-theme-border" : "border-r border-theme-border",
       )}
       style={{ width, "--font-scale": String(contentScale) } as CSSProperties}
-      aria-label="Resource catalog"
+      aria-label={tr("Resource catalog")}
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-theme-border px-2.5 py-2.5">
         <div className="relative">
@@ -800,32 +806,38 @@ export function ResourceSidebar({
             )}
           />
         </div>
-        <div
-          className="min-w-0 flex-1"
-          title={`${info?.namespaces.length ?? 0} namespaces${info?.server ? `\n${info.server}` : ""}`}
-        >
+        <div className="min-w-0 flex-1">
           <div className="truncate text-[length:var(--type-ui)] font-semibold text-theme-text-primary" title={cluster?.name}>
             {cluster?.name ?? "Cluster"}
           </div>
           <div className="flex items-center gap-1.5 truncate text-[length:var(--type-meta)] text-theme-text-tertiary">
-            <span>{info?.version ? `v${info.version}` : "connecting…"}</span>
-            {/* <span className="text-theme-text-disabled">·</span>
-            <span className="truncate">{session?.info?.user ?? cluster?.context}</span> */}
+            <span
+              title={`${tr("{count} namespaces", { count: info?.namespaces.length ?? 0 })}${info?.server ? `\n${info.server}` : ""}`}
+            >
+              {info?.version ? `v${info.version}` : "connecting…"}
+            </span>
+            <DiscoveryStatus
+              discovering={discovering}
+              percent={discoveryPercent}
+              error={discoveryError}
+              warnings={discoveryWarnings}
+              onRetry={() => void refreshDiscovery(clusterId)}
+            />
           </div>
         </div>
         <Tooltip
           side="bottom"
           content={
             <div className="space-y-0.5">
-              <div className="font-medium text-theme-text-primary">Customize catalog</div>
-              <div>Show, hide, reorder and pin resource kinds and CRD groups in the sidebar.</div>
+              <div className="font-medium text-theme-text-primary">{tr("Customize catalog")}</div>
+              <div>{tr("Show, hide, reorder and pin resource kinds and CRD groups in the sidebar.")}</div>
             </div>
           }
         >
           <button
             type="button"
             className="shell-icon-button h-6 w-6"
-            aria-label="Customize catalog"
+            aria-label={tr("Customize catalog")}
             onClick={() => setCustomizeOpen(true)}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -840,8 +852,8 @@ export function ResourceSidebar({
               disabled={open}
               content={
                 <div className="space-y-0.5">
-                  <div className="font-medium text-theme-text-primary">Cluster actions</div>
-                  <div>Favorite, copy the context, refresh namespaces, open settings or disconnect.</div>
+                  <div className="font-medium text-theme-text-primary">{tr("Cluster actions")}</div>
+                  <div>{tr("Favorite, copy the context, refresh namespaces, open settings or disconnect.")}</div>
                 </div>
               }
             >
@@ -849,7 +861,7 @@ export function ResourceSidebar({
                 type="button"
                 onClick={toggle}
                 className={cn("shell-icon-button h-6 w-6", open && "bg-theme-hover text-theme-text-primary")}
-                aria-label="Cluster actions"
+                aria-label={tr("Cluster actions")}
                 aria-haspopup="menu"
                 aria-expanded={open}
               >
@@ -880,7 +892,7 @@ export function ResourceSidebar({
                   close();
                 }}
               >
-                Copy context name
+                {tr("Copy context name")}
               </MenuItem>
               <MenuItem
                 icon={<Download className="h-3.5 w-3.5" />}
@@ -891,21 +903,21 @@ export function ResourceSidebar({
                   close();
                 }}
               >
-                Refresh namespaces
+                {tr("Refresh namespaces")}
               </MenuItem>
               <MenuSeparator />
               <MenuItem icon={<Settings className="h-3.5 w-3.5" />} onClick={() => { openSettings(true); close(); }}>
-                Settings
+                {tr("Settings")}
               </MenuItem>
               <MenuItem
                 icon={<DoorOpen className="h-3.5 w-3.5" />}
                 onClick={() => { openCatalog(); close(); }}
               >
-                Back to catalog
+                {tr("Back to catalog")}
               </MenuItem>
               <MenuSeparator />
               <MenuItem danger icon={<LogOut className="h-3.5 w-3.5" />} onClick={() => { void onDisconnect(); close(); }}>
-                Disconnect cluster
+                {tr("Disconnect cluster")}
               </MenuItem>
             </>
           )}
@@ -919,18 +931,11 @@ export function ResourceSidebar({
           onChange={setSearch}
           size="sm"
           shortcut=""
-          placeholder="Filter resources…"
-          aria-label="Filter resources"
+          placeholder={tr("Filter resources…")}
+          aria-label={tr("Filter resources")}
           autoFocus={false}
         />
       </div>
-
-      <DiscoveryNotice
-        discovering={discovering}
-        error={discoveryError}
-        warnings={discoveryWarnings}
-        onRetry={() => void refreshDiscovery(clusterId)}
-      />
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-3">
         {!searching ? (
@@ -945,7 +950,7 @@ export function ResourceSidebar({
             )}
           >
             <LayoutDashboard className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-left">Overview</span>
+            <span className="min-w-0 flex-1 truncate text-left">{tr("Overview")}</span>
           </button>
         ) : null}
 
@@ -961,12 +966,12 @@ export function ResourceSidebar({
               className="group flex h-8 w-full items-center gap-2 rounded-md pl-2 pr-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary transition-colors hover:bg-overlay-hover hover:text-theme-text-secondary"
               title={
                 favoritesExpanded
-                  ? "Collapse favorites · drag a favorite onto another to reorder"
-                  : "Expand favorites"
+                  ? tr("Collapse favorites · drag a favorite onto another to reorder")
+                  : tr("Expand favorites")
               }
             >
               <Star className="h-4 w-4 shrink-0 fill-current" />
-              <span className="truncate">Favorites</span>
+              <span className="truncate">{tr("Favorites")}</span>
               <span className="ml-auto shrink-0 font-mono text-[length:var(--type-meta)] font-normal tabular-nums text-theme-text-disabled">
                 {favoriteResources.length}
               </span>
@@ -1001,7 +1006,7 @@ export function ResourceSidebar({
           >
             <RefreshCw className={cn("h-2.5 w-2.5 shrink-0", counts.loading && "animate-spin")} />
             <span className="min-w-0 flex-1 truncate">
-              {counts.partial ? "Some counts unavailable — retry" : "Counts unavailable — retry"}
+              {counts.partial ? tr("Some counts unavailable — retry") : tr("Counts unavailable — retry")}
             </span>
           </button>
         ) : null}
@@ -1010,8 +1015,8 @@ export function ResourceSidebar({
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-          title={`Collapse catalog (${shortcutText(SHORTCUTS.sidebar)})`}
-          aria-label="Collapse catalog"
+          title={tr("Collapse catalog ({shortcut})", { shortcut: shortcutText(SHORTCUTS.sidebar) })}
+          aria-label={tr("Collapse catalog")}
           onClick={() => void updateSettings({ sidebarCollapsed: true })}
         >
           <PanelLeftClose className="h-4 w-4" />
@@ -1023,80 +1028,6 @@ export function ResourceSidebar({
         groups={movedGroups}
       />
     </aside>
-  );
-}
-
-function DiscoveryNotice({
-  discovering,
-  error,
-  warnings,
-  onRetry,
-}: {
-  discovering: boolean;
-  error?: string | null;
-  warnings: string[];
-  onRetry: () => void;
-}) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
-
-  if (discovering) {
-    return (
-      <div className="mx-2 mb-2 flex items-center gap-2 rounded-md border border-theme-border bg-theme-elevated px-2 py-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        <Spinner label="Discovering API resources…" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mx-2 mb-2 rounded-md border border-status-error-border bg-status-error-bg px-2 py-1.5 text-[length:var(--type-meta)] text-status-error">
-        <div className="flex items-center gap-1.5 font-medium">
-          <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
-          API discovery failed
-        </div>
-        <div className="mt-1 max-h-24 overflow-y-auto break-words font-mono text-[length:var(--type-meta)] leading-relaxed opacity-80">
-          {error}
-        </div>
-        <button type="button" className="mt-1.5 font-medium underline hover:no-underline" onClick={onRetry}>
-          Retry discovery
-        </button>
-      </div>
-    );
-  }
-
-  if (warnings.length === 0) return null;
-
-  return (
-    <div className="mx-2 mb-2 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-[length:var(--type-meta)] text-status-warning">
-      <div className="flex items-center gap-1.5 font-medium">
-        <TriangleExclamationPoint className="h-3 w-3 shrink-0" />
-        API discovery is partial
-      </div>
-      <div className="mt-0.5 leading-relaxed">
-        {warnings.length} API discovery request{warnings.length === 1 ? "" : "s"} failed; some kinds may be missing.
-      </div>
-      <div className="mt-1.5 flex items-center gap-3">
-        <button type="button" className="font-medium underline hover:no-underline" onClick={onRetry}>
-          Retry discovery
-        </button>
-        <button
-          type="button"
-          className="text-theme-text-secondary underline hover:no-underline"
-          onClick={() => setDetailsOpen((value) => !value)}
-        >
-          {detailsOpen ? "Hide details" : "Show details"}
-        </button>
-      </div>
-      {detailsOpen ? (
-        <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto border-t border-status-warning-border pt-1.5 font-mono text-[length:var(--type-meta)] leading-relaxed opacity-80">
-          {warnings.map((warning, index) => (
-            <li key={`${index}-${warning}`} className="break-words">
-              {warning}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   );
 }
 

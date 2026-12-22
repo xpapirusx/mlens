@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, Network, Puzzle, Server, X } from "lucide-react";
 import type { RelatedGroup } from "./useDetailsData";
-import { getKindIcon } from "../../lib/icons";
+import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { type Tone } from "../../lib/status";
 import { StatusPill } from "../../design-system/components/Badge";
@@ -9,6 +9,7 @@ import { Spinner } from "../../design-system/components/Spinner";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
+import { tr } from "../../lib/i18n";
 
 function matchesQuery(query: string, regex: boolean, haystack: string[]): boolean {
   if (!query) return true;
@@ -100,11 +101,11 @@ export function RelatedTab({
     return (
       <div className="p-4">
         <InlineError
-          title="Could not resolve related resources"
+          title={tr("Could not resolve related resources")}
           message={error}
           action={
             <Button size="sm" variant="secondary" onClick={onRetry}>
-              Retry
+              {tr("Retry")}
             </Button>
           }
         />
@@ -123,7 +124,7 @@ export function RelatedTab({
             regex={regex}
             onRegexChange={setRegex}
             regexError={regexError}
-            placeholder="Filter related…"
+            placeholder={tr("Filter related…")}
             shortcut=""
           />
         </div>
@@ -141,7 +142,7 @@ export function RelatedTab({
             }}
           >
             <X className="h-3 w-3" />
-            Clear
+            {tr("Clear")}
           </button>
         ) : null}
       </div>
@@ -165,7 +166,7 @@ export function RelatedTab({
                     ? "border-skyhook-500/50 bg-skyhook-500/10 text-accent-text"
                     : "border-theme-border bg-theme-elevated text-theme-text-secondary hover:bg-theme-hover",
                 )}
-                title={`${count} related ${kind}`}
+                title={tr("{count} related {kind}", { count, kind: tr(kindLabel(kind)) })}
               >
                 <Icon className="h-3 w-3" />
                 {kind}
@@ -186,10 +187,10 @@ export function RelatedTab({
             <div className="flex items-center justify-between gap-2 font-medium">
               <span className="flex min-w-0 items-center gap-1.5">
                 <AlertTriangle className="h-3 w-3 shrink-0" />
-                Some relations could not be read (RBAC or API errors)
+                {tr("Some relations could not be read (RBAC or API errors)")}
               </span>
               <button type="button" className="shrink-0 underline hover:no-underline" onClick={onRetry}>
-                Retry
+                {tr("Retry")}
               </button>
             </div>
             {warnings.map((warning) => (
@@ -201,8 +202,8 @@ export function RelatedTab({
         ) : null}
         <EmptyState
           icon={<Network />}
-          title="No related resources"
-          description="mLens checks owner references, label selectors, services, mounted configuration and pod-to-node relationships for this kind."
+          title={tr("No related resources")}
+          description={tr("mLens checks owner references, label selectors, services, mounted configuration and pod-to-node relationships for this kind.")}
         />
       </div>
     );
@@ -213,7 +214,7 @@ export function RelatedTab({
       {toolbar}
       {visibleGroups.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
-          <div className="text-sm text-theme-text-secondary">No related resources match these filters.</div>
+          <div className="text-sm text-theme-text-secondary">{tr("No related resources match these filters.")}</div>
           <button
             type="button"
             className="text-xs text-accent-text hover:underline"
@@ -223,7 +224,7 @@ export function RelatedTab({
               setKinds([]);
             }}
           >
-            Clear filters
+            {tr("Clear filters")}
           </button>
         </div>
       ) : (
@@ -231,7 +232,7 @@ export function RelatedTab({
           <div key={group.title}>
             <div className="mb-1.5 flex items-center gap-1.5">
               <span className="text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                {group.title}
+                {tr(group.title)}
               </span>
               <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {group.items.length}
@@ -275,9 +276,9 @@ export function RelatedTab({
                     ) : null}
                     <span
                       className="hidden w-36 shrink-0 truncate text-[length:var(--type-ui)] text-theme-text-tertiary @[720px]:block"
-                      title={item.relationship}
+                      title={tr(item.relationship)}
                     >
-                      {item.relationship}
+                      {tr(item.relationship)}
                     </span>
                     {item.status ? (
                       <StatusPill tone={item.status.tone as Tone} size="sm">{item.status.text}</StatusPill>
@@ -293,17 +294,17 @@ export function RelatedTab({
         <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
           <div className="flex items-start gap-2">
             <span className="min-w-0 flex-1">
-              Some relations could not be read ({warnings.length}).
+              {tr("Some relations could not be read ({count}).", { count: warnings.length })}
             </span>
             <button type="button" className="shrink-0 underline hover:no-underline" onClick={onRetry}>
-              Retry
+              {tr("Retry")}
             </button>
             <button
               type="button"
               className="shrink-0 underline hover:no-underline"
               onClick={() => setWarningsOpen((value) => !value)}
             >
-              {warningsOpen ? "Hide" : "Show"}
+              {warningsOpen ? tr("Hide") : tr("Show")}
             </button>
           </div>
           {warningsOpen ? (
@@ -319,7 +320,7 @@ export function RelatedTab({
       ) : null}
       <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-disabled">
         <Puzzle className="h-3 w-3" />
-        Relationships are computed from the live API, not inferred from static manifests.
+        {tr("Relationships are computed from the live API, not inferred from static manifests.")}
       </div>
     </div>
   );
@@ -329,7 +330,7 @@ export function MetricsUnavailable({ reason, action }: { reason: string; action?
   return (
     <EmptyState
       icon={<Server />}
-      title="Metrics are not available"
+      title={tr("Metrics are not available")}
       description={reason}
       action={action}
     />

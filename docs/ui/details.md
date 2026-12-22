@@ -281,8 +281,9 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   resource for the pane, by tab id for the dock) and is restored on mount — a
   switch must not re-read the live object over the draft or show one resource's
   draft in another, including another cluster. Apply, Cancel and closing a dock
-  tab clear the entry; disconnect clears the cluster's entries. Never persist
-  drafts in settings or main.
+  tab clear the entry; closing a resource tab discards its pane draft
+  (`discardYamlDraft`, ignoring the editor's unmount flush) and disconnect clears
+  the cluster's entries. Never persist drafts in settings or main.
   Monaco also registers the VS Code line/comment contributions
   (`linesOperations`, `comment`): Shift+Alt+↑/↓ duplicates a line, Alt+↑/↓ moves
   it, Ctrl/Cmd+/ toggles a line comment. Pod **Logs** follow

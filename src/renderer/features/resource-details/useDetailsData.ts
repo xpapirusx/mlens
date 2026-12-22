@@ -4,6 +4,7 @@ import { api, call, errorText } from "../../lib/api";
 import { helmDetailRow } from "../../lib/helm";
 import { equalitySelector, listAllItems } from "../../lib/list-all";
 import { resourceStatus, isBuiltinApiVersion } from "../../lib/status";
+import { tr } from "../../lib/i18n";
 
 /** Related lists follow up to 5 pages of 1000 per kind. */
 const RELATED_MAX_PAGES = 5;
@@ -937,7 +938,12 @@ export function useRelatedResources(
 
         if (kind === "Node") {
           const pods = await list("v1", "Pod", undefined, `spec.nodeName=${ref.name}`);
-          if (pods.length) output.push({ title: "Pods on node", items: pods.map((item) => toItem(item, "scheduled here")) });
+          if (pods.length) {
+            output.push({
+              title: tr("Pods on node"),
+              items: pods.map((item) => toItem(item, tr("scheduled here"))),
+            });
+          }
         }
 
         if (kind === "PersistentVolumeClaim") {

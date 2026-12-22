@@ -7,6 +7,7 @@ import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
 import { useSessionStore } from "../../stores/session-store";
+import { tr } from "../../lib/i18n";
 
 const POLL_MS = 1_000;
 const DEADLINE_MS = 90_000;
@@ -186,8 +187,8 @@ export function NodeDebugDialog({
         open={open}
         onClose={running ? () => undefined : onClose}
         width={860}
-        title={`Debug shell · ${nodeName}`}
-        subtitle="Privileged pod pinned to this node; edit the YAML before applying. The host root is mounted at /host."
+        title={tr("Debug shell · {node}", { node: nodeName })}
+        subtitle={tr("Privileged pod pinned to this node; edit the YAML before applying. The host root is mounted at /host.")}
         footer={
           <>
             <Button variant="ghost" onClick={() => void apply(true)} disabled={busy || running}>
@@ -214,8 +215,7 @@ export function NodeDebugDialog({
           ) : (
             <span className="text-theme-text-tertiary">
               <Terminal className="mr-1 inline h-3 w-3" />
-              After apply the pod is waited out and an exec console opens in the bottom dock; closing that tab
-              deletes the pod.
+              {tr("After apply the pod is waited out and an exec console opens in the bottom dock; closing that tab deletes the pod.")}
             </span>
           )}
         </div>

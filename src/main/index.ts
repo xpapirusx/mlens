@@ -12,7 +12,7 @@ import { SettingsStore } from "./settings/store";
 import { KubeconfigManager } from "./kubernetes/kubeconfig";
 import { KubeconfigSync } from "./kubernetes/kubeconfig-sync";
 import { ClusterManager } from "./kubernetes/cluster-manager";
-import { stopExecPlugins } from "./kubernetes/http";
+import { setKubeGzipSettings, stopExecPlugins } from "./kubernetes/http";
 import { cleanupMlensTempDirs } from "./temp-files";
 import { ThemeStore } from "./theme/store";
 import { PtyManager } from "./terminal/pty-manager";
@@ -252,6 +252,7 @@ if (!singleInstance) {
     // Before any connection/exec plugin: build PATH from the user's explicit
     // setting, the login shell and the standard system locations.
     augmentProcessPath(settings.get().customPath);
+    setKubeGzipSettings(settings.get().kubeGzip, settings.get().kubeGzipKinds);
     kubeconfigs = new KubeconfigManager(settings);
     kubeconfigSync = new KubeconfigSync(settings);
     clusters = new ClusterManager(kubeconfigs, settings);
@@ -276,6 +277,7 @@ if (!singleInstance) {
     });
 
     settings.onChange((next) => {
+      setKubeGzipSettings(next.kubeGzip, next.kubeGzipKinds);
       if (next.theme === "light" || next.theme === "dark" || next.theme === "system") {
         nativeTheme.themeSource = next.theme;
       }

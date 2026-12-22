@@ -1,3 +1,6 @@
+import http from "node:http";
+import { gzipSync } from "node:zlib";
+import { KubeConfig } from "@kubernetes/client-node";
 import { describe, expect, it } from "vitest";
 import {
   KubeApiError,
@@ -5,6 +8,8 @@ import {
   boundListPayload,
   buildApiPath,
   errorMessage,
+  kubeRequest,
+  setKubeGzipSettings,
   stripServerMetadata,
 } from "../../src/main/kubernetes/http";
 
@@ -91,5 +96,163 @@ describe("KubeApiError and errorMessage", () => {
     expect(errorMessage("plain")).toBe("plain");
     expect(errorMessage(42)).toBe("42");
     expect(errorMessage(null)).toBe("null");
+  });
+});
+
+
+describe("kubeRequest compression", () => {
+  it("asks for gzip and decodes a compressed JSON response", async () => {
+    let acceptEncoding = "";
+    const server = http.createServer((req, res) => {
+      acceptEncoding = String(req.headers["accept-encoding"] ?? "");
+      const body = gzipSync(Buffer.from(JSON.stringify({ kind: "List", items: [{ name: "a" }] })));
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Content-Encoding": "gzip",
+        "Content-Length": String(body.length),
+      });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("no address");
+      const kc = new KubeConfig();
+      kc.loadFromString(`apiVersion: v1
+kind: Config
+clusters:
+- name: test
+  cluster:
+    server: http://127.0.0.1:${address.port}
+    insecure-skip-tls-verify: true
+contexts:
+- name: test
+  context:
+    cluster: test
+    user: test
+current-context: test
+users:
+- name: test
+  user: {}
+`);
+      const result = await kubeRequest<{ items: Array<{ name: string }> }>(kc, "/api/v1/items");
+      expect(acceptEncoding).toContain("gzip");
+      expect(result.items).toEqual([{ name: "a" }]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("sends plain requests when gzip is disabled", async () => {
+    let acceptEncoding: string | undefined;
+    const server = http.createServer((req, res) => {
+      const raw = req.headers["accept-encoding"];
+      acceptEncoding = raw === undefined ? undefined : String(raw);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    setKubeGzipSettings(false);
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("no address");
+      const kc = new KubeConfig();
+      kc.loadFromString(`apiVersion: v1
+kind: Config
+clusters:
+- name: test
+  cluster:
+    server: http://127.0.0.1:${address.port}
+    insecure-skip-tls-verify: true
+contexts:
+- name: test
+  context:
+    cluster: test
+    user: test
+current-context: test
+users:
+- name: test
+  user: {}
+`);
+      await expect(kubeRequest(kc, "/plain")).resolves.toEqual({ ok: true });
+      expect(acceptEncoding ?? "").not.toContain("gzip");
+    } finally {
+      setKubeGzipSettings(true);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("selects gzip per request category", async () => {
+    const encodings: Array<string | undefined> = [];
+    const server = http.createServer((req, res) => {
+      const raw = req.headers["accept-encoding"];
+      encodings.push(raw === undefined ? undefined : String(raw));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    setKubeGzipSettings(true, { lists: false, details: true });
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("no address");
+      const kc = new KubeConfig();
+      kc.loadFromString(`apiVersion: v1
+kind: Config
+clusters:
+- name: test
+  cluster:
+    server: http://127.0.0.1:${address.port}
+    insecure-skip-tls-verify: true
+contexts:
+- name: test
+  context:
+    cluster: test
+    user: test
+current-context: test
+users:
+- name: test
+  user: {}
+`);
+      await expect(kubeRequest(kc, "/api/v1/pods", { kind: "lists" })).resolves.toEqual({ ok: true });
+      await expect(kubeRequest(kc, "/api/v1/pods/web", { kind: "details" })).resolves.toEqual({ ok: true });
+      expect(encodings[0] ?? "").not.toContain("gzip");
+      expect(encodings[1] ?? "").toContain("gzip");
+    } finally {
+      setKubeGzipSettings(true);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("still accepts an uncompressed response", async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("no address");
+      const kc = new KubeConfig();
+      kc.loadFromString(`apiVersion: v1
+kind: Config
+clusters:
+- name: test
+  cluster:
+    server: http://127.0.0.1:${address.port}
+    insecure-skip-tls-verify: true
+contexts:
+- name: test
+  context:
+    cluster: test
+    user: test
+current-context: test
+users:
+- name: test
+  user: {}
+`);
+      await expect(kubeRequest(kc, "/plain")).resolves.toEqual({ ok: true });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -15,6 +15,7 @@ import { Button } from "../design-system/components/Button";
 import { cn } from "../lib/cn";
 import { copyText } from "../lib/clipboard";
 import { useOnlineStatus } from "../lib/online";
+import { tr } from "../lib/i18n";
 
 const CONNECT_STEPS = [
   { key: "api", label: "Contacting the API server" },
@@ -142,7 +143,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           </div>
           <div className="text-center">
             <div className="text-[length:var(--type-title)] font-semibold text-theme-text-primary">
-              Connecting to {cluster?.name ?? "cluster"}
+              {tr("Connecting to")} {cluster?.name ?? "cluster"}
             </div>
             <div className="mt-0.5 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{cluster?.context}</div>
             {cluster?.server ? (
@@ -159,7 +160,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           </div>
           <div
             role="progressbar"
-            aria-label="Connection progress"
+            aria-label={tr("Connection progress")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
@@ -194,9 +195,9 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
                     {step.label}
                   </span>
                   {done ? (
-                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-status-success">done</span>
+                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-status-success">{tr("done")}</span>
                   ) : current ? (
-                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-disabled">loading…</span>
+                    <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{tr("loading…")}</span>
                   ) : null}
                 </div>
               );
@@ -205,7 +206,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
           <div className="flex w-full items-center justify-between">
             <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{percent}%</span>
             <Button variant="ghost" size="sm" onClick={cancelConnection}>
-              Cancel
+              {tr("Cancel")}
             </Button>
           </div>
         </div>
@@ -233,7 +234,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[length:var(--type-title)] font-semibold text-theme-text-primary">
-                Could not connect to {cluster?.name ?? "cluster"}
+                {tr("Could not connect to")} {cluster?.name ?? "cluster"}
               </div>
               <div className="mt-0.5 truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {cluster?.context}
@@ -253,7 +254,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
             </Button>
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" onClick={cancelConnection}>
-                Back to catalog
+                {tr("Back to catalog")}
               </Button>
               <Button
                 variant="primary"
@@ -262,7 +263,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
                   void retryConnect(clusterId);
                 }}
               >
-                Retry connection
+                {tr("Retry connection")}
               </Button>
             </div>
           </div>
@@ -280,8 +281,7 @@ export function ClusterWorkspace({ clusterId, active }: { clusterId: string; act
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">
-            No network connection — showing the last data. mLens resumes automatically when the
-            connection returns.
+            {tr("No network connection — showing the last data. mLens resumes automatically when the connection returns.")}
           </span>
         </div>
       ) : null}

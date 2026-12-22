@@ -94,9 +94,9 @@ const DECODE_CACHE_LIMIT = 400;
  * resourceVersion. Every Helm poll used to gunzip the same blobs again —
  * unchanged revisions now cost one Map lookup.
  */
-function decodeCachedRelease(secret: RawSecret): ReleaseJson | null {
+function decodeCachedRelease(clusterId: string, secret: RawSecret): ReleaseJson | null {
   const resourceVersion = secret.metadata?.resourceVersion;
-  const key = `${secret.metadata?.namespace ?? ""}/${secret.metadata?.name ?? ""}`;
+  const key = `${clusterId}|${secret.metadata?.namespace ?? ""}/${secret.metadata?.name ?? ""}`;
   if (resourceVersion) {
     const hit = decodeCache.get(key);
     if (hit && hit.resourceVersion === resourceVersion) {
@@ -115,6 +115,18 @@ function decodeCachedRelease(secret: RawSecret): ReleaseJson | null {
     }
   }
   return release;
+}
+
+/** Connection closed: drop decoded releases of one cluster (or all). */
+export function clearHelmCache(clusterId?: string): void {
+  if (clusterId === undefined) {
+    decodeCache.clear();
+    return;
+  }
+  const prefix = `${clusterId}|`;
+  for (const key of [...decodeCache.keys()]) {
+    if (key.startsWith(prefix)) decodeCache.delete(key);
+  }
 }
 
 function toSummary(secret: RawSecret, release: ReleaseJson): HelmReleaseSummary {
@@ -149,6 +161,7 @@ async function listSecrets(
     const result = await kubeRequest<RawList<RawSecret>>(connection.kc, apiPath, {
       query: { labelSelector, limit: 500, continue: continueToken },
       timeoutMs: 30_000,
+      kind: "lists",
     });
     items.push(...(result.items ?? []));
     continueToken = result.metadata?.continue;
@@ -189,13 +202,13 @@ export async function listHelmReleases(
 
   const byRelease = new Map<string, HelmReleaseSummary>();
   for (const secret of newest.values()) {
-    const release = decodeCachedRelease(secret);
+    const release = decodeCachedRelease(connection.id, secret);
     if (!release?.name) continue;
     const summary = toSummary(secret, release);
     byRelease.set(`${summary.namespace}/${summary.name}`, summary);
   }
   for (const secret of unlabeled) {
-    const release = decodeCachedRelease(secret);
+    const release = decodeCachedRelease(connection.id, secret);
     if (!release?.name) continue;
     const summary = toSummary(secret, release);
     const key = `${summary.namespace}/${summary.name}`;
@@ -221,7 +234,7 @@ export async function getHelmRelease(
   for (const secret of secrets) {
     const labelledName = secret.metadata?.labels?.name;
     if (labelledName && labelledName !== request.name) continue;
-    const release = decodeCachedRelease(secret);
+    const release = decodeCachedRelease(connection.id, secret);
     if (!release?.name || release.name !== request.name) continue;
     matches.push({ secret, release });
   }
@@ -358,7 +371,7 @@ export async function prepareHelmRollback(
   for (const secret of secrets) {
     const labelledName = secret.metadata?.labels?.name;
     if (labelledName && labelledName !== request.name) continue;
-    const release = decodeCachedRelease(secret);
+    const release = decodeCachedRelease(connection.id, secret);
     if (!release?.name || release.name !== request.name) continue;
     matches.push({ secret, release });
   }
@@ -419,5 +432,5 @@ export async function createReleaseSecret(
 ): Promise<void> {
   const info = await connection.catalog.get("v1", "Secret");
   const apiPath = buildApiPath(info.apiVersion, info.plural, prepared.namespace);
-  await kubeRequest(connection.kc, apiPath, { method: "POST", body: prepared.secret });
+  await kubeRequest(connection.kc, apiPath, { method: "POST", body: prepared.secret, kind: "mutations" });
 }

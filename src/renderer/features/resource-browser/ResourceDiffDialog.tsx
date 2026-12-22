@@ -8,6 +8,7 @@ import { YamlDiffEditor } from "../../design-system/components/YamlDiffEditor";
 import { api, call, errorText } from "../../lib/api";
 import { objectYaml } from "../../lib/object-yaml";
 import { useCatalogStore } from "../../stores/catalog-store";
+import { tr } from "../../lib/i18n";
 
 function qualified(target: ResourceKey): string {
   return `${target.kind}/${target.namespace ? `${target.namespace}/` : ""}${target.name}`;
@@ -116,7 +117,7 @@ export function ResourceDiffDialog({
       open={open}
       onClose={onClose}
       width={width}
-      title="Diff resources"
+      title={tr("Diff resources")}
       subtitle={`YAML of two resources. A is the left side and B the right side.${
         crossCluster ? " The sides come from different clusters." : ""
       }`}
@@ -139,24 +140,24 @@ export function ResourceDiffDialog({
                 onChange={(event) => setIgnoreMetadata(event.target.checked)}
                 className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
               />
-              Ignore server-managed metadata
+              {tr("Ignore server-managed metadata")}
             </label>
             <Button
               size="xs"
               variant="ghost"
-              title="Swap the left and right sides"
+              title={tr("Swap the left and right sides")}
               onClick={() => setSwapped((value) => !value)}
               disabled={!left || !right}
             >
               <ArrowLeftRight className="h-3 w-3" />
-              Swap
+              {tr("Swap")}
             </Button>
           </div>
         </div>
 
         {error ? (
           <InlineError
-            title="Could not load the resources for comparison"
+            title={tr("Could not load the resources for comparison")}
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>
@@ -167,7 +168,7 @@ export function ResourceDiffDialog({
         ) : loading ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-xs text-theme-text-tertiary">
             <LoaderCircle className="h-4 w-4 animate-spin" />
-            Reading both resources…
+            {tr("Reading both resources…")}
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-theme-border">
@@ -180,8 +181,8 @@ export function ResourceDiffDialog({
 
         <div
           role="separator"
-          aria-label="Resize diff"
-          title="Drag to resize"
+          aria-label={tr("Resize diff")}
+          title={tr("Drag to resize")}
           onPointerDown={startResize}
           className="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-nwse-resize touch-none rounded-sm border-b-2 border-r-2 border-theme-text-disabled/70"
         />

@@ -1,6 +1,6 @@
 {
   "name": "mlens",
-  "version": "v3.2.1",
+  "version": "v3.3.3",
   "description": "mLens — a modern desktop Kubernetes IDE",
   "desktopName": "io.mlens.app.desktop",
   "main": "./out/main/index.js",

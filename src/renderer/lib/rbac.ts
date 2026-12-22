@@ -1,5 +1,6 @@
 import type { RbacBindingRules, RbacPolicyRule, RbacSubjectResponse } from "@shared/types";
 import { toneClass, type Tone } from "./status";
+import { tr } from "./i18n";
 
 /**
  * Pure helpers behind the "Permissions via ServiceAccount" section — ported
@@ -49,23 +50,37 @@ export function detectBlastRadius(data: RbacSubjectResponse): BlastRadiusReason[
   const reasons: BlastRadiusReason[] = [];
   for (const entry of all) {
     if (entry.role.name === "cluster-admin" && entry.role.kind === "ClusterRole") {
-      reasons.push({ binding: entry, reason: "bound to cluster-admin (full god-mode access)" });
+      reasons.push({
+        binding: entry,
+        reason: tr("bound to cluster-admin (full god-mode access)"),
+      });
       continue;
     }
     for (const rule of entry.rules ?? []) {
       const verbs = rule.verbs ?? [];
       const resources = rule.resources ?? [];
       if (verbs.includes("*") && entry.binding.kind === "ClusterRoleBinding") {
-        reasons.push({ binding: entry, reason: "grants verb wildcard (*) — every action on the listed resources" });
+        reasons.push({
+          binding: entry,
+          reason: tr("grants verb wildcard (*) — every action on the listed resources"),
+        });
         break;
       }
       const escalations = verbs.filter((verb) => ESCALATION_VERBS.has(verb));
       if (escalations.length > 0) {
-        reasons.push({ binding: entry, reason: `grants privilege-escalation verbs: ${escalations.join(", ")}` });
+        reasons.push({
+          binding: entry,
+          reason: tr("grants privilege-escalation verbs: {verbs}", {
+            verbs: escalations.join(", "),
+          }),
+        });
         break;
       }
       if (verbs.includes("create") && resources.includes("pods") && entry.binding.kind === "ClusterRoleBinding") {
-        reasons.push({ binding: entry, reason: 'grants cluster-wide "create pods" — a lateral-movement vector' });
+        reasons.push({
+          binding: entry,
+          reason: tr('grants cluster-wide "create pods" — a lateral-movement vector'),
+        });
         break;
       }
     }

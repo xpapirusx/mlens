@@ -4,6 +4,7 @@ import { Spinner } from "../../design-system/components/Spinner";
 import { cn } from "../../lib/cn";
 import { LogsTab } from "../resource-details/LogsTab";
 import { useResourceObject } from "../resource-details/useDetailsData";
+import { tr } from "../../lib/i18n";
 
 /**
  * Bottom-dock log viewer for one resource. The table and the right editor stay
@@ -32,7 +33,7 @@ export function LogsDockTab({
   if (data.error) {
     return (
       <div className={cn("p-3", !active && "hidden")}>
-        <InlineError title="Could not load this resource" message={data.error} />
+        <InlineError title={tr("Could not load this resource")} message={data.error} />
       </div>
     );
   }

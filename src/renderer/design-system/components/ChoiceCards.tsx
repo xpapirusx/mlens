@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { translate, useLanguage } from "../../lib/i18n";
 
 export interface ChoiceCardOption<T extends string> {
   value: T;
@@ -30,10 +31,12 @@ export function ChoiceCards<T extends string>({
   ariaLabel?: string;
   className?: string;
 }) {
+  const language = useLanguage();
+  const shownAriaLabel = ariaLabel ? translate(language, ariaLabel) : undefined;
   return (
     <div
       role="radiogroup"
-      aria-label={ariaLabel}
+      aria-label={shownAriaLabel}
       className={cn("grid gap-2", className)}
       // auto-fit keeps the cards readable when the settings body is narrow:
       // they wrap onto a new row instead of squeezing their descriptions.
@@ -64,12 +67,12 @@ export function ChoiceCards<T extends string>({
               )}
             >
               {option.icon}
-              <span className="min-w-0 truncate">{option.title}</span>
+              <span className="min-w-0 truncate">{translate(language, option.title)}</span>
               {selected ? <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" /> : null}
             </span>
             {option.description ? (
               <span className="text-[length:var(--type-meta)] leading-snug text-theme-text-tertiary">
-                {option.description}
+                {translate(language, option.description)}
               </span>
             ) : null}
           </button>

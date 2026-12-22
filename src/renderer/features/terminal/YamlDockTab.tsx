@@ -15,6 +15,7 @@ import { toast } from "../../design-system/components/Toast";
 import { ApplyErrorDialog, type ApplyErrorDetails } from "../../design-system/components/ApplyErrorDialog";
 import { ConfirmActionDialog } from "../resource-browser/ResourceDialogs";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 const BUTTON =
   "rounded-md border border-theme-border bg-theme-elevated px-2 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-40";
@@ -116,7 +117,7 @@ export function YamlDockTab({
       return (
         <div className={cn("p-3", !active && "hidden")}>
           <InlineError
-            title={data.notFound ? "This resource no longer exists" : "Could not load this resource"}
+            title={data.notFound ? tr("This resource no longer exists") : tr("Could not load this resource")}
             message={data.notFound ? "It was deleted or replaced while the tab was open." : data.error}
           />
         </div>
@@ -212,7 +213,7 @@ export function YamlDockTab({
             type="button"
             className={outlineOpen ? BUTTON_PRIMARY : BUTTON}
             aria-pressed={outlineOpen}
-            title="Toggle the YAML outline"
+            title={tr("Toggle the YAML outline")}
             onClick={() => setOutlineOpen((current) => !current)}
           >
             <ListTree className="mr-1 inline h-3 w-3" />
@@ -275,8 +276,8 @@ export function YamlDockTab({
           clearDraft();
           setConfirmClear(false);
         }}
-        title="Clear the YAML editor?"
-        confirmLabel="Clear"
+        title={tr("Clear the YAML editor?")}
+        confirmLabel={tr("Clear")}
         danger
         description={<p>The current manifest will be removed. This cannot be undone.</p>}
       />

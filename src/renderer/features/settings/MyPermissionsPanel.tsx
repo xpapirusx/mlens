@@ -6,6 +6,7 @@ import { cn } from "../../lib/cn";
 import { Button } from "../../design-system/components/Button";
 import { Spinner } from "../../design-system/components/Spinner";
 import { Field, Select } from "../../design-system/components/Form";
+import { tr } from "../../lib/i18n";
 
 /**
  * Settings → My permissions: asks the apiserver to evaluate the current
@@ -73,7 +74,7 @@ export function MyPermissionsPanel({
   if (!clusterId) {
     return (
       <div className="px-4 py-8 text-[length:var(--type-chrome)] text-theme-text-tertiary">
-        Open a cluster to ask the apiserver what your identity may do.
+        {tr("Open a cluster to ask the apiserver what your identity may do.")}
       </div>
     );
   }
@@ -83,19 +84,17 @@ export function MyPermissionsPanel({
       <div className="border-b border-theme-border pb-3">
         <div className="flex items-center gap-2 text-[length:var(--type-ui)] font-semibold text-theme-text-primary">
           <ShieldCheck className="h-4 w-4 text-accent-text" />
-          My permissions
+          {tr("My permissions")}
         </div>
         <p className="mt-1 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-          Computed by the Kubernetes API via <span className="font-mono">SelfSubjectRulesReview</span> for the
-          current kubeconfig identity. It shows what you can do in the selected namespace, plus rules that apply
-          cluster-wide.
+          {tr("Computed by the Kubernetes API via")} <span className="font-mono">{tr("SelfSubjectRulesReview")}</span> {tr("for the current kubeconfig identity. It shows what you can do in the selected namespace, plus rules that apply cluster-wide.")}
         </p>
       </div>
 
-      <Field label="Namespace" hint="The review is evaluated against this namespace.">
+      <Field label={tr("Namespace")} hint={tr("The review is evaluated against this namespace.")}>
         <div className="flex items-center gap-2">
           <Select value={namespace} onChange={(event) => setNamespace(event.target.value)}>
-            {namespaces.length === 0 ? <option value="">default</option> : null}
+            {namespaces.length === 0 ? <option value="">{tr("default")}</option> : null}
             {namespaces.map((entry) => (
               <option key={entry} value={entry}>
                 {entry}
@@ -106,20 +105,19 @@ export function MyPermissionsPanel({
             size="xs"
             variant="ghost"
             disabled={loading}
-            title="Ask the apiserver again"
+            title={tr("Ask the apiserver again")}
             onClick={() => setNonce((value) => value + 1)}
           >
             <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
-            Refresh
+            {tr("Refresh")}
           </Button>
         </div>
       </Field>
 
       {result?.incomplete ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
-          The apiserver returned an incomplete rule set
-          {result.evaluationError ? ` (${result.evaluationError})` : ""}. The list below may understate what you
-          can do.
+          {tr("The apiserver returned an incomplete rule set")}
+          {result.evaluationError ? ` (${result.evaluationError})` : ""}{tr(". The list below may understate what you can do.")}
         </div>
       ) : null}
 
@@ -127,27 +125,26 @@ export function MyPermissionsPanel({
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
           <div className="flex items-center gap-1.5 font-medium">
             <TriangleExclamationPoint className="h-3.5 w-3.5" />
-            {wildcards.length} wildcard rule{wildcards.length === 1 ? "" : "s"}
+            {wildcards.length} {tr("wildcard rule")}{wildcards.length === 1 ? "" : "s"}
           </div>
           <p className="mt-1">
-            A <span className="font-mono">*</span> verb, resource or API group grants more than this screen can
-            show. Treat the identity as highly privileged.
+            {tr("A")} <span className="font-mono">*</span> {tr("verb, resource or API group grants more than this screen can show. Treat the identity as highly privileged.")}
           </p>
         </div>
       ) : null}
 
       {loading && !result ? (
         <div className="flex items-center gap-2 px-1 py-6 text-[length:var(--type-chrome)] text-theme-text-tertiary">
-          <Spinner label="Querying apiserver…" />
+          <Spinner label={tr("Querying apiserver…")} />
         </div>
       ) : error ? (
         <div className="rounded-lg border border-status-error-border bg-status-error-bg px-3 py-2 text-[length:var(--type-meta)] text-status-error">
-          Failed to load permissions: {error}
+          {tr("Failed to load permissions:")} {error}
         </div>
       ) : result ? (
         <>
-          <RuleGroup title="Resource permissions" rules={result.resourceRules} />
-          <RuleGroup title="Non-resource permissions" rules={result.nonResourceRules} nonResource />
+          <RuleGroup title={tr("Resource permissions")} rules={result.resourceRules} />
+          <RuleGroup title={tr("Non-resource permissions")} rules={result.nonResourceRules} nonResource />
         </>
       ) : null}
     </div>
@@ -172,7 +169,7 @@ function RuleGroup({
       </div>
       {rules.length === 0 ? (
         <div className="rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-          No rules returned for this scope.
+          {tr("No rules returned for this scope.")}
         </div>
       ) : (
         <div className="overflow-hidden rounded-md border border-theme-border">
@@ -186,7 +183,7 @@ function RuleGroup({
                   {verb}
                 </Badge>
               ))}
-              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">on</span>
+              <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("on")}</span>
               {nonResource ? (
                 (rule.nonResourceURLs ?? []).map((url) => (
                   <Badge key={`u-${url}`} tone="neutral">
@@ -195,7 +192,7 @@ function RuleGroup({
                 ))
               ) : (rule.resources ?? []).length === 0 ? (
                 <span className="text-[length:var(--type-meta)] italic text-theme-text-tertiary">
-                  (no resources)
+                  {tr("(no resources)")}
                 </span>
               ) : (
                 (rule.resources ?? []).map((resource) => (
@@ -206,7 +203,7 @@ function RuleGroup({
               )}
               {(rule.apiGroups ?? []).some((group) => group !== "") ? (
                 <>
-                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">in</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("in")}</span>
                   {(rule.apiGroups ?? []).map((group) => (
                     <Badge key={`g-${group}`} tone={group === "*" ? "warning" : "unknown"}>
                       {group === "" ? "core" : group}
@@ -216,7 +213,7 @@ function RuleGroup({
               ) : null}
               {(rule.resourceNames ?? []).length > 0 ? (
                 <>
-                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">named</span>
+                  <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("named")}</span>
                   {(rule.resourceNames ?? []).map((name) => (
                     <Badge key={`n-${name}`} tone="unknown">
                       {name}

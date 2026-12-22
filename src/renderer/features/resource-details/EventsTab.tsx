@@ -7,6 +7,7 @@ import { Spinner } from "../../design-system/components/Spinner";
 import { EmptyState, InlineError } from "../../design-system/components/EmptyState";
 import { Button } from "../../design-system/components/Button";
 import { AlertTriangle, Info } from "lucide-react";
+import { tr } from "../../lib/i18n";
 
 export function EventsTab({
   events,
@@ -47,7 +48,7 @@ export function EventsTab({
     return (
       <div className="p-4">
         <InlineError
-          title="Could not load events"
+          title={tr("Could not load events")}
           message={error}
           action={
             <Button size="sm" variant="secondary" onClick={onRetry}>
@@ -71,20 +72,20 @@ export function EventsTab({
             onChange={(event) => setWarningsOnly(event.target.checked)}
             className="h-3 w-3 rounded border-theme-border accent-skyhook-500"
           />
-          Warnings only
+          {tr("Warnings only")}
         </label>
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter events…"
+          placeholder={tr("Filter events…")}
           className="ml-auto h-6 w-56 rounded border border-theme-border bg-theme-elevated px-2 text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
         />
         {truncated ? (
           <span
             className="text-[length:var(--type-meta)] text-status-warning"
-            title="The API returned more pages than the Events tab follows; narrow the time range or use the Events table for the full set."
+            title={tr("The API returned more pages than the Events tab follows; narrow the time range or use the Events table for the full set.")}
           >
-            first page(s)
+            {tr("first page(s)")}
           </span>
         ) : null}
         <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -95,7 +96,7 @@ export function EventsTab({
         {filtered.length === 0 ? (
           <EmptyState
             icon={<Info />}
-            title={filteredOut ? "No matching events" : "No events"}
+            title={filteredOut ? tr("No matching events") : tr("No events")}
             description={
               filteredOut
                 ? "Clear the filter or turn off Warnings only to see every event for this resource."

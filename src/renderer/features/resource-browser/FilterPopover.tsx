@@ -5,6 +5,7 @@ import type { KubeObject } from "@shared/types";
 import type { CellContext, ColumnDef } from "../../lib/columns";
 import { cn } from "../../lib/cn";
 import { isTopOverlay, useOverlayLayer } from "../../lib/overlay";
+import { tr } from "../../lib/i18n";
 
 export interface FilterOption {
   value: string;
@@ -87,19 +88,19 @@ export function FilterPopover({
     <div
       ref={panelRef}
       role="dialog"
-      aria-label={`Filter by ${column.label}`}
+      aria-label={tr("Filter by {column}", { column: tr(column.label) })}
       className="menu-surface fixed z-[var(--z-popover)] flex max-h-[420px] w-[260px] flex-col p-1"
       style={{ left: position.left, top: position.top }}
     >
       <div className="flex items-center justify-between border-b border-theme-border px-2 py-1.5">
         <span className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-          {column.label}
+          {tr(column.label)}
         </span>
         <button
           type="button"
           onClick={onClose}
           className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-          aria-label="Close filter"
+          aria-label={tr("Close filter")}
         >
           <X className="h-3 w-3" />
         </button>
@@ -112,7 +113,7 @@ export function FilterPopover({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             autoFocus
-            placeholder="Filter values…"
+            placeholder={tr("Filter values…")}
             className="h-6 w-full rounded-md border border-theme-border bg-theme-elevated pl-7 pr-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
           />
         </div>
@@ -143,7 +144,7 @@ export function FilterPopover({
           );
         })}
         {filtered.length === 0 ? (
-          <div className="px-2 py-2 text-xs text-theme-text-disabled">No matches</div>
+          <div className="px-2 py-2 text-xs text-theme-text-disabled">{tr("No matches")}</div>
         ) : null}
       </div>
 
@@ -153,14 +154,14 @@ export function FilterPopover({
           className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
           onClick={() => onChange([])}
         >
-          Clear
+          {tr("Clear")}
         </button>
         <button
           type="button"
           className="text-[length:var(--type-meta)] font-medium text-accent-text hover:underline"
           onClick={onClose}
         >
-          Done
+          {tr("Done")}
         </button>
       </div>
     </div>,

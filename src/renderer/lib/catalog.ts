@@ -425,7 +425,7 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
   if (crd) {
     children.unshift({
       id: "custom:definitions",
-      title: "Definitions",
+      title: "Definition",
       icon: Braces,
       order: 0,
       resources: [crd],
@@ -436,7 +436,7 @@ export function buildResourceGroups(resources: ApiResourceInfo[]): ResourceGroup
   if (children.length > 0) {
     result.push({
       id: "custom",
-      title: "Custom Resources",
+      title: "CRD",
       icon: Puzzle,
       order: 90,
       resources: [],
@@ -672,7 +672,7 @@ export function applyCatalogMoves(
       if (!parent) {
         parent = {
           id: "custom",
-          title: "Custom Resources",
+          title: "CRD",
           icon: Puzzle,
           order: 90,
           resources: [],
@@ -683,7 +683,10 @@ export function applyCatalogMoves(
       }
       const created: ResourceGroup = {
         id,
-        title: formatGroupName(id.slice("custom:".length)),
+        title:
+          id === "custom:definitions"
+            ? "Definition"
+            : formatGroupName(id.slice("custom:".length)),
         icon: Puzzle,
         order: 0,
         resources: [],

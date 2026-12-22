@@ -10,6 +10,7 @@ import {
 import { Button } from "../../design-system/components/Button";
 import { Card, Field, Select, Switch } from "../../design-system/components/Form";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 const SECTION_LABELS: Record<DetailSectionId, string> = {
   metadata: "Metadata",
@@ -29,6 +30,9 @@ const TAB_LABELS: Record<HideableDetailTab, string> = {
   yaml: "YAML",
   files: "Files",
 };
+
+const shownSectionLabel = (id: DetailSectionId) => tr(SECTION_LABELS[id]);
+const shownTabLabel = (id: HideableDetailTab) => (id === "yaml" ? "YAML" : tr(TAB_LABELS[id]));
 
 /** Built-in kinds with a known apiVersion|kind key; `*` is the fallback. */
 const KIND_OPTIONS: Array<{ key: string; label: string }> = [
@@ -170,7 +174,7 @@ function SectionPrefsEditor({
               </Button>
               <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
                 <Switch checked={!hidden.has(id)} onChange={() => toggle(id)} label={`Show ${labels.get(id) ?? id}`} />
-                Show
+                {tr("Show")}
               </div>
               <Select
                 value={open[id] ?? "default"}
@@ -179,9 +183,9 @@ function SectionPrefsEditor({
                 className="w-32"
                 aria-label={`${labels.get(id) ?? id} default state`}
               >
-                <option value="default">As now</option>
-                <option value="open">Expanded</option>
-                <option value="closed">Collapsed</option>
+                <option value="default">{tr("As now")}</option>
+                <option value="open">{tr("Expanded")}</option>
+                <option value="closed">{tr("Collapsed")}</option>
               </Select>
             </div>
           ))}
@@ -221,7 +225,7 @@ export function ResourceViewsSettings({
 
   const detailSections: SectionInfo[] = DEFAULT_DETAIL_SECTION_ORDER.map((id) => ({
     id,
-    label: SECTION_LABELS[id],
+    label: shownSectionLabel(id),
   }));
   // `*` is the fallback for every unlisted kind: show the union of what has
   // been discovered so a single profile can hide/order common blocks.
@@ -274,8 +278,8 @@ export function ResourceViewsSettings({
   return (
     <Card>
       <Field
-        label="Resource kind"
-        hint="Layout for the Details and Overview panes. Values apply to every cluster; use Other / custom resources as the fallback for kinds without their own entry."
+        label={tr("Resource kind")}
+        hint={tr("Layout for the Details and Overview panes. Values apply to every cluster; use Other / custom resources as the fallback for kinds without their own entry.")}
       >
         <Select value={selected} onChange={(event) => setSelected(event.target.value)} className="w-72">
           {kinds.map((kind) => (
@@ -288,17 +292,17 @@ export function ResourceViewsSettings({
 
       <div className="flex items-center justify-between gap-2 border-t border-theme-border px-4 py-2">
         <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-          Sections and tabs are stored per kind; empty values keep the current layout.
+          {tr("Sections and tabs are stored per kind; empty values keep the current layout.")}
         </span>
         <Button size="xs" variant="ghost" onClick={reset}>
-          Reset this kind
+          {tr("Reset this kind")}
         </Button>
       </div>
 
       <div className="border-t border-theme-border px-4 py-3">
         <SectionPrefsEditor
-          heading="Details sections"
-          hint="Order, visibility and the state used when the resource opens."
+          heading={tr("Details sections")}
+          hint={tr("Order, visibility and the state used when the resource opens.")}
           sections={detailSections}
           prefs={detailPrefs}
           onChange={(next) => saveSectionPrefs("detailSectionPrefs", next)}
@@ -307,19 +311,19 @@ export function ResourceViewsSettings({
 
       <div className="border-t border-theme-border px-4 py-3">
         <SectionPrefsEditor
-          heading="Overview sections"
-          hint="Order, visibility and the initial state of the kind's Overview blocks."
+          heading={tr("Overview sections")}
+          hint={tr("Order, visibility and the initial state of the kind's Overview blocks.")}
           sections={overviewSections}
           prefs={overviewPrefs}
-          emptyHint="Open a resource of this kind once — mLens records its Overview sections here."
+          emptyHint={tr("Open a resource of this kind once — mLens records its Overview sections here.")}
           onChange={(next) => saveSectionPrefs("overviewSectionPrefs", next)}
         />
       </div>
 
       <div className="border-t border-theme-border px-4 py-3">
-        <div className="text-[length:var(--type-label)] font-medium text-theme-text-primary">Tabs</div>
+        <div className="text-[length:var(--type-label)] font-medium text-theme-text-primary">{tr("Tabs")}</div>
         <div className="mb-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-          Hide tabs for this kind. Existing rules for empty Events/Related and the global Map/Files settings still apply.
+          {tr("Hide tabs for this kind. Existing rules for empty Events/Related and the global Map/Files settings still apply.")}
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           {HIDEABLE_DETAIL_TABS.map((id) => (
@@ -327,8 +331,12 @@ export function ResourceViewsSettings({
               key={id}
               className="flex items-center justify-between gap-2 text-[length:var(--type-body)] text-theme-text-secondary"
             >
-              {TAB_LABELS[id]}
-              <Switch checked={!hiddenTabs.has(id)} onChange={() => toggleTab(id)} label={`Show ${TAB_LABELS[id]} tab`} />
+              {shownTabLabel(id)}
+              <Switch
+                checked={!hiddenTabs.has(id)}
+                onChange={() => toggleTab(id)}
+                label={tr("Show {tab} tab", { tab: shownTabLabel(id) })}
+              />
             </div>
           ))}
         </div>

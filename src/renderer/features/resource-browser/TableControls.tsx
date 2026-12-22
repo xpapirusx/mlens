@@ -17,9 +17,10 @@ import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { Field, Select, TextInput } from "../../design-system/components/Form";
 import { cn } from "../../lib/cn";
-import { namespacePickerSections, namespaceScopeLabel } from "../../lib/namespace-picker";
+import { namespacePickerSections } from "../../lib/namespace-picker";
 import type { ColumnDef } from "../../lib/columns";
 import { ToolbarResizer } from "./ToolbarResizer";
+import { tr } from "../../lib/i18n";
 
 export function NamespacePicker({
   namespaces,
@@ -58,7 +59,12 @@ export function NamespacePicker({
     [namespaces, recent, search, showSystemNamespaces, value],
   );
   const { chosen, recent: recentVisible, rest, visible } = sections;
-  const label = namespaceScopeLabel(value);
+  const label =
+    value.length === 0
+      ? tr("All namespaces")
+      : value.length === 1
+        ? value[0]
+        : tr("{count} namespaces", { count: value.length });
 
   const renderNamespace = (namespace: string) => {
     const active = selected.has(namespace);
@@ -99,7 +105,7 @@ export function NamespacePicker({
           onClick={toggle}
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-label={`Namespace scope: ${label}`}
+          aria-label={tr("Namespace scope: {value}", { value: label })}
           className={cn(
             "relative flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-theme-border bg-theme-elevated px-2.5 text-[length:var(--type-body)] font-medium text-theme-text-primary transition-colors hover:bg-theme-hover focus-ring",
             width <= 0 && "max-w-[16rem]",
@@ -107,7 +113,7 @@ export function NamespacePicker({
             value.length > 0 && "border-skyhook-500/40 text-accent-text",
           )}
           style={width > 0 ? { width: `${width}px` } : undefined}
-          title="Namespace scope"
+          title={tr("Namespace scope")}
         >
           <FolderOpen className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
           <span className="truncate">{label}</span>
@@ -132,7 +138,7 @@ export function NamespacePicker({
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Filter namespaces…"
+              placeholder={tr("Filter namespaces…")}
               autoFocus
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
@@ -158,14 +164,14 @@ export function NamespacePicker({
                 : "text-theme-text-secondary hover:bg-theme-elevated hover:text-theme-text-primary",
             )}
           >
-            <span className="min-w-0 flex-1 truncate font-mono">All namespaces</span>
+            <span className="min-w-0 flex-1 truncate font-mono">{tr("All namespaces")}</span>
             {value.length === 0 ? <Check className="h-3 w-3 shrink-0" /> : null}
           </button>
           <div className="max-h-72 overflow-y-auto">
             {recentVisible.length > 0 ? (
               <>
                 <div className="px-2 pb-0.5 pt-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-disabled">
-                  Recent
+                  {tr("Recent")}
                 </div>
                 {recentVisible.map(renderNamespace)}
                 {chosen.length > 0 || rest.length > 0 ? (
@@ -179,7 +185,7 @@ export function NamespacePicker({
             ) : null}
             {rest.map(renderNamespace)}
             {visible.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-theme-text-disabled">No namespaces</div>
+              <div className="px-2 py-2 text-xs text-theme-text-disabled">{tr("No namespaces")}</div>
             ) : null}
           </div>
           <div className="mt-1 flex items-center justify-between border-t border-theme-border pt-1">
@@ -189,14 +195,14 @@ export function NamespacePicker({
               aria-pressed={showSystemNamespaces}
               onClick={() => onShowSystemNamespacesChange(!showSystemNamespaces)}
             >
-              {showSystemNamespaces ? "Hide system namespaces" : "Show system namespaces"}
+              {showSystemNamespaces ? tr("Hide system namespaces") : tr("Show system namespaces")}
             </button>
             <button
               type="button"
               className="rounded px-2 py-1 text-[length:var(--type-meta)] font-medium text-accent-text hover:underline"
               onClick={close}
             >
-              Done
+              {tr("Done")}
             </button>
           </div>
         </>
@@ -243,7 +249,11 @@ export function ColumnPicker({
   const [customName, setCustomName] = useState("");
   const term = search.trim().toLowerCase();
   const visibleColumns = term
-    ? columns.filter((column) => column.label.toLowerCase().includes(term))
+    ? columns.filter(
+        (column) =>
+          column.label.toLowerCase().includes(term) ||
+          tr(column.label).toLowerCase().includes(term),
+      )
     : columns;
   const visibleCount = columns.filter((column) => !hidden.has(column.key)).length;
 
@@ -273,8 +283,8 @@ export function ColumnPicker({
           side="bottom"
           content={
             <>
-              <span className="block font-medium text-theme-text-primary">Choose columns</span>
-              <span className="mt-0.5 block">Show, hide, pin or reorder table columns.</span>
+              <span className="block font-medium text-theme-text-primary">{tr("Choose columns")}</span>
+              <span className="mt-0.5 block">{tr("Show, hide, pin or reorder table columns.")}</span>
             </>
           }
         >
@@ -282,7 +292,7 @@ export function ColumnPicker({
             type="button"
             onClick={toggle}
             className={cn("shell-icon-button h-8 w-8", open && "bg-theme-hover text-theme-text-primary")}
-            aria-label="Choose columns"
+            aria-label={tr("Choose columns")}
             aria-haspopup="menu"
             aria-expanded={open}
           >
@@ -295,15 +305,15 @@ export function ColumnPicker({
         <>
           <div className="flex items-center justify-between px-2 py-1">
             <MenuLabel>
-              Columns · {visibleCount}/{columns.length}
+              {tr("Columns ·")} {visibleCount}/{columns.length}
             </MenuLabel>
             <button
               type="button"
               className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
-              title="Reset column visibility, order and pins"
+              title={tr("Reset column visibility, order and pins")}
               onClick={() => (onReset ? onReset() : onChange([]))}
             >
-              Reset
+              {tr("Reset")}
             </button>
           </div>
           {columns.length > 6 ? (
@@ -312,8 +322,8 @@ export function ColumnPicker({
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Filter columns…"
-                aria-label="Filter columns"
+                placeholder={tr("Filter columns…")}
+                aria-label={tr("Filter columns")}
                 className="h-6 w-full rounded-md border border-theme-border bg-theme-elevated pl-7 pr-2 text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
               />
             </div>
@@ -344,13 +354,13 @@ export function ColumnPicker({
                       readOnly
                       className="h-3 w-3 rounded border-theme-border accent-skyhook-500"
                     />
-                    <span className="min-w-0 flex-1 truncate">{column.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{tr(column.label)}</span>
                   </button>
                   {onTogglePin ? (
                     <button
                       type="button"
-                      title={pinned?.has(column.key) ? "Unpin column" : "Pin column to the left"}
-                      aria-label={pinned?.has(column.key) ? "Unpin column" : "Pin column to the left"}
+                      title={pinned?.has(column.key) ? tr("Unpin column") : tr("Pin column to the left")}
+                      aria-label={pinned?.has(column.key) ? tr("Unpin column") : tr("Pin column to the left")}
                       className={cn(
                         "shrink-0 rounded p-0.5 hover:bg-theme-hover hover:text-theme-text-primary",
                         pinned?.has(column.key) ? "text-favorite" : "text-theme-text-tertiary",
@@ -364,8 +374,8 @@ export function ColumnPicker({
                     <span className="flex shrink-0 items-center gap-0.5">
                       <button
                         type="button"
-                        title="Move column up"
-                        aria-label="Move column up"
+                        title={tr("Move column up")}
+                        aria-label={tr("Move column up")}
                         className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
                         onClick={() => onMove(column.key, "up")}
                       >
@@ -373,8 +383,8 @@ export function ColumnPicker({
                       </button>
                       <button
                         type="button"
-                        title="Move column down"
-                        aria-label="Move column down"
+                        title={tr("Move column down")}
+                        aria-label={tr("Move column down")}
                         className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
                         onClick={() => onMove(column.key, "down")}
                       >
@@ -386,7 +396,7 @@ export function ColumnPicker({
               );
             })}
             {visibleColumns.length === 0 ? (
-              <div className="px-2 py-3 text-xs text-theme-text-disabled">No matching columns.</div>
+              <div className="px-2 py-3 text-xs text-theme-text-disabled">{tr("No matching columns.")}</div>
             ) : null}
           </div>
           <div className="mt-1 border-t border-theme-border pt-1">
@@ -401,7 +411,7 @@ export function ColumnPicker({
             >
               <Columns3 className="h-3 w-3 shrink-0" />
               <span className="min-w-0 flex-1">
-                Custom columns
+                {tr("Custom columns")}
                 {customColumns.length > 0 ? ` · ${customColumns.length}` : ""}
               </span>
               <Plus className="h-3 w-3 shrink-0 text-theme-text-tertiary" />
@@ -411,7 +421,7 @@ export function ColumnPicker({
               className="w-full rounded px-2 py-1.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary hover:bg-theme-elevated hover:text-theme-text-primary"
               onClick={close}
             >
-              Close
+              {tr("Close")}
             </button>
           </div>
         </>
@@ -421,7 +431,7 @@ export function ColumnPicker({
     <Modal
       open={customOpen}
       onClose={() => setCustomOpen(false)}
-      title="Custom column"
+      title={tr("Custom column")}
       subtitle={
         resource
           ? `${resource.apiVersion} · ${resource.kind} — shared by every cluster`
@@ -431,7 +441,7 @@ export function ColumnPicker({
       footer={
         <>
           <Button variant="ghost" onClick={() => setCustomOpen(false)}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             variant="primary"
@@ -454,10 +464,10 @@ export function ColumnPicker({
             <Select
               value={source}
               onChange={(event) => setSource(event.target.value as "label" | "annotation")}
-              aria-label="Custom column source"
+              aria-label={tr("Custom column source")}
             >
-              <option value="annotation">Annotation</option>
-              <option value="label">Label</option>
+              <option value="annotation">{tr("Annotation")}</option>
+              <option value="label">{tr("Label")}</option>
             </Select>
           </Field>
           <Field
@@ -468,8 +478,8 @@ export function ColumnPicker({
               autoFocus
               value={customKey}
               onChange={(event) => setCustomKey(event.target.value)}
-              placeholder="minihub.mms.ru/tags"
-              aria-label="Custom column key"
+              placeholder={tr("minihub.mms.ru/tags")}
+              aria-label={tr("Custom column key")}
               className="w-72 font-mono"
             />
           </Field>
@@ -480,20 +490,18 @@ export function ColumnPicker({
             <TextInput
               value={customName}
               onChange={(event) => setCustomName(event.target.value)}
-              placeholder="tags"
-              aria-label="Custom column name"
+              placeholder={tr("tags")}
+              aria-label={tr("Custom column name")}
               className="w-72"
             />
           </Field>
           <p className="px-4 pb-2 pt-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-            The column is stored per kind ({resource.apiVersion} / {resource.kind}) and
-            appears in every cluster that serves it. Sorting compares the raw values;
-            missing labels/annotations sort as empty.
+            {tr("The column is stored per kind (")}{resource.apiVersion} / {resource.kind}{tr(") and appears in every cluster that serves it. Sorting compares the raw values; missing labels/annotations sort as empty.")}
           </p>
           {customColumns.length > 0 ? (
             <div className="mx-4 mb-2 overflow-hidden rounded-md border border-theme-border">
               <div className="border-b border-theme-border bg-theme-elevated px-2 py-1.5 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-                Existing for this kind
+                {tr("Existing for this kind")}
               </div>
               {customColumns.map((column) => (
                 <div
@@ -501,7 +509,7 @@ export function ColumnPicker({
                   className="flex items-center gap-2 border-b border-theme-border-subtle px-2 py-1.5 text-[length:var(--type-meta)] last:border-b-0"
                 >
                   <span className="badge-sm status-unknown shrink-0">
-                    {column.source === "label" ? "Label" : "Annotation"}
+                    {column.source === "label" ? tr("Label") : tr("Annotation")}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-mono text-theme-text-primary" title={column.key}>
                     {column.key}
@@ -511,7 +519,7 @@ export function ColumnPicker({
                   ) : null}
                   <button
                     type="button"
-                    title="Remove custom column"
+                    title={tr("Remove custom column")}
                     aria-label={`Remove ${column.source} ${column.key}`}
                     className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-status-error-bg hover:text-status-error"
                     onClick={() => onRemoveCustomColumn?.(column.id)}
@@ -525,7 +533,7 @@ export function ColumnPicker({
         </div>
       ) : (
         <p className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
-          Open a resource table, then add a label or annotation column.
+          {tr("Open a resource table, then add a label or annotation column.")}
         </p>
       )}
     </Modal>

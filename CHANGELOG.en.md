@@ -4,6 +4,111 @@ Recent English release highlights. The complete, detailed version history
 remains in `CHANGELOG.md` (Russian); every new user-facing batch should update
 both files.
 
+## v3.3.3 — 21.12.2026, 16:12
+
+- The terminal launcher moved to the left of the bottom dock header by default;
+  Settings → **Terminal** → **Terminal button position** offers always left,
+  end of tabs (just after the last tab) or always right, as before. Once a YAML
+  or terminal tab is open it collapses to a compact **+** button with its
+  dropdown menu beside it.
+
+## v3.3.2 — 18.12.2026, 16:08
+
+- Narrow resource-table columns now truncate long text on the right with an
+  ellipsis by default. Settings → **Tables** → **Middle truncation** turns the
+  previous middle-ellipsis behaviour back on, keeping both the start and end of
+  a name.
+
+## v3.3.1 — 17.12.2026, 23:08
+
+- Inside the **CRD** catalog group the definitions folder is now called
+  **Definition** instead of repeating «CRD».
+- The resource card now also overlays the table toolbar (**Create**, **Reload
+  data**, search and status), not just the table, so resizing it never shifts
+  anything.
+
+## v3.3.0 — 17.12.2026, 23:03
+
+- The app now supports a Russian interface: **Settings → Appearance →
+  Language** switches between **English** (default) and **Russian**. Settings,
+  tooltips, dialogs and shell chrome are localized while Kubernetes object
+  names and fields stay exactly as the cluster returns them.
+- The **Features** tab in the version dialog is now **FAQ** (it was already a
+  FAQ); the repository files are now `FAQ.md` and `FAQ.en.md`.
+- The README was redesigned for GitHub with a logo, badges, table of contents,
+  install, language, build, security and licensing sections.
+- Also translated tooltips in the catalog, cluster tabs, hotbar, quick filters
+  and search (including dynamic shortcut hints), plus catalog column and group
+  headers.
+- Expanded the Russian UI: Welcome page, resource tabs (Overview, Details,
+  Events, Related, Map, Logs, Metrics, Files; YAML stays YAML), action buttons
+  and menus (Create, Delete, Labels, Annotate, terminal), table column headers,
+  relative dates and statuses, command palette, dialogs and most tooltips.
+- Fixed remaining gaps: table search placeholders, catalog connection statuses,
+  Node overview labels (Pods on node, View pods on node, Usage is not
+  reported…), Nodes now reads «Ноды», and the Pod Forward action is now
+  «Порты» with its intended colour preserved.
+- Translated the **Cluster overview** page, Overview/Details property labels,
+  the Related tab (including the live API note), the «No open resources» empty
+  state and remaining resource dialog/card text; Pods stays «Pods».
+- The resource card now opens **over** the table: resizing it no longer reflows
+  the table, toolbar or the «loaded … · Live» footer.
+- Settings → **About** gained a **Release notes & FAQ** button — the same window
+  as clicking the version in the status bar.
+- CRDs are labelled **CRD** in the catalog in both English and Russian.
+- Translated «Permissions via ServiceAccount» and blast-radius reasons, the
+  port-forward explanation, and log states (Following / Paused / Live / Stream…).
+
+## v3.2.6 — 17.12.2026, 13:14
+
+- **Show system namespaces** is now on by default: `kube-*` namespaces
+  (including `kube-system`) appear in the namespace picker immediately. The
+  switch in Settings → Sidebar and the namespace menu still hides them.
+
+## v3.2.5 — 17.12.2026, 12:59
+
+- Settings → **Data** gained a **Gzip API responses** switch: Kubernetes API
+  requests can use gzip or be sent plain and uncompressed. Gzip stays on by
+  default, as before.
+- While gzip is on, **Gzip request types** checkboxes pick which request
+  categories are compressed: Discovery, Lists & counts, Details & checks,
+  Metrics and Mutations; unchecked categories use plain requests.
+
+## v3.2.4 — 16.12.2026, 18:22
+
+- Discovery status is compact now: an animated icon with a live percentage sits
+  next to the cluster version in the catalog header. If some requests fail or
+  discovery errors out, a banner is replaced by an exclamation icon whose
+  hover/click tooltip lists the failures and offers smaller/larger text, Copy
+  and Retry discovery.
+
+## v3.2.3 — 15.12.2026, 22:00
+
+- Discovery shows every CRD again: it now walks every served version of each API
+  group, not only the preferred one. Labelify in
+  `addons.cluster.x-k8s.io` (v1beta1 only while the group prefers v1) is back in
+  the catalog.
+
+## v3.2.2 — 15.12.2026, 16:31
+
+- The resource catalog is no longer empty when a cluster opens: the standard
+  Kubernetes 1.32 set (Pods, Deployments, Services, Nodes and more) is shown
+  immediately while live discovery and CRDs load in the background and replace
+  it.
+- Kubernetes API responses are requested with gzip: large custom resource lists
+  and the CRD inventory transfer much faster, so big pages (such as Host in
+  `mgmt`) open noticeably sooner.
+- Built-in discovery no longer waits for the full CRD inventory, and request
+  concurrency is higher, so the catalog and CRDs appear faster.
+- Closing a cluster now frees more memory: background discovery and namespace
+  loading are aborted, watch reconnect timers are cleared, connection pools are
+  destroyed, and RBAC snapshots and the decoded Helm release cache are dropped.
+- Closing a resource tab discards its YAML draft instead of keeping it in memory.
+- Large custom-resource lists (such as Host) drop their heavy `spec` before IPC,
+  keeping metadata, status and printer-column fields; main explicitly releases
+  its heap after big responses and cluster teardown, so memory actually drops
+  after closing.
+
 ## v3.2.1 — 14.12.2026, 17:22
 
 - The toolbar gained a **time range** picker (All time / 5 min / 15 min /

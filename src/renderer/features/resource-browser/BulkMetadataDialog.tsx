@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Search, Tags } from "lucide-react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
+import { tr } from "../../lib/i18n";
 
 /**
  * Apply several saved labels/annotations to selected resources. Checkboxes
@@ -89,15 +90,23 @@ export function BulkMetadataDialog({
       open={open}
       onClose={onClose}
       width={560}
-      title={field === "labels" ? `Label ${targetCount} ${targetNoun}` : `Annotate ${targetCount} ${targetNoun}`}
-      subtitle={`Tick the saved ${plural} to apply. A merge patch adds these keys and leaves every other ${noun} alone.`}
+      title={
+        field === "labels"
+          ? tr("Label {count} {kind}", { count: targetCount, kind: targetNoun })
+          : tr("Annotate {count} {kind}", { count: targetCount, kind: targetNoun })
+      }
+      subtitle={
+        field === "labels"
+          ? tr("Tick the saved labels to apply. A merge patch adds these keys and leaves every other label alone.")
+          : tr("Tick the saved annotations to apply. A merge patch adds these keys and leaves every other annotation alone.")
+      }
       footer={
         <>
           <Button variant="ghost" className="mr-auto" onClick={onManage}>
-            Manage {plural}…
+            {tr("Manage {kind}…", { kind: plural })}
           </Button>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             variant="primary"
@@ -106,35 +115,37 @@ export function BulkMetadataDialog({
           >
             <Tags className="h-3.5 w-3.5" />
             {busy
-              ? "Applying…"
-              : `${field === "labels" ? "Label" : "Annotate"} ${targetCount} · ${chosenKeys.length} key${chosenKeys.length === 1 ? "" : "s"}`}
+              ? tr("Applying…")
+              : field === "labels"
+                ? tr("Label {count} · {keys} keys", { count: targetCount, keys: chosenKeys.length })
+                : tr("Annotate {count} · {keys} keys", { count: targetCount, keys: chosenKeys.length })}
           </Button>
         </>
       }
     >
       {presets.length === 0 ? (
         <div className="rounded-lg border border-dashed border-theme-border px-4 py-6 text-center">
-          <div className="text-sm font-medium text-theme-text-primary">No saved {plural}</div>
+          <div className="text-sm font-medium text-theme-text-primary">{tr("No saved")} {plural}</div>
           <div className="mt-1 text-xs text-theme-text-tertiary">
-            Add <span className="font-mono">key=value</span> entries in{" "}
+            {tr("Add")} <span className="font-mono">{tr("key=value")}</span> {tr("entries in")}{" "}
             <button type="button" className="text-accent-text hover:underline" onClick={onManage}>
-              Manage {plural}…
+              {tr("Manage")} {plural}…
             </button>{" "}
-            to reuse them here.
+            {tr("to reuse them here.")}
           </div>
         </div>
       ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-              {chosenKeys.length} of {presets.length} selected
+              {chosenKeys.length} {tr("of")} {presets.length} {tr("selected")}
             </span>
             <button
               type="button"
               onClick={toggleAll}
               className="text-[length:var(--type-meta)] text-accent-text hover:underline"
             >
-              {allVisiblePicked ? "Clear visible" : "Select visible"}
+              {allVisiblePicked ? tr("Clear visible") : tr("Select visible")}
             </button>
           </div>
           {presets.length > 0 ? (
@@ -143,7 +154,7 @@ export function BulkMetadataDialog({
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={`Filter ${plural}…`}
+                placeholder={tr("Filter {kind}…", { kind: plural })}
                 spellCheck={false}
                 className="h-7 w-full rounded-md border border-theme-border bg-theme-elevated pl-8 pr-2 text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none focus:ring-1 focus:ring-skyhook-500/60"
               />
@@ -178,7 +189,7 @@ export function BulkMetadataDialog({
             })}
             {filtered.length === 0 ? (
               <div className="px-3 py-6 text-center text-[length:var(--type-meta)] text-theme-text-tertiary">
-                No {plural} match “{search.trim()}”.
+                {tr("No")} {plural} {tr("match “")}{search.trim()}”.
               </div>
             ) : null}
           </div>

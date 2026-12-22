@@ -4,6 +4,7 @@ import type { PolicyResourceResponse } from "@shared/types";
 import { api, call, errorText } from "../../lib/api";
 import { severityClass } from "../../lib/status";
 import { DetailSection } from "./DetailSections";
+import { tr } from "../../lib/i18n";
 
 /**
  * Radar's Policy section: what the cluster's policy engine (Kyverno, Gatekeeper
@@ -102,15 +103,15 @@ export function PolicySection({
 
   if (loading) {
     return (
-      <DetailSection title="Policy" icon={<ShieldQuestion />} defaultOpen={false}>
-        <div className="text-xs text-theme-text-tertiary">Loading policy results…</div>
+      <DetailSection title={tr("Policy")} icon={<ShieldQuestion />} defaultOpen={false}>
+        <div className="text-xs text-theme-text-tertiary">{tr("Loading policy results…")}</div>
       </DetailSection>
     );
   }
 
   if (error) {
     return (
-      <DetailSection title="Policy" icon={<ShieldQuestion />} defaultOpen={false}>
+      <DetailSection title={tr("Policy")} icon={<ShieldQuestion />} defaultOpen={false}>
         <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden
             ? "You don't have permission to view policy results in this namespace."
@@ -126,7 +127,7 @@ export function PolicySection({
 
   if (!data.evaluated) {
     return (
-      <DetailSection title="Policy" icon={<ShieldQuestion />} defaultOpen={false}>
+      <DetailSection title={tr("Policy")} icon={<ShieldQuestion />} defaultOpen={false}>
         <div className="text-xs text-theme-text-tertiary">
           {(data.status === "warmup"
             ? "Policy results are still loading from the cluster."
@@ -144,8 +145,8 @@ export function PolicySection({
 
   if (checked === 0) {
     return (
-      <DetailSection title="Policy" icon={<ShieldQuestion />} defaultOpen={false}>
-        <div className="text-xs text-theme-text-tertiary">No policy applies to this resource.</div>
+      <DetailSection title={tr("Policy")} icon={<ShieldQuestion />} defaultOpen={false}>
+        <div className="text-xs text-theme-text-tertiary">{tr("No policy applies to this resource.")}</div>
         {denied.length > 0 ? <PartialCoverageNote denied={denied} /> : null}
       </DetailSection>
     );
@@ -153,7 +154,7 @@ export function PolicySection({
 
   return (
     <DetailSection
-      title="Policy"
+      title={tr("Policy")}
       icon={notable.length > 0 ? <ShieldAlert /> : <ShieldCheck />}
       defaultOpen={notable.length > 0}
     >
@@ -183,7 +184,7 @@ export function PolicySection({
                     <div className="text-xs text-theme-text-secondary">{finding.message}</div>
                   ) : null}
                   {finding.severity ? (
-                    <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">severity: {finding.severity}</div>
+                    <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("severity:")} {finding.severity}</div>
                   ) : null}
                 </div>
               </div>
@@ -191,14 +192,14 @@ export function PolicySection({
           })}
           {counts.pass > 0 ? (
             <div className="pt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-              {counts.pass} other {counts.pass === 1 ? "check" : "checks"} passing
+              {counts.pass} {tr("other")} {counts.pass === 1 ? "check" : "checks"} {tr("passing")}
             </div>
           ) : null}
         </div>
       )}
       {denied.length > 0 ? <PartialCoverageNote denied={denied} /> : null}
       <div className="mt-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        Read from the cluster's PolicyReport resources.
+        {tr("Read from the cluster's PolicyReport resources.")}
       </div>
     </DetailSection>
   );

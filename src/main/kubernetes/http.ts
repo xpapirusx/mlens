@@ -2,6 +2,8 @@ import { KubeConfig, HttpMethod, RequestContext } from "@kubernetes/client-node"
 import child_process, { type ChildProcess } from "node:child_process";
 import http from "node:http";
 import https from "node:https";
+import { gunzipSync } from "node:zlib";
+import { DEFAULT_KUBE_GZIP_KINDS, type KubeGzipRequestKind } from "@shared/types";
 import { requestGovernorForServer } from "./request-governor";
 
 /**
@@ -14,6 +16,7 @@ import { requestGovernorForServer } from "./request-governor";
  * different key → a new agent; the cache is bounded so stale ones are dropped.
  */
 const agentCache = new Map<string, http.Agent | https.Agent>();
+const agentOwners = new Map<KubeConfig, Set<string>>();
 const AGENT_CACHE_LIMIT = 24;
 
 /**
@@ -25,7 +28,41 @@ const AGENT_CACHE_LIMIT = 24;
  */
 const inflightGets = new WeakMap<KubeConfig, Map<string, Promise<unknown>>>();
 
-function reuseAgent(source: unknown): http.Agent | https.Agent | undefined {
+/**
+ * Settings → Data → Gzip API responses. On by default: Kubernetes compresses
+ * large list and CRD-inventory responses when asked; off sends ordinary
+ * uncompressed requests (for proxies/servers that mishandle gzip). Per-kind
+ * switches choose which request categories ask for gzip while the master
+ * toggle is on.
+ */
+let kubeGzipEnabled = true;
+let kubeGzipKinds: Record<KubeGzipRequestKind, boolean> = { ...DEFAULT_KUBE_GZIP_KINDS };
+
+export function setKubeGzipSettings(
+  enabled: boolean,
+  kinds?: Partial<Record<KubeGzipRequestKind, boolean>>,
+): void {
+  kubeGzipEnabled = enabled;
+  kubeGzipKinds = {
+    discovery: kinds?.discovery ?? DEFAULT_KUBE_GZIP_KINDS.discovery,
+    lists: kinds?.lists ?? DEFAULT_KUBE_GZIP_KINDS.lists,
+    details: kinds?.details ?? DEFAULT_KUBE_GZIP_KINDS.details,
+    metrics: kinds?.metrics ?? DEFAULT_KUBE_GZIP_KINDS.metrics,
+    mutations: kinds?.mutations ?? DEFAULT_KUBE_GZIP_KINDS.mutations,
+  };
+}
+
+function gzipAllowedFor(kind: KubeGzipRequestKind): boolean {
+  return kubeGzipEnabled && (kubeGzipKinds[kind] ?? true);
+}
+
+function inferGzipKind(options: KubeRequestOptions, apiPath: string): KubeGzipRequestKind {
+  if ((options.method ?? "GET") !== "GET") return "mutations";
+  if (apiPath.startsWith("/apis/metrics.k8s.io/")) return "metrics";
+  return "details";
+}
+
+function reuseAgent(source: unknown, owner?: KubeConfig): http.Agent | https.Agent | undefined {
   if (!source || typeof source !== "object") return undefined;
   const candidate = source as { options?: Record<string, unknown>; constructor: unknown };
   // Proxy agents (socks/https-proxy) take a different constructor signature:
@@ -42,17 +79,60 @@ function reuseAgent(source: unknown): http.Agent | https.Agent | undefined {
   } catch {
     return source as http.Agent | https.Agent;
   }
+  const trackOwner = () => {
+    if (!owner) return;
+    let keys = agentOwners.get(owner);
+    if (!keys) {
+      keys = new Set();
+      agentOwners.set(owner, keys);
+    }
+    keys.add(key);
+  };
+
   const cached = agentCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    trackOwner();
+    return cached;
+  }
 
   const Ctor = ctor as typeof https.Agent;
   const agent = new Ctor({ ...(candidate.options ?? {}), keepAlive: true, keepAliveMsecs: 30_000 });
   agentCache.set(key, agent);
+  trackOwner();
   if (agentCache.size > AGENT_CACHE_LIMIT) {
     const oldest = agentCache.keys().next().value;
-    if (oldest !== undefined) agentCache.delete(oldest);
+    if (oldest !== undefined) {
+      const evicted = agentCache.get(oldest);
+      agentCache.delete(oldest);
+      for (const keys of agentOwners.values()) keys.delete(oldest);
+      evicted?.destroy();
+    }
   }
   return agent;
+}
+
+/**
+ * Drop the pooled agents (and their idle keep-alive sockets) of a KubeConfig
+ * that is being thrown away. An agent still referenced by another cluster's
+ * KubeConfig stays cached; the last owner destroys it. Also drops the
+ * in-flight GET coalescing map for that config so a closed cluster is not kept
+ * reachable by pending requests.
+ */
+export function releaseKubeAgents(kc: KubeConfig): void {
+  inflightGets.delete(kc);
+  const keys = agentOwners.get(kc);
+  if (!keys) return;
+  agentOwners.delete(kc);
+  const shared = new Set<string>();
+  for (const other of agentOwners.values()) {
+    for (const key of other) shared.add(key);
+  }
+  for (const key of keys) {
+    if (shared.has(key)) continue;
+    const agent = agentCache.get(key);
+    agentCache.delete(key);
+    agent?.destroy();
+  }
 }
 
 /**
@@ -278,6 +358,8 @@ export interface KubeRequestOptions {
   /** Aborts the in-flight HTTP request (used when a cluster connect is cancelled). */
   signal?: AbortSignal;
   rawBody?: Buffer | string;
+  /** Request category used by the Gzip API responses setting. */
+  kind?: KubeGzipRequestKind;
 }
 
 export function buildApiPath(apiVersion: string, plural: string, namespace?: string): string {
@@ -311,7 +393,8 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
     options.body === undefined &&
     options.rawBody === undefined &&
     options.signal === undefined;
-  const inflightKey = `${method} ${url.toString()} ${timeoutMs}`;
+  const gzip = gzipAllowedFor(options.kind ?? inferGzipKind(options, apiPath));
+  const inflightKey = `${method} ${url.toString()} ${timeoutMs} ${gzip ? "gzip" : "plain"}`;
 
   if (coalesce) {
     const existing = inflightGets.get(kc)?.get(inflightKey);
@@ -323,6 +406,13 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       method: options.method ?? "GET",
       headers: {
         Accept: "application/json, */*",
+        // Kubernetes compresses list responses (CRD inventories and large CRD
+        // lists are tens of megabytes of JSON) when the client asks for gzip;
+        // smaller transfers are the difference between seconds and tens of
+        // seconds for a big custom resource table. Settings → Data can turn it
+        // off globally or per request category for API servers or proxies that
+        // mishandle compressed responses.
+        ...(gzip ? { "Accept-Encoding": "gzip" } : {}),
         ...(options.body !== undefined || options.rawBody !== undefined
           ? { "Content-Type": "application/json" }
           : {}),
@@ -340,7 +430,7 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
       (requestOptions.headers as Record<string, string>)[key] = value;
     }
     const agent = context.getAgent();
-    if (agent) requestOptions.agent = reuseAgent(agent) ?? agent;
+    if (agent) requestOptions.agent = reuseAgent(agent, kc) ?? agent;
 
     const body =
       options.rawBody !== undefined
@@ -365,8 +455,18 @@ export async function kubeRequest<T>(kc: KubeConfig, apiPath: string, options: K
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
         response.on("error", reject);
         response.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
           const status = response.statusCode ?? 0;
+          let bodyBytes = Buffer.concat(chunks);
+          const encoding = String(response.headers["content-encoding"] ?? "").trim().toLowerCase();
+          if (bodyBytes.length > 0 && (encoding === "gzip" || encoding === "x-gzip")) {
+            try {
+              bodyBytes = gunzipSync(bodyBytes);
+            } catch {
+              reject(new KubeApiError("Could not decompress the Kubernetes API response.", status));
+              return;
+            }
+          }
+          const text = bodyBytes.toString("utf8");
 
           if (status >= 200 && status < 300) {
             if (!text) {

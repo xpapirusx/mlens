@@ -246,7 +246,7 @@ const nodes = [
     apiVersion: "v1",
     kind: "Node",
     metadata: {
-      name: "199r2288-mws-06",
+      name: "199r2288-m-06",
       uid: "uid-node-1",
       resourceVersion: "1",
       creationTimestamp: now,
@@ -254,7 +254,7 @@ const nodes = [
         "beta.kubernetes.io/arch": "amd64",
         "beta.kubernetes.io/os": "linux",
         "kubernetes.io/arch": "amd64",
-        "kubernetes.io/hostname": "199r2288-mws-06",
+        "kubernetes.io/hostname": "199r2288-m-06",
         "kubernetes.io/os": "linux",
         "node-role.kubernetes.io/control-plane": "",
         "salt.mms.ru/deploy-group": "gamma",

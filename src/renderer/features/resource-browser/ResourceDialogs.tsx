@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
+import { tr } from "../../lib/i18n";
 
 export function ScaleDialog({
   open,
@@ -31,21 +32,21 @@ export function ScaleDialog({
       open={open}
       onClose={onClose}
       width={420}
-      title="Scale resource"
+      title={tr("Scale resource")}
       subtitle={title}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="primary" disabled={!valid || busy} onClick={() => onConfirm(parsed)}>
-            {busy ? "Scaling…" : "Scale"}
+            {busy ? tr("Scaling…") : tr("Scale")}
           </Button>
         </>
       }
     >
       <label className="block text-xs font-medium text-theme-text-secondary" htmlFor="scale-replicas">
-        Replicas
+        {tr("Replicas")}
       </label>
       <input
         id="scale-replicas"
@@ -61,16 +62,15 @@ export function ScaleDialog({
         className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
       />
       <p className="mt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        Uses a merge patch on <span className="inline-code">spec.replicas</span>. Zero scales the workload down.
+        {tr("Uses a merge patch on")} <span className="inline-code">{tr("spec.replicas")}</span>{tr(". Zero scales the workload down.")}
       </p>
       {!valid ? (
         <p className="mt-1 text-[length:var(--type-meta)] text-status-warning">
-          Enter a whole number between 0 and 10000.
+          {tr("Enter a whole number between 0 and 10000.")}
         </p>
       ) : null}
       <p className="mt-1 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-        If a HorizontalPodAutoscaler manages this workload, change the HPA instead — a manual scale
-        will be overwritten.
+        {tr("If a HorizontalPodAutoscaler manages this workload, change the HPA instead — a manual scale will be overwritten.")}
       </p>
     </Modal>
   );
@@ -116,7 +116,7 @@ export function ConfirmActionDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             variant={danger ? "danger" : "primary"}

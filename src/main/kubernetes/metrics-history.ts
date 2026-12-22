@@ -374,7 +374,7 @@ export class MetricsHistoryStore {
         result = await kubeRequest<RawMetricsList>(
           connection.kc,
           buildApiPath(resource.apiVersion, resource.plural, scope),
-          { timeoutMs: LIST_TIMEOUT_MS },
+          { timeoutMs: LIST_TIMEOUT_MS, kind: "metrics" },
         );
       } catch (error) {
         if (scope === undefined && isForbidden(error)) {
@@ -440,7 +440,7 @@ export class MetricsHistoryStore {
     const result = await kubeRequest<RawMetricsList>(
       connection.kc,
       buildApiPath(resource.apiVersion, resource.plural),
-      { timeoutMs: LIST_TIMEOUT_MS },
+      { timeoutMs: LIST_TIMEOUT_MS, kind: "metrics" },
     );
     for (const item of result.items ?? []) {
       const name = item.metadata?.name;

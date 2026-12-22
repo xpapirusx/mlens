@@ -1,3 +1,9 @@
+import { getCurrentLanguage, tr } from "./i18n";
+
+function formatLocale(): string | undefined {
+  return getCurrentLanguage() === "ru" ? "ru-RU" : undefined;
+}
+
 export function formatAge(timestamp?: string, now = Date.now()): string {
   if (!timestamp) return "–";
   const started = new Date(timestamp).getTime();
@@ -15,7 +21,7 @@ export function formatAge(timestamp?: string, now = Date.now()): string {
 export function formatRelativeTime(timestamp?: string, now = Date.now()): string {
   if (!timestamp) return "–";
   const age = formatAge(timestamp, now);
-  return age === "–" ? age : `${age} ago`;
+  return age === "–" ? age : `${age} ${tr("ago")}`;
 }
 
 /**
@@ -33,7 +39,7 @@ export function formatTimestamp(timestamp?: string): string {
   if (!timestamp) return "–";
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return timestamp;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(formatLocale(), {
     year: "numeric",
     month: "short",
     day: "2-digit",
@@ -48,7 +54,7 @@ export function formatTimestamp(timestamp?: string): string {
 export function formatTimeOfDay(timestamp: number, withSeconds = false): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString(undefined, {
+  return date.toLocaleTimeString(formatLocale(), {
     hour: "2-digit",
     minute: "2-digit",
     ...(withSeconds ? { second: "2-digit" } : {}),

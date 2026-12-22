@@ -9,6 +9,7 @@ import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { cn } from "../../lib/cn";
 import { DEFAULT_POD_COMMAND } from "../../lib/command-line";
+import { tr } from "../../lib/i18n";
 
 export type TerminalMode = "local" | "pod";
 
@@ -202,16 +203,16 @@ export function TerminalLauncher({
       open={open}
       onClose={onClose}
       width={560}
-      title="New terminal session"
-      subtitle="Choose the cluster context and namespace for this session."
+      title={tr("New terminal session")}
+      subtitle={tr("Choose the cluster context and namespace for this session.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="primary" onClick={launch} disabled={!canLaunch}>
             <SquareTerminal className="h-3.5 w-3.5" />
-            {mode === "local" ? "Open shell" : "Attach shell"}
+            {mode === "local" ? tr("Open shell") : tr("Attach shell")}
           </Button>
         </>
       }
@@ -238,7 +239,7 @@ export function TerminalLauncher({
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {entry.label}
+                {tr(entry.label)}
               </button>
             );
           })}
@@ -247,7 +248,7 @@ export function TerminalLauncher({
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-              Cluster context
+              {tr("Cluster context")}
             </span>
             <select
               value={targetCluster}
@@ -267,7 +268,7 @@ export function TerminalLauncher({
 
           <label className="block">
             <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-              Namespace {mode === "pod" ? "" : "(optional)"}
+              {tr("Namespace")} {mode === "pod" ? "" : "(optional)"}
               {loadingNamespaces ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
             </span>
             <select
@@ -279,7 +280,7 @@ export function TerminalLauncher({
               }}
               className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 text-xs text-theme-text-primary focus:outline-none"
             >
-              <option value="">Context default</option>
+              <option value="">{tr("Context default")}</option>
               {namespaces.map((entry) => (
                 <option key={entry} value={entry}>
                   {entry}
@@ -294,7 +295,7 @@ export function TerminalLauncher({
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                  Pod
+                  {tr("Pod")}
                   {loadingPods ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                 </span>
                 <select
@@ -303,7 +304,9 @@ export function TerminalLauncher({
                   disabled={!namespace || loadingPods || pods.length === 0}
                   className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none disabled:opacity-50"
                 >
-                  {pods.length === 0 ? <option value="">{namespace ? "No pods" : "Select a namespace"}</option> : null}
+                  {pods.length === 0 ? (
+                    <option value="">{namespace ? tr("No pods") : tr("Select a namespace")}</option>
+                  ) : null}
                   {pods.map((entry) => (
                     <option key={entry} value={entry}>
                       {entry}
@@ -314,7 +317,7 @@ export function TerminalLauncher({
 
               <label className="block">
                 <span className="mb-1 flex items-center gap-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                  Container
+                  {tr("Container")}
                   {loadingContainers ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : null}
                 </span>
                 <select
@@ -323,7 +326,7 @@ export function TerminalLauncher({
                   disabled={loadingContainers || containers.length === 0}
                   className="h-8 w-full rounded-md border border-theme-border bg-theme-base px-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary focus:outline-none disabled:opacity-50"
                 >
-                  {containers.length === 0 ? <option value="">No containers</option> : null}
+                  {containers.length === 0 ? <option value="">{tr("No containers")}</option> : null}
                   {containers.map((entry) => (
                     <option key={entry.name} value={entry.name}>
                       {entry.name}
@@ -336,7 +339,7 @@ export function TerminalLauncher({
 
             <label className="block">
               <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                Shell command
+                {tr("Shell command")}
               </span>
               <input
                 value={shell}
@@ -362,8 +365,8 @@ export function TerminalLauncher({
 
         <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
           {mode === "local"
-            ? "The shell receives a generated, context-pinned kubeconfig. Your own kubeconfig files are never modified."
-            : "The shell runs through the Kubernetes exec WebSocket — no kubectl, no local binary."}
+            ? tr("The shell receives a generated, context-pinned kubeconfig. Your own kubeconfig files are never modified.")
+            : tr("The shell runs through the Kubernetes exec WebSocket — no kubectl, no local binary.")}
         </p>
       </div>
     </Modal>

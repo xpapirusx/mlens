@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Languages, Sparkles } from "lucide-react";
 import changelog from "../../../CHANGELOG.md?raw";
 import changelogEn from "../../../CHANGELOG.en.md?raw";
-import features from "../../../FEATURES.md?raw";
-import featuresEn from "../../../FEATURES_ENG.md?raw";
+import faq from "../../../FAQ.md?raw";
+import faqEn from "../../../FAQ.en.md?raw";
 import { Modal } from "../design-system/components/Modal";
 import { Tabs } from "../design-system/components/Tabs";
 import { Button } from "../design-system/components/Button";
+import { tr } from "../lib/i18n";
 
 type Block =
   | { type: "version"; title: string }
@@ -89,7 +90,7 @@ export function ChangelogDialog({
   onClose: () => void;
   version?: string;
 }) {
-  const [tab, setTab] = useState<"changelog" | "english" | "features" | "features-en">("changelog");
+  const [tab, setTab] = useState<"changelog" | "english" | "faq" | "faq-en">("changelog");
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Switching tabs must start at the top, not at the old changelog's scroll.
@@ -102,9 +103,9 @@ export function ChangelogDialog({
           ? changelog
           : tab === "english"
             ? changelogEn
-            : tab === "features"
-              ? features
-              : featuresEn,
+            : tab === "faq"
+              ? faq
+              : faqEn,
       ),
     [tab],
   );
@@ -114,25 +115,29 @@ export function ChangelogDialog({
       open={open}
       onClose={onClose}
       width={820}
-      title="mLens"
-      subtitle={version ? `mLens ${version} · release notes and feature FAQ` : "Release notes and feature FAQ"}
+      title={tr("mLens")}
+      subtitle={
+        version
+          ? tr("mLens {version} · release notes and FAQ", { version })
+          : tr("Release notes and FAQ")
+      }
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden! p-0"
       footer={
         <Button variant="secondary" onClick={onClose}>
-          Close
+          {tr("Close")}
         </Button>
       }
     >
       <div className="shrink-0 border-b border-theme-border bg-theme-surface px-5 pt-2">
-        <Tabs<"changelog" | "english" | "features" | "features-en">
+        <Tabs<"changelog" | "english" | "faq" | "faq-en">
           variant="underline"
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "changelog", label: "Changelog", icon: <BookOpen />, title: "Release notes (Russian)" },
-            { id: "english", label: "Changelog (EN)", icon: <Languages />, title: "Recent release notes in English" },
-            { id: "features", label: "Features", icon: <Sparkles />, title: "Что умеет mLens — частые вопросы для новичков" },
-            { id: "features-en", label: "Features (EN)", icon: <Sparkles />, title: "What mLens can do — a newcomer FAQ" },
+            { id: "changelog", label: tr("Changelog"), icon: <BookOpen />, title: tr("Release notes (Russian)") },
+            { id: "english", label: tr("Changelog (EN)"), icon: <Languages />, title: tr("Recent release notes in English") },
+            { id: "faq", label: tr("FAQ"), icon: <Sparkles />, title: tr("Что умеет mLens — частые вопросы для новичков") },
+            { id: "faq-en", label: tr("FAQ (EN)"), icon: <Sparkles />, title: tr("What mLens can do — a newcomer FAQ") },
           ]}
         />
       </div>
@@ -154,7 +159,7 @@ export function ChangelogDialog({
                 <span className="text-[length:var(--type-ui)] font-semibold text-theme-text-primary">
                   {name}
                 </span>
-                {current ? <span className="badge-sm status-healthy">current</span> : null}
+                {current ? <span className="badge-sm status-healthy">{tr("current")}</span> : null}
                 {date ? (
                   <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{date}</span>
                 ) : null}

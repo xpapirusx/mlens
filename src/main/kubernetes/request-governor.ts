@@ -22,9 +22,9 @@ export interface RequestGovernorSnapshot {
   retryAfterMs: number;
 }
 
-const RATE_PER_SECOND = 30;
-const BURST = 60;
-const MAX_CONCURRENT = 8;
+const RATE_PER_SECOND = 60;
+const BURST = 120;
+const MAX_CONCURRENT = 16;
 
 class RequestGovernor {
   private tokens = BURST;

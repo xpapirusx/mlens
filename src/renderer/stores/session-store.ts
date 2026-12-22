@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import type { ApiResourceInfo, ClusterConnectionInfo, ClusterId, ResourceKey } from "@shared/types";
+import type { ApiResourceInfo, ClusterConnectionInfo, ClusterId, DiscoveryProgress, ResourceKey } from "@shared/types";
+import { defaultKubernetesResources } from "@shared/default-resources";
 import type { ResourceSearchField } from "../lib/resource-search";
 import { api, call, errorText } from "../lib/api";
-import { clearClusterYamlDrafts, clearYamlDraft, dockYamlDraftKey } from "../lib/yaml-drafts";
+import { clearClusterYamlDrafts, discardYamlDraft, dockYamlDraftKey, paneYamlDraftKey } from "../lib/yaml-drafts";
 import { clearPodFileMemory } from "../lib/pod-file-memory";
 import { clearStatusTooltipCache } from "../lib/status-tooltip";
 import { clearResourceAccessCache } from "../lib/use-resource-access";
@@ -126,11 +127,18 @@ export interface ClusterSession {
   connectPercent?: number;
   namespaces: string[];
   resources: ApiResourceInfo[];
+  /**
+   * `resources` is the built-in Kubernetes 1.32 seed until the first base
+   * discovery response replaces it with the cluster's real inventory.
+   */
+  catalogSeeded?: boolean;
   /** API discovery is still running in the background after the UI opened. */
   discovering?: boolean;
   discoveryError?: string;
   /** API groups/requests that failed while the rest of the catalog was usable. */
   discoveryWarnings?: string[];
+  /** Live 0–100% progress of the running discovery (base, then full phase). */
+  discoveryPercent?: number;
   selectedNamespaces: string[];
   selectedKind: { apiVersion: string; kind: string } | null;
   kindStates: Record<string, KindState>;
@@ -154,6 +162,8 @@ interface SessionStore {
   retryConnect: (id: ClusterId) => Promise<void>;
   /** Re-run API discovery without reconnecting; shows partial results and warnings. */
   refreshDiscovery: (id: ClusterId, force?: boolean) => Promise<void>;
+  /** Adopt one streamed discovery progress update from main. */
+  applyDiscoveryProgress: (progress: DiscoveryProgress) => void;
   /** Cancel an in-flight connect and drop its session (Back / Cancel). */
   cancelConnect: (id: ClusterId) => void;
   dispose: (id: ClusterId) => void;
@@ -231,7 +241,8 @@ function createSession(id: ClusterId, selectedNamespaces: string[] = [], sidebar
     status: "idle",
     info: null,
     namespaces: [],
-    resources: [],
+    resources: defaultKubernetesResources(),
+    catalogSeeded: true,
     selectedNamespaces,
     selectedKind: null,
     kindStates: {},
@@ -380,6 +391,9 @@ function closeTab(
     .filter((pane) => pane.tabs.length > 0);
   const compacted = panes.length > 0 ? compactPanes(panes) : [newEditorPane(0)];
   const activeExists = compacted.some((pane) => pane.id === session.editor.activePaneId);
+  if (!compacted.some((pane) => pane.tabs.some((tab) => sameRef(tab, ref)))) {
+    discardYamlDraft(paneYamlDraftKey(id, ref));
+  }
   return applyEditor(state, id, session, {
     panes: compacted,
     activePaneId: activeExists ? session.editor.activePaneId : compacted[0].id,
@@ -445,6 +459,14 @@ function nextDiscoveryRun(id: ClusterId): number {
 
 function isCurrentDiscoveryRun(id: ClusterId, run: number): boolean {
   return discoveryRuns.get(id) === run;
+}
+
+/** Map a phase's done/total onto the single 0–100% header indicator. */
+function discoveryPercentFor(progress: DiscoveryProgress): number {
+  const total = Math.max(1, progress.total);
+  const fraction = Math.max(0, Math.min(1, progress.done / total));
+  const percent = progress.phase === "base" ? fraction * 50 : 50 + fraction * 50;
+  return Math.max(0, Math.min(100, Math.round(percent)));
 }
 
 /**
@@ -514,7 +536,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             connectStage: "done",
             connectPercent: 100,
             namespaces: info.namespaces,
-            resources: [],
+            resources:
+              state.sessions[id].resources.length > 0
+                ? state.sessions[id].resources
+                : defaultKubernetesResources(),
+            catalogSeeded: state.sessions[id].catalogSeeded ?? true,
             discovering: true,
             discoveryError: undefined,
             discoveryWarnings: [],
@@ -564,6 +590,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             error: undefined,
             connectStage: "api",
             connectPercent: 0,
+            discoveryError: undefined,
+            discoveryPercent: undefined,
             discoveryWarnings: [],
           },
         },
@@ -571,6 +599,24 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     });
     await api.clusters.disconnect(id).catch(() => undefined);
     await get().initialize(id);
+  },
+
+  applyDiscoveryProgress: (progress) => {
+    const percent = discoveryPercentFor(progress);
+    set((state) => {
+      const current = state.sessions[progress.clusterId];
+      if (!current) return state;
+      // Progress from a background lookup (e.g. resolving an unknown kind)
+      // must not tick the header when no discovery indicator is running.
+      if (!current.discovering && current.status !== "connecting") return state;
+      if (current.discoveryPercent === percent) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [progress.clusterId]: { ...current, discoveryPercent: percent },
+        },
+      };
+    });
   },
 
   refreshDiscovery: async (id, force = true) => {
@@ -583,7 +629,12 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       return {
         sessions: {
           ...state.sessions,
-          [id]: { ...current, discovering: true, discoveryError: undefined },
+          [id]: {
+            ...current,
+            discovering: true,
+            discoveryError: undefined,
+            discoveryPercent: force ? 0 : (current.discoveryPercent ?? 0),
+          },
         },
       };
     });
@@ -595,11 +646,15 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       set((state) => {
         const current = state.sessions[id];
         if (!current || current.status !== "connected") return state;
-        // Merge rather than replace: an open CRD table must not disappear from
-        // the sidebar (or lose its `get` index) while phase 2 runs.
+        // On the first base response replace the 1.32 seed with the cluster's
+        // real built-in inventory. Later refreshes merge instead: an open CRD
+        // table must not disappear from the sidebar (or lose its `get` index)
+        // while phase 2 runs.
         const byKey = new Map<string, ApiResourceInfo>();
-        for (const resource of current.resources) {
-          byKey.set(`${resource.apiVersion}|${resource.kind}`, resource);
+        if (!current.catalogSeeded) {
+          for (const resource of current.resources) {
+            byKey.set(`${resource.apiVersion}|${resource.kind}`, resource);
+          }
         }
         for (const resource of base.resources) {
           byKey.set(`${resource.apiVersion}|${resource.kind}`, resource);
@@ -610,8 +665,10 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             [id]: {
               ...current,
               resources: [...byKey.values()],
+              catalogSeeded: false,
               discovering: true,
               discoveryError: undefined,
+              discoveryPercent: Math.max(current.discoveryPercent ?? 0, 50),
               discoveryWarnings: base.warnings,
             },
           },
@@ -632,8 +689,10 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
             [id]: {
               ...current,
               resources: result.resources,
+              catalogSeeded: false,
               discovering: false,
               discoveryError: undefined,
+              discoveryPercent: undefined,
               discoveryWarnings: result.warnings,
             },
           },
@@ -651,6 +710,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
               ...current,
               discovering: false,
               discoveryError: errorText(error),
+              discoveryPercent: undefined,
               discoveryWarnings: [],
             },
           },
@@ -921,11 +981,17 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
-      return applyEditor(state, id, session, {
-        panes: session.editor.panes.map((entry) =>
-          entry.id === paneId ? { ...entry, tabs: [ref], active: ref } : entry,
-        ),
-      });
+      const panes = session.editor.panes.map((entry) =>
+        entry.id === paneId ? { ...entry, tabs: [ref], active: ref } : entry,
+      );
+      const pane = session.editor.panes.find((entry) => entry.id === paneId);
+      for (const tab of pane?.tabs ?? []) {
+        if (sameRef(tab, ref)) continue;
+        if (!panes.some((entry) => entry.tabs.some((candidate) => sameRef(candidate, tab)))) {
+          discardYamlDraft(paneYamlDraftKey(id, tab));
+        }
+      }
+      return applyEditor(state, id, session, { panes });
     });
   },
 
@@ -933,16 +999,22 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;
-      return applyEditor(state, id, session, {
-        panes: session.editor.panes.map((entry) => {
-          if (entry.id !== paneId) return entry;
-          const index = entry.tabs.findIndex((tab) => sameRef(tab, ref));
-          if (index < 0) return entry;
-          const tabs = entry.tabs.slice(0, index + 1);
-          const active = entry.active && tabs.some((tab) => sameRef(tab, entry.active!)) ? entry.active : ref;
-          return { ...entry, tabs, active };
-        }),
+      const panes = session.editor.panes.map((entry) => {
+        if (entry.id !== paneId) return entry;
+        const index = entry.tabs.findIndex((tab) => sameRef(tab, ref));
+        if (index < 0) return entry;
+        const tabs = entry.tabs.slice(0, index + 1);
+        const active = entry.active && tabs.some((tab) => sameRef(tab, entry.active!)) ? entry.active : ref;
+        return { ...entry, tabs, active };
       });
+      const source = session.editor.panes.find((entry) => entry.id === paneId);
+      const keptIndex = source ? source.tabs.findIndex((tab) => sameRef(tab, ref)) : -1;
+      for (const tab of keptIndex >= 0 ? source!.tabs.slice(keptIndex + 1) : []) {
+        if (!panes.some((entry) => entry.tabs.some((candidate) => sameRef(candidate, tab)))) {
+          discardYamlDraft(paneYamlDraftKey(id, tab));
+        }
+      }
+      return applyEditor(state, id, session, { panes });
     });
   },
 
@@ -1233,7 +1305,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   closeTerminal: (id, tabId) => {
     const closed = get().sessions[id]?.dock.tabs.find((tab) => tab.id === tabId);
     // The X already asked before discarding an unsaved YAML document.
-    if (closed?.kind === "yaml") clearYamlDraft(dockYamlDraftKey(id, tabId));
+    if (closed?.kind === "yaml") discardYamlDraft(dockYamlDraftKey(id, tabId));
     set((state) => {
       const session = state.sessions[id];
       if (!session) return state;

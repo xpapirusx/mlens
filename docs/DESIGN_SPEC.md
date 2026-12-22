@@ -342,7 +342,11 @@ contains a single kind.
 
 - Collapsed height 34px, default open height 340px, minimum 140px, drag handle on
   the top edge.
-- Tab strip: terminal icon + title + close; “new terminal”, maximise, collapse.
+- Tab strip: launcher has three settings (Settings → Terminal → Terminal button
+  position): always left (default), at the end of the tabs (follows the last
+  tab), or always right (as before). It is the labelled “Terminal” control until
+  a tab exists, then a compact plus + chevron. Tabs stay in the middle with the
+  terminal icon + title + close; maximise and collapse stay on the right.
 - The plus button opens a local shell immediately in the current context, keeping
   Lens' one-click behaviour. The adjacent chevron and `⌘⇧T` open the **terminal
   context launcher**: local shell or pod exec, with an explicit cluster context,

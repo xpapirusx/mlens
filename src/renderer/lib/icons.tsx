@@ -57,6 +57,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { tr } from "./i18n";
 
 const BY_KIND: Record<string, LucideIcon> = {
   pod: Box,
@@ -306,7 +307,7 @@ const DISPLAY_NAMES: Record<string, string> = {
   clusterrole: "Cluster Roles",
   rolebinding: "Role Bindings",
   clusterrolebinding: "Cluster Role Bindings",
-  customresourcedefinition: "Custom Resource Definitions",
+  customresourcedefinition: "CRD",
   apiservice: "API Services",
   lease: "Leases",
   priorityclass: "Priority Classes",
@@ -349,9 +350,9 @@ const DISPLAY_NAMES: Record<string, string> = {
 
 export function kindLabel(kind: string, plural?: string): string {
   const byKind = DISPLAY_NAMES[kind.toLowerCase()];
-  if (byKind) return byKind;
+  if (byKind) return tr(byKind);
   if (plural && plural.length > 1) {
-    return plural.charAt(0).toUpperCase() + plural.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2");
+    return tr(plural.charAt(0).toUpperCase() + plural.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2"));
   }
-  return kind;
+  return tr(kind);
 }

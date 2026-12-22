@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { ListTree } from "lucide-react";
 import { isMap, isScalar, isSeq, parseDocument, type Node } from "yaml";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 interface OutlineItem {
   id: string;
@@ -123,16 +124,16 @@ export function YamlOutline({
         "flex h-full min-h-0 w-44 shrink-0 flex-col border-r border-theme-border bg-theme-base/40",
         className,
       )}
-      aria-label="YAML outline"
+      aria-label={tr("YAML outline")}
     >
       <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-theme-border px-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
         <ListTree className="h-3 w-3" />
-        Outline
+        {tr("Outline")}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-1">
         {items.length === 0 ? (
           <div className="px-2 py-1 text-[length:var(--type-meta)] text-theme-text-disabled">
-            No YAML keys.
+            {tr("No YAML keys.")}
           </div>
         ) : (
           items.map((item) => (

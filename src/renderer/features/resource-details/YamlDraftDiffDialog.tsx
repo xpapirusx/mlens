@@ -5,6 +5,7 @@ import { Button } from "../../design-system/components/Button";
 import { YamlDiffEditor } from "../../design-system/components/YamlDiffEditor";
 import { splitYamlDocuments, yamlDocumentLabel } from "../../lib/yaml-documents";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 /**
  * Draft-vs-baseline diff for the YAML editor. The baseline is the object as it
@@ -97,7 +98,7 @@ export function YamlDraftDiffDialog({
       open={open}
       onClose={onClose}
       width={width}
-      title="Diff draft vs baseline"
+      title={tr("Diff draft vs baseline")}
       subtitle={
         progressive && !fullDiff
           ? `${changedCount} of ${documentCount} document${documentCount === 1 ? "" : "s"} changed · showing ${
@@ -118,14 +119,14 @@ export function YamlDraftDiffDialog({
       <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Left: baseline · Right: draft
+            {tr("Left: baseline · Right: draft")}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
             {progressive ? (
               <Button
                 size="xs"
                 variant="ghost"
-                title={fullDiff ? "Show one document at a time" : "Render the complete diff"}
+                title={fullDiff ? tr("Show one document at a time") : tr("Render the complete diff")}
                 onClick={() => {
                   setFullDiff((current) => !current);
                   setStats(null);
@@ -138,7 +139,7 @@ export function YamlDraftDiffDialog({
             <Button
               size="xs"
               variant="ghost"
-              title="Fetch the current server object and compare the draft against it"
+              title={tr("Fetch the current server object and compare the draft against it")}
               onClick={() => void reload()}
               disabled={reloading}
             >
@@ -147,17 +148,17 @@ export function YamlDraftDiffDialog({
               ) : (
                 <RefreshCw className="h-3 w-3" />
               )}
-              Compare with server
+              {tr("Compare with server")}
             </Button>
             <Button
               size="xs"
               variant="ghost"
-              title="Replace the draft with the baseline"
+              title={tr("Replace the draft with the baseline")}
               onClick={onRevert}
               disabled={changed === 0}
             >
               <Undo2 className="h-3 w-3" />
-              Revert
+              {tr("Revert")}
             </Button>
           </div>
         </div>
@@ -167,7 +168,7 @@ export function YamlDraftDiffDialog({
             <div className="flex h-full min-h-0">
               <aside className="flex w-56 shrink-0 flex-col border-r border-theme-border bg-theme-base">
                 <div className="border-b border-theme-border px-2 py-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-                  Documents · {documentCount}
+                  {tr("Documents ·")} {documentCount}
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto p-1">
                   {Array.from({ length: documentCount }, (_, index) => {
@@ -218,8 +219,8 @@ export function YamlDraftDiffDialog({
 
         <div
           role="separator"
-          aria-label="Resize YAML diff"
-          title="Drag to resize"
+          aria-label={tr("Resize YAML diff")}
+          title={tr("Drag to resize")}
           onPointerDown={startResize}
           className="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-nwse-resize touch-none rounded-sm border-b-2 border-r-2 border-theme-text-disabled/70"
         />

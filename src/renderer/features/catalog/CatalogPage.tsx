@@ -46,6 +46,7 @@ import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import { hasOverlay } from "../../lib/overlay";
+import { tr } from "../../lib/i18n";
 
 /**
  * Cluster table columns. Every track can be dragged from its header edge; the
@@ -304,13 +305,13 @@ export function CatalogPage() {
   };
 
   const statusOf = (cluster: ClusterSummary) => {
-    if (hiddenSet.has(cluster.id)) return { text: "Removed", tone: "idle" as const };
+    if (hiddenSet.has(cluster.id)) return { text: tr("Removed"), tone: "idle" as const };
     const session = sessions[cluster.id];
-    if (session?.status === "connected") return { text: "Connected", tone: "connected" as const };
-    if (session?.status === "connecting") return { text: "Connecting…", tone: "connecting" as const };
-    if (session?.status === "error" || health[cluster.id]?.status === "error") return { text: "Error", tone: "error" as const };
-    if (health[cluster.id]?.status === "disconnected") return { text: "Disconnected", tone: "idle" as const };
-    return { text: "Not connected", tone: "idle" as const };
+    if (session?.status === "connected") return { text: tr("Connected"), tone: "connected" as const };
+    if (session?.status === "connecting") return { text: tr("Connecting…"), tone: "connecting" as const };
+    if (session?.status === "error" || health[cluster.id]?.status === "error") return { text: tr("Error"), tone: "error" as const };
+    if (health[cluster.id]?.status === "disconnected") return { text: tr("Disconnected"), tone: "idle" as const };
+    return { text: tr("Not connected"), tone: "idle" as const };
   };
 
   return (
@@ -371,8 +372,8 @@ export function CatalogPage() {
                 trigger={({ open, toggle }) => (
                   <button
                     type="button"
-                    title="Kubeconfig sources"
-                    aria-label="Kubeconfig sources"
+                    title={tr("Kubeconfig sources")}
+                    aria-label={tr("Kubeconfig sources")}
                     onClick={toggle}
                     className={cn(
                       "flex h-8 w-8 items-center justify-center rounded-md transition-colors",
@@ -387,7 +388,7 @@ export function CatalogPage() {
               >
                 {({ close }) => (
                   <>
-                    <MenuLabel>Kubeconfig sources</MenuLabel>
+                    <MenuLabel>{tr("Kubeconfig sources")}</MenuLabel>
                     {sources.map((source) => (
                       <MenuItem
                         key={source.path}
@@ -412,8 +413,8 @@ export function CatalogPage() {
             <button
               type="button"
               className="flex h-7 w-7 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-              title={`Expand catalog (${shortcutText(SHORTCUTS.sidebar)})`}
-              aria-label="Expand catalog"
+              title={tr("Expand catalog ({shortcut})", { shortcut: shortcutText(SHORTCUTS.sidebar) })}
+              aria-label={tr("Expand catalog")}
               onClick={() => void updateSettings({ sidebarCollapsed: false })}
             >
               <PanelLeftOpen className="h-4 w-4" />
@@ -424,32 +425,32 @@ export function CatalogPage() {
       <aside className="flex w-52 shrink-0 flex-col border-r border-theme-border bg-theme-sidebar">
         <div className="flex h-10 items-center gap-2 border-b border-theme-border px-3">
           <MlensLogo className="h-4 w-4 shrink-0" />
-          <span className="text-[length:var(--type-chrome)] font-semibold text-theme-text-primary">Catalog</span>
+          <span className="text-[length:var(--type-chrome)] font-semibold text-theme-text-primary">{tr("Catalog")}</span>
         </div>
         <div className="space-y-0.5 p-1.5">
           <NavRow
             icon={<Home className="h-3.5 w-3.5" />}
-            label="Welcome"
+            label={tr("Welcome")}
             active={view === "welcome"}
             onClick={() => setView("welcome")}
           />
           <NavRow
             icon={<Server className="h-3.5 w-3.5" />}
-            label="All clusters"
+            label={tr("All clusters")}
             count={clusters.length}
             active={view === "all"}
             onClick={() => setView("all")}
           />
           <NavRow
             icon={<Star className="h-3.5 w-3.5" />}
-            label="Favorites"
+            label={tr("Favorites")}
             count={favorites.length}
             active={view === "favorites"}
             onClick={() => setView("favorites")}
           />
           <NavRow
             icon={<Clock className="h-3.5 w-3.5" />}
-            label="Recent"
+            label={tr("Recent")}
             count={settings?.recentClusters.length ?? 0}
             active={view === "recent"}
             onClick={() => setView("recent")}
@@ -457,7 +458,7 @@ export function CatalogPage() {
           {hiddenIds.length > 0 ? (
             <NavRow
               icon={<Trash2 className="h-3.5 w-3.5" />}
-              label="Removed"
+              label={tr("Removed")}
               count={hiddenIds.length}
               active={view === "removed"}
               onClick={() => setView("removed")}
@@ -466,11 +467,11 @@ export function CatalogPage() {
         </div>
 
         <div className="mt-2 flex items-center justify-between px-3 py-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-          <span>Kubeconfig sources</span>
+          <span>{tr("Kubeconfig sources")}</span>
           <button
             type="button"
             className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-            title="Import kubeconfig"
+            title={tr("Import kubeconfig")}
             onClick={() => void importViaDialog()}
           >
             <Plus className="h-3 w-3" />
@@ -494,13 +495,15 @@ export function CatalogPage() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[length:var(--type-meta)]">{basename(source.path)}</span>
                 <span className="block truncate text-[length:var(--type-meta)] text-theme-text-disabled">
-                  {source.error ? "invalid" : `${source.contextCount} cluster${source.contextCount === 1 ? "" : "s"}`}
-                  {source.isDefault ? " · default" : ""}
+                  {source.error
+                    ? tr("invalid")
+                    : `${source.contextCount} ${tr(source.contextCount === 1 ? "cluster" : "clusters")}`}
+                  {source.isDefault ? ` · ${tr("default")}` : ""}
                 </span>
               </span>
               <button
                 type="button"
-                title="Remove kubeconfig source"
+                title={tr("Remove kubeconfig source")}
                 className="mt-0.5 hidden rounded p-0.5 text-theme-text-tertiary hover:text-status-error group-hover:block"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -512,20 +515,20 @@ export function CatalogPage() {
             </button>
           ))}
           {sources.length === 0 ? (
-            <div className="px-2 py-2 text-[length:var(--type-meta)] text-theme-text-disabled">No kubeconfig sources.</div>
+            <div className="px-2 py-2 text-[length:var(--type-meta)] text-theme-text-disabled">{tr("No kubeconfig sources.")}</div>
           ) : null}
         </div>
 
         <div className="border-t border-theme-border p-2">
           <Button size="sm" variant="secondary" className="w-full justify-center" onClick={() => setPasteOpen(true)}>
             <Upload className="h-3.5 w-3.5" />
-            Paste kubeconfig
+            {tr("Paste kubeconfig")}
           </Button>
           <button
             type="button"
             className="mt-1 flex h-7 w-full items-center justify-end rounded-md pr-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-            title={`Collapse catalog (${shortcutText(SHORTCUTS.sidebar)})`}
-            aria-label="Collapse catalog"
+            title={tr("Collapse catalog ({shortcut})", { shortcut: shortcutText(SHORTCUTS.sidebar) })}
+            aria-label={tr("Collapse catalog")}
             onClick={() => void updateSettings({ sidebarCollapsed: true })}
           >
             <PanelLeftClose className="h-4 w-4" />
@@ -543,40 +546,38 @@ export function CatalogPage() {
             <MlensLogo className="h-8 w-8 shrink-0" />
             <div className="min-w-0 flex-1">
               <h1 className="text-[length:var(--type-title-lg)] font-semibold tracking-tight text-theme-text-primary">
-                mLens
+                {tr("mLens")}
               </h1>
               {allClusters.length === 0 ? (
                 <p className="mt-0.5 max-w-2xl text-[length:var(--type-chrome)] leading-relaxed text-theme-text-secondary">
-                  mLens is a desktop Kubernetes IDE. Clusters come from your kubeconfig files;
-                  every cluster keeps its own session, tabs and navigation. Import one to start.
+                  {tr("mLens is a desktop Kubernetes IDE. Clusters come from your kubeconfig files; every cluster keeps its own session, tabs and navigation. Import one to start.")}
                 </p>
               ) : (
                 <p className="mt-0.5 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-                  A desktop Kubernetes IDE. Clusters come from your kubeconfig files, and every
-                  cluster keeps its own session, tabs and navigation.
+                  {tr("A desktop Kubernetes IDE. Clusters come from your kubeconfig files, and every cluster keeps its own session, tabs and navigation.")}
                 </p>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
               <span className="flex items-baseline gap-1">
                 <span className="font-mono font-semibold text-theme-text-primary">{clusters.length}</span>
-                clusters
+                {tr("clusters")}
               </span>
               <span className="text-theme-text-disabled">·</span>
               <span className="flex items-baseline gap-1">
                 <span className="font-mono font-semibold text-status-success">{connectedCount}</span>
-                connected
+                {tr("connected")}
               </span>
               <span className="text-theme-text-disabled">·</span>
               <span className="flex items-baseline gap-1">
                 <span className="font-mono font-semibold text-theme-text-primary">{sources.length}</span>
-                kubeconfigs
+                {tr("kubeconfigs")}
               </span>
             </div>
             <div className="flex items-center gap-1">
               <Button variant="primary" onClick={() => void importViaDialog()}>
                 <Upload className="h-3.5 w-3.5" />
-                Import kubeconfig
+                {tr("Import kubeconfig")}
               </Button>
               <Menu
                 width={230}
@@ -585,7 +586,7 @@ export function CatalogPage() {
                   <button
                     type="button"
                     onClick={toggle}
-                    aria-label="Import options"
+                    aria-label={tr("Import options")}
                     aria-haspopup="menu"
                     aria-expanded={open}
                     className={cn(
@@ -606,7 +607,7 @@ export function CatalogPage() {
                         close();
                       }}
                     >
-                      Import kubeconfig file…
+                      {tr("Import kubeconfig file…")}
                     </MenuItem>
                     <MenuItem
                       icon={<Upload className="h-3.5 w-3.5" />}
@@ -615,7 +616,7 @@ export function CatalogPage() {
                         close();
                       }}
                     >
-                      Paste kubeconfig…
+                      {tr("Paste kubeconfig…")}
                     </MenuItem>
                   </>
                 )}
@@ -627,13 +628,13 @@ export function CatalogPage() {
         <div className="flex items-center gap-2 border-b border-theme-border px-6 py-2.5">
           <h2 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">
             {view === "all"
-              ? "All clusters"
+              ? tr("All clusters")
               : view === "favorites"
-                ? "Favorite clusters"
+                ? tr("Favorite clusters")
                 : view === "recent"
-                  ? "Recent clusters"
+                  ? tr("Recent clusters")
                   : view === "removed"
-                    ? "Removed from catalog"
+                    ? tr("Removed from catalog")
                     : basename(view.source)}
           </h2>
           <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{filtered.length}</span>
@@ -655,7 +656,7 @@ export function CatalogPage() {
               }}
               className="h-3 w-3 rounded border-theme-border accent-skyhook-500"
             />
-            Select all
+            {tr("Select all")}
           </label>
           {typeof view === "object" ? (
             <button
@@ -663,7 +664,7 @@ export function CatalogPage() {
               className="text-[length:var(--type-meta)] text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => setView("all")}
             >
-              clear
+              {tr("clear")}
             </button>
           ) : null}
           <div className="ml-auto flex w-auto items-center gap-2">
@@ -678,16 +679,16 @@ export function CatalogPage() {
                     "flex h-8 items-center gap-1.5 rounded-lg border border-theme-border bg-theme-surface px-2 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover",
                     open && "bg-theme-hover text-theme-text-primary",
                   )}
-                  title="Sort clusters"
+                  title={tr("Sort clusters")}
                 >
                   <ArrowUpDown className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sort: {sortBy === "status" ? "Status" : sortBy === "name" ? "Name" : sortBy === "recent" ? "Recent" : "Source"}</span>
+                  <span className="hidden sm:inline">{tr("Sort:")} {tr(sortBy === "status" ? "Status" : sortBy === "name" ? "Name" : sortBy === "recent" ? "Recent" : "Source")}</span>
                 </button>
               )}
             >
               {({ close }) => (
                 <>
-                  <MenuLabel>Sort clusters</MenuLabel>
+                  <MenuLabel>{tr("Sort clusters")}</MenuLabel>
                   {(
                     [
                       ["status", "Open / status first"],
@@ -705,7 +706,7 @@ export function CatalogPage() {
                       icon={<ArrowUpDown className="h-3 w-3" />}
                       shortcut={sortBy === value ? "✓" : undefined}
                     >
-                      {label}
+                      {tr(label)}
                     </MenuItem>
                   ))}
                 </>
@@ -716,14 +717,14 @@ export function CatalogPage() {
                 ref={searchRef}
                 value={search}
                 onChange={setSearch}
-                placeholder="Search clusters…"
+                placeholder={tr("Search clusters…")}
                 shortcut={shortcutText(SHORTCUTS.search)}
               />
             </div>
             <button
               type="button"
               className="shell-icon-button"
-              title="Refresh catalog"
+              title={tr("Refresh catalog")}
               onClick={() => void loadCatalog()}
             >
               <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
@@ -731,7 +732,7 @@ export function CatalogPage() {
             <button
               type="button"
               className="shell-icon-button"
-              title="Settings"
+              title={tr("Settings")}
               onClick={() => openSettings(true)}
             >
               <Settings className="h-4 w-4" />
@@ -742,12 +743,12 @@ export function CatalogPage() {
         {catalogError ? (
           <div className="m-6">
             <InlineError
-              title="Could not read the cluster catalog"
+              title={tr("Could not read the cluster catalog")}
               message={catalogError}
               action={
                 <Button size="sm" variant="secondary" onClick={() => void loadCatalog()}>
                   <RefreshCw className="h-3.5 w-3.5" />
-                  Retry
+                  {tr("Retry")}
                 </Button>
               }
             />
@@ -756,13 +757,13 @@ export function CatalogPage() {
 
         {selectedIds.size > 0 ? (
           <div className="mx-4 mt-3 flex h-9 items-center gap-2 rounded-lg border border-skyhook-500/30 bg-skyhook-500/10 px-3 text-[length:var(--type-meta)]">
-            <span className="font-medium text-accent-text">{selectedIds.size} selected</span>
+            <span className="font-medium text-accent-text">{selectedIds.size} {tr("selected")}</span>
             <button
               type="button"
               className="rounded px-1.5 py-0.5 text-theme-text-secondary hover:bg-theme-hover"
               onClick={() => setSelectedIds(new Set())}
             >
-              Clear
+              {tr("Clear")}
             </button>
             <button
               type="button"
@@ -775,7 +776,7 @@ export function CatalogPage() {
                 setSelectedIds(new Set());
               }}
             >
-              Add to favorites
+              {tr("Add to favorites")}
             </button>
             <div className="ml-auto flex items-center gap-1.5">
               {view === "removed" ? (
@@ -789,12 +790,12 @@ export function CatalogPage() {
                     });
                   }}
                 >
-                  Restore
+                  {tr("Restore")}
                 </Button>
               ) : (
                 <Button size="xs" variant="danger" onClick={() => setConfirmRemove(true)}>
                   <Trash2 className="h-3 w-3" />
-                  Remove from catalog
+                  {tr("Remove from catalog")}
                 </Button>
               )}
             </div>
@@ -804,7 +805,7 @@ export function CatalogPage() {
         {clusters.length === 0 && !loading && view !== "removed" ? (
           <EmptyState
             icon={<Server />}
-            title={allClusters.length > 0 ? "All clusters are removed from the catalog" : "No clusters found"}
+            title={allClusters.length > 0 ? tr("All clusters are removed from the catalog") : tr("No clusters found")}
             description={
               allClusters.length > 0
                 ? "Your kubeconfig files are untouched. Open the Removed view to restore clusters."
@@ -814,16 +815,16 @@ export function CatalogPage() {
               <div className="flex gap-2">
                 {allClusters.length > 0 ? (
                   <Button variant="primary" onClick={() => setView("removed")}>
-                    Open Removed view
+                    {tr("Open Removed view")}
                   </Button>
                 ) : (
                   <>
                     <Button variant="primary" onClick={() => void importViaDialog()}>
                       <Upload className="h-3.5 w-3.5" />
-                      Import kubeconfig
+                      {tr("Import kubeconfig")}
                     </Button>
                     <Button variant="secondary" onClick={() => setPasteOpen(true)}>
-                      Paste kubeconfig
+                      {tr("Paste kubeconfig")}
                     </Button>
                   </>
                 )}
@@ -848,16 +849,16 @@ export function CatalogPage() {
                   >
                     {column.key === "actions" ? (
                       <Tooltip content="Cluster actions" side="bottom" delay={140}>
-                        <MoreHorizontal className="h-3.5 w-3.5" aria-label="Actions" />
+                        <MoreHorizontal className="h-3.5 w-3.5" aria-label={tr("Actions")} />
                       </Tooltip>
                     ) : (
-                      <span className="truncate">{column.label}</span>
+                      <span className="truncate">{tr(column.label)}</span>
                     )}
                     <div
                       role="separator"
                       aria-orientation="vertical"
-                      aria-label={`Resize ${column.label} column`}
-                      title="Drag to resize · double-click to reset"
+                      aria-label={tr("Resize {column} column", { column: tr(column.label) })}
+                      title={tr("Drag to resize · double-click to reset")}
                       className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
                       onClick={(event) => event.stopPropagation()}
                       onDoubleClick={(event) => {
@@ -900,7 +901,7 @@ export function CatalogPage() {
                       hiddenSet.has(cluster.id) && "opacity-70",
                     )}
                     style={{ gridTemplateColumns: catalogGrid }}
-                    title={hiddenSet.has(cluster.id) ? "Select for restore" : undefined}
+                    title={hiddenSet.has(cluster.id) ? tr("Select for restore") : undefined}
                     onClick={() => {
                       if (hiddenSet.has(cluster.id)) {
                         toggleSelected(cluster.id);
@@ -933,7 +934,7 @@ export function CatalogPage() {
                         <div className="flex items-center gap-1 truncate text-[length:var(--type-body)] font-medium leading-tight text-theme-text-primary">
                           {cluster.name}
                           {cluster.isCurrentContext ? (
-                            <span className="badge-sm status-neutral">current</span>
+                            <span className="badge-sm status-neutral">{tr("current")}</span>
                           ) : null}
                         </div>
                         <Tooltip
@@ -948,7 +949,7 @@ export function CatalogPage() {
                         </Tooltip>
                       </div>
                       {cluster.error ? (
-                        <span className="badge-sm status-unhealthy">invalid</span>
+                        <span className="badge-sm status-unhealthy">{tr("invalid")}</span>
                       ) : null}
                     </div>
 
@@ -996,13 +997,13 @@ export function CatalogPage() {
                       onClick={(event) => event.stopPropagation()}
                     >
                       <Tooltip
-                        content={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        content={isFavorite ? tr("Remove from favorites") : tr("Add to favorites")}
                         side="bottom"
                         delay={140}
                       >
                         <button
                           type="button"
-                          aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                          aria-label={isFavorite ? tr("Remove from favorites") : tr("Add to favorites")}
                           className={cn(
                             "rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-favorite",
                             isFavorite && "text-favorite",
@@ -1041,7 +1042,7 @@ export function CatalogPage() {
                                   });
                                 }}
                               >
-                                Restore to catalog
+                                {tr("Restore to catalog")}
                               </MenuItem>
                             ) : (
                               <MenuItem
@@ -1061,7 +1062,7 @@ export function CatalogPage() {
                                 close();
                               }}
                             >
-                              Copy context
+                              {tr("Copy context")}
                             </MenuItem>
                             <MenuItem
                               icon={<Globe2 className="h-3.5 w-3.5" />}
@@ -1070,7 +1071,7 @@ export function CatalogPage() {
                                 close();
                               }}
                             >
-                              Proxy settings…
+                              {tr("Proxy settings…")}
                             </MenuItem>
                             <MenuSeparator />
                             {connected ? (
@@ -1082,7 +1083,7 @@ export function CatalogPage() {
                                   close();
                                 }}
                               >
-                                Disconnect
+                                {tr("Disconnect")}
                               </MenuItem>
                             ) : null}
                             {hiddenSet.has(cluster.id) ? null : (
@@ -1096,7 +1097,7 @@ export function CatalogPage() {
                                   });
                                 }}
                               >
-                                Remove from catalog
+                                {tr("Remove from catalog")}
                               </MenuItem>
                             )}
                           </>
@@ -1109,13 +1110,12 @@ export function CatalogPage() {
               })}
               {filtered.length === 0 && clusters.length > 0 ? (
                 <div className="px-3 py-10 text-center text-xs text-theme-text-tertiary">
-                  No clusters match this view.
+                  {tr("No clusters match this view.")}
                 </div>
               ) : null}
             </div>
             <p className="mt-3 text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
-              mLens {info?.version ?? "—"} · Clusters are read directly from kubeconfig; credentials never
-              leave this machine.
+              {tr("mLens")} {info?.version ?? "—"} {tr("· Clusters are read directly from kubeconfig; credentials never leave this machine.")}
             </p>
           </div>
         )}
@@ -1132,15 +1132,13 @@ export function CatalogPage() {
             setConfirmRemove(false);
           });
         }}
-        title={`Remove ${selectedIds.size} cluster${selectedIds.size === 1 ? "" : "s"} from catalog?`}
-        confirmLabel="Remove from catalog"
+        title={`Remove ${selectedIds.size} cluster${selectedIds.size === 1 ? "" : tr("s")} from catalog?`}
+        confirmLabel={tr("Remove from catalog")}
         danger
         description={
           <>
             <p>
-              Removed clusters disappear from the hotbar, tabs and command palette. Their kubeconfig
-              files are <span className="font-medium text-theme-text-primary">not modified</span>; you
-              can restore them from the Removed view.
+              {tr("Removed clusters disappear from the hotbar, tabs and command palette. Their kubeconfig files are")} <span className="font-medium text-theme-text-primary">{tr("not modified")}</span>{tr("; you can restore them from the Removed view.")}
             </p>
             <ul className="mt-2 max-h-40 overflow-y-auto rounded border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)]">
               {allClusters
@@ -1165,12 +1163,12 @@ export function CatalogPage() {
         open={pasteOpen}
         onClose={() => setPasteOpen(false)}
         width={760}
-        title="Paste a kubeconfig"
-        subtitle="The content is validated, written with 0600 permissions under the mLens data directory, and added to the catalog."
+        title={tr("Paste a kubeconfig")}
+        subtitle={tr("The content is validated, written with 0600 permissions under the mLens data directory, and added to the catalog.")}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPasteOpen(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button variant="primary" disabled={!pasteYaml.trim() || busy} onClick={() => void paste()}>
               {busy ? "Importing…" : "Import kubeconfig"}
@@ -1179,7 +1177,7 @@ export function CatalogPage() {
         }
       >
         <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary" htmlFor="paste-name">
-          File name
+          {tr("File name")}
         </label>
         <input
           id="paste-name"
@@ -1188,13 +1186,13 @@ export function CatalogPage() {
           className="mt-1 mb-3 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-[length:var(--type-chrome)] text-theme-text-primary focus:outline-none focus-ring"
         />
         <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary" htmlFor="paste-yaml">
-          Kubeconfig YAML
+          {tr("Kubeconfig YAML")}
         </label>
         <textarea
           id="paste-yaml"
           value={pasteYaml}
           onChange={(event) => setPasteYaml(event.target.value)}
-          placeholder={"apiVersion: v1\nkind: Config\nclusters:\n  - cluster: ..."}
+          placeholder={tr("apiVersion: v1 kind: Config clusters: - cluster: ...")}
           spellCheck={false}
           className="mt-1 h-64 w-full resize-none rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-chrome)] leading-relaxed text-theme-text-primary placeholder:text-theme-text-disabled focus:outline-none focus-ring"
         />

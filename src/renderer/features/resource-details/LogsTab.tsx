@@ -5,6 +5,7 @@ import { api, call, errorText } from "../../lib/api";
 import { Spinner } from "../../design-system/components/Spinner";
 import { EmptyState } from "../../design-system/components/EmptyState";
 import { LogsViewer } from "./logs/LogsViewer";
+import { tr } from "../../lib/i18n";
 
 interface PodOption {
   name: string;
@@ -71,7 +72,7 @@ export function LogsTab({
     return (
       <EmptyState
         icon={<SquareTerminal />}
-        title="No pods to stream"
+        title={tr("No pods to stream")}
         description={
           namespace
             ? "This resource has no running pods in its namespace. Pods may be scaled to zero or still starting."
@@ -85,7 +86,7 @@ export function LogsTab({
     <div className="flex h-full min-h-0 flex-col">
       {pods.length > 1 || object.kind !== "Pod" ? (
         <div className="flex h-9 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-2">
-          <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Pod</span>
+          <span className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("Pod")}</span>
           <select
             value={podName}
             onChange={(event) => setPodName(event.target.value)}

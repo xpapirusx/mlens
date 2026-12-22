@@ -4,7 +4,7 @@ const { app } = electron;
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { AppSettings, ClusterId } from "@shared/types";
+import { DEFAULT_KUBE_GZIP_KINDS, type AppSettings, type ClusterId } from "@shared/types";
 import { mergeSettings, normalizeSettings, sanitizeSettings } from "./sanitize";
 
 const DEFAULT_KUBECONFIG = path.join(os.homedir(), ".kube", "config");
@@ -29,6 +29,7 @@ export function defaultSettings(): AppSettings {
   });
 
   return {
+    language: "en",
     theme: "dark",
     colorTheme: "radar",
     customTheme: "",
@@ -68,6 +69,8 @@ export function defaultSettings(): AppSettings {
     refreshIntervalSeconds: 60,
     reduceApiLoad: false,
     liveWatch: true,
+    kubeGzip: true,
+    kubeGzipKinds: { ...DEFAULT_KUBE_GZIP_KINDS },
     terminalFontSize: 13,
     terminalFontFamily: "DM Mono",
     terminalThemeOverride: "",
@@ -75,12 +78,13 @@ export function defaultSettings(): AppSettings {
     yamlThemeOverride: "",
     logFontSize: 12,
     confirmBeforeDelete: true,
-    showSystemNamespaces: false,
+    showSystemNamespaces: true,
     recentNamespaces: {},
     lastNamespaces: {},
     sidebarWidth: 224,
     dockHeight: 340,
     dockFontSize: 13,
+    dockLauncherPosition: "left",
     yamlInDock: true,
     yamlOutlineOpen: false,
     logsInDock: true,
@@ -90,6 +94,7 @@ export function defaultSettings(): AppSettings {
     tableNamespaceWidth: 0,
     tableTextSize: 14,
     tableFilterButtons: false,
+    tableMiddleEllipsis: false,
     fontScale: 1,
     reduceMotion: false,
     largeTargets: false,

@@ -3,6 +3,7 @@ import { stringify } from "yaml";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 type SnippetId = "Deployment" | "Service" | "Ingress" | "ConfigMap" | "Secret" | "CronJob" | "Namespace";
 
@@ -183,8 +184,8 @@ export function SnippetDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="Create from snippet"
-      subtitle="Pick a template, adjust the basics, then open it in the YAML editor."
+      title={tr("Create from snippet")}
+      subtitle={tr("Pick a template, adjust the basics, then open it in the YAML editor.")}
       width={760}
       footer={
         <>
@@ -228,7 +229,7 @@ export function SnippetDialog({
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                Name
+                {tr("Name")}
               </span>
               <input
                 value={name}
@@ -243,7 +244,7 @@ export function SnippetDialog({
             {usesNamespace ? (
               <label className="block">
                 <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                  Namespace
+                  {tr("Namespace")}
                 </span>
                 <input
                   value={namespace}
@@ -259,7 +260,7 @@ export function SnippetDialog({
             {usesImage ? (
               <label className="block">
                 <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                  Image
+                  {tr("Image")}
                 </span>
                 <input
                   value={image}
@@ -272,7 +273,7 @@ export function SnippetDialog({
             {usesPort ? (
               <label className="block">
                 <span className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                  Port
+                  {tr("Port")}
                 </span>
                 <input
                   value={port}
@@ -286,7 +287,7 @@ export function SnippetDialog({
 
           <div>
             <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-              Preview
+              {tr("Preview")}
             </div>
             <pre className="max-h-64 overflow-auto rounded-md border border-theme-border bg-theme-base p-2 font-mono text-[length:var(--type-meta)] leading-relaxed text-theme-text-primary">
               {yaml}

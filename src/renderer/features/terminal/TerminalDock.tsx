@@ -29,6 +29,7 @@ import { YamlDockTab } from "./YamlDockTab";
 import { LogsDockTab } from "./LogsDockTab";
 import { TerminalLauncher, type TerminalMode } from "./TerminalLauncher";
 import { dockYamlDraftKey } from "../../lib/yaml-drafts";
+import { tr } from "../../lib/i18n";
 
 export function TerminalDock({ clusterId, active }: { clusterId: string; active: boolean }) {
   // A14: the dock reads only its own slice — kindState/search writes above
@@ -36,6 +37,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   const dock = useSessionStore((state) => state.sessions[clusterId]?.dock);
   const settings = useSettingsSlice((current) => ({
     dockFontSize: current?.dockFontSize,
+    dockLauncherPosition: current?.dockLauncherPosition,
     fontScale: current?.fontScale,
   }));
   const openTerminal = useSessionStore((state) => state.openTerminal);
@@ -134,6 +136,10 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
   if (!dock) return null;
 
   const activeTab = dock.tabs.find((tab) => tab.id === dock.activeTabId) ?? dock.tabs[0];
+  /** Once a dock tab exists, the launcher collapses to a compact + / ▾ split control. */
+  const hasTabs = dock.tabs.length > 0;
+  /** left = fixed before tabs; tabs-end = right after the last tab; right = pinned right. */
+  const launcherPosition = settings?.dockLauncherPosition ?? "left";
   const dockFontSize = settings?.dockFontSize ?? 13;
   const dockFontScale = (settings?.fontScale ?? 1) * (dockFontSize / 13);
   const dockHeaderHeight = Math.max(
@@ -152,13 +158,96 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
     }
   };
 
+  const launcherControl = (
+    <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-theme-border bg-theme-base/70 p-0.5">
+      <Tooltip
+        side="top"
+        content={
+          <div className="space-y-0.5">
+            <div className="font-medium text-theme-text-primary">{tr("New local terminal (")}{shortcutText(SHORTCUTS.newTerminal)})</div>
+            <div>{tr("Open a local shell in the bottom dock, using the current cluster's kubeconfig context.")}</div>
+          </div>
+        }
+      >
+        <button
+          type="button"
+          className={cn(
+            "flex h-6 shrink-0 items-center justify-center gap-1 rounded text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary",
+            hasTabs ? "w-6 px-0" : "px-1.5",
+          )}
+          aria-label={tr("New local terminal")}
+          onClick={() => openTerminal(clusterId, { type: "local" })}
+        >
+          {hasTabs ? (
+            <Plus className="h-3.5 w-3.5" />
+          ) : (
+            <>
+              <SquareTerminal className="h-3.5 w-3.5" />
+              <span>{tr("Terminal")}</span>
+              <Plus className="h-3 w-3" />
+            </>
+          )}
+        </button>
+      </Tooltip>
+      <Menu
+        width={250}
+        align="start"
+        trigger={({ toggle }) => (
+          <button
+            type="button"
+            className="shell-icon-button h-6 w-5"
+            title={tr("New terminal or YAML tab")}
+            aria-label={tr("New terminal or YAML tab")}
+            onClick={toggle}
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        )}
+      >
+        {({ close }) => (
+          <>
+            <MenuLabel>{tr("New tab")}</MenuLabel>
+            <MenuItem
+              icon={<SquareTerminal className="h-3.5 w-3.5" />}
+              onClick={() => {
+                openTerminal(clusterId, { type: "local" });
+                close();
+              }}
+            >
+              {tr("Local terminal")}
+            </MenuItem>
+            <MenuItem
+              icon={<Container className="h-3.5 w-3.5" />}
+              onClick={() => {
+                openLauncher("pod");
+                close();
+              }}
+            >
+              {tr("Pod exec…")}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              icon={<FileCode className="h-3.5 w-3.5" />}
+              onClick={() => {
+                openYamlTab(clusterId);
+                close();
+              }}
+            >
+              {tr("Create from YAML…")}
+            </MenuItem>
+          </>
+        )}
+      </Menu>
+    </div>
+  );
+
   return (
     <section
       ref={sectionRef}
       data-terminal-dock="true"
       className="relative z-20 flex shrink-0 flex-col border-t border-theme-border bg-theme-base"
       style={{ height }}
-      aria-label="Terminal dock"
+      aria-label={tr("Terminal dock")}
     >
       {dock.open ? (
         // The grab band straddles the top border (4px outside, 4px inside) so
@@ -167,8 +256,8 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize terminal dock"
-          title="Drag to resize the dock"
+          aria-label={tr("Resize terminal dock")}
+          title={tr("Drag to resize the dock")}
           data-resizing={resizing}
           className="group absolute -top-1 left-0 right-0 z-10 flex h-2 cursor-row-resize items-center"
           ref={resizeHandleRef}
@@ -203,10 +292,17 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
         style={{ height: dockHeaderHeight, "--font-scale": String(dockFontScale) } as CSSProperties}
         onDoubleClick={() => setDock(clusterId, { open: !dock.open })}
       >
+        {launcherPosition === "left" ? launcherControl : null}
+
         <div
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+          className={cn(
+            "flex min-w-0 items-center gap-0.5 overflow-x-auto",
+            // tabs-end lets the strip size to its tabs so the launcher follows
+            // the last tab; left/right let it fill the header as before.
+            launcherPosition === "tabs-end" ? "flex-initial" : "flex-1",
+          )}
           role="tablist"
-          aria-label="Dock tabs"
+          aria-label={tr("Dock tabs")}
         >
           {dock.tabs.length === 0 ? null : (
             dock.tabs.map((tab) => {
@@ -308,93 +404,25 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-theme-border bg-theme-base/70 p-0.5">
-          <Tooltip
-            side="top"
-            content={
-              <div className="space-y-0.5">
-                <div className="font-medium text-theme-text-primary">New local terminal ({shortcutText(SHORTCUTS.newTerminal)})</div>
-                <div>Open a local shell in the bottom dock, using the current cluster's kubeconfig context.</div>
-              </div>
-            }
-          >
-            <button
-              type="button"
-              className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-              aria-label="New local terminal"
-              onClick={() => openTerminal(clusterId, { type: "local" })}
-            >
-              <SquareTerminal className="h-3.5 w-3.5" />
-              <span>Terminal</span>
-              <Plus className="h-3 w-3" />
-            </button>
-          </Tooltip>
-          <Menu
-            width={250}
-            align="start"
-            trigger={({ toggle }) => (
-              <button
-                type="button"
-                className="shell-icon-button h-6 w-5"
-                title="New terminal or YAML tab"
-                aria-label="New terminal or YAML tab"
-                onClick={toggle}
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
-              </button>
-            )}
-          >
-            {({ close }) => (
-              <>
-                <MenuLabel>New tab</MenuLabel>
-                <MenuItem
-                  icon={<SquareTerminal className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    openTerminal(clusterId, { type: "local" });
-                    close();
-                  }}
-                >
-                  Local terminal
-                </MenuItem>
-                <MenuItem
-                  icon={<Container className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    openLauncher("pod");
-                    close();
-                  }}
-                >
-                  Pod exec…
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<FileCode className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    openYamlTab(clusterId);
-                    close();
-                  }}
-                >
-                  Create from YAML…
-                </MenuItem>
-              </>
-            )}
-          </Menu>
-        </div>
-        {dock.tabs.length > 0 ? (
+        {launcherPosition !== "left" ? launcherControl : null}
+        {launcherPosition === "tabs-end" ? <div aria-hidden="true" className="min-w-0 flex-1" /> : null}
+
+        {hasTabs ? (
           <>
             <Tooltip
               side="top"
               content={
                 <div className="space-y-0.5">
-                  <div className="font-medium text-theme-text-primary">Maximize dock</div>
-                  <div>Expand the dock to nearly the full window. Click again to restore the previous height.</div>
+                  <div className="font-medium text-theme-text-primary">{tr("Maximize dock")}</div>
+                  <div>{tr("Expand the dock to nearly the full window. Click again to restore the previous height.")}</div>
                 </div>
               }
             >
               <button
                 type="button"
                 className="shell-icon-button h-6 w-6"
-                title="Maximize dock"
-                aria-label="Maximize dock"
+                title={tr("Maximize dock")}
+                aria-label={tr("Maximize dock")}
                 onClick={maximize}
               >
                 {dock.height > window.innerHeight - 260 ? (
@@ -409,12 +437,12 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
               content={
                 <div className="space-y-0.5">
                   <div className="font-medium text-theme-text-primary">
-                    {dock.open ? "Collapse dock" : "Expand dock"}
+                    {dock.open ? tr("Collapse dock") : tr("Expand dock")}
                   </div>
                   <div>
                     {dock.open
-                      ? "Hide the dock body and keep the tab strip visible."
-                      : "Show the dock body again at its previous height."}
+                      ? tr("Hide the dock body and keep the tab strip visible.")
+                      : tr("Show the dock body again at its previous height.")}
                   </div>
                 </div>
               }
@@ -422,8 +450,8 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
               <button
                 type="button"
                 className="shell-icon-button h-6 w-6"
-                title={dock.open ? "Collapse dock" : "Expand dock"}
-                aria-label={dock.open ? "Collapse dock" : "Expand dock"}
+                title={dock.open ? tr("Collapse dock") : tr("Expand dock")}
+                aria-label={dock.open ? tr("Collapse dock") : tr("Expand dock")}
                 onClick={() => setDock(clusterId, { open: !dock.open })}
               >
                 {dock.open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
@@ -439,7 +467,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
             <div className="flex h-full items-center justify-center p-4">
               <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-theme-border bg-theme-surface px-8 py-6">
                 <SquareTerminal className="h-5 w-5 text-theme-text-tertiary" />
-                <div className="text-xs text-theme-text-secondary">No terminal sessions</div>
+                <div className="text-xs text-theme-text-secondary">{tr("No terminal sessions")}</div>
                 <div className="flex items-stretch gap-2">
                   <button
                     type="button"
@@ -447,7 +475,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                     onClick={() => openTerminal(clusterId, { type: "local" })}
                   >
                     <SquareTerminal className="h-4 w-4" />
-                    <span>Local terminal</span>
+                    <span>{tr("Local terminal")}</span>
                   </button>
                   <button
                     type="button"
@@ -455,7 +483,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                     onClick={() => openLauncher("pod")}
                   >
                     <Container className="h-4 w-4" />
-                    <span>Pod exec</span>
+                    <span>{tr("Pod exec")}</span>
                   </button>
                   <button
                     type="button"
@@ -463,7 +491,7 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
                     onClick={() => openYamlTab(clusterId)}
                   >
                     <FileCode className="h-4 w-4" />
-                    <span>Resources from YAML</span>
+                    <span>{tr("Resources from YAML")}</span>
                   </button>
                 </div>
               </div>
@@ -532,8 +560,8 @@ export function TerminalDock({ clusterId, active }: { clusterId: string; active:
           });
           closeTerminal(clusterId, id);
         }}
-        title="Discard unsaved YAML?"
-        confirmLabel="Discard and close"
+        title={tr("Discard unsaved YAML?")}
+        confirmLabel={tr("Discard and close")}
         danger
         description={
           <p>

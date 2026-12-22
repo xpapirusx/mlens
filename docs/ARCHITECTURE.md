@@ -125,7 +125,7 @@ string literals scattered across the code.
 |---|---|
 | `app` | version/platform info, open external URL, minimise/maximise/close, window state, CPU/RAM metrics, request-governor stats (`perfStats`) |
 | `clusters` | list kubeconfigs + contexts, import file dialog, import path, import pasted YAML, remove source, connect, disconnect, health, namespaces |
-| `resources` | discover, list (filters/paging), get, watch/unwatch, counts, pods-per-node counts (aggregated in main), delete, apply YAML, scale, restart, watch events |
+| `resources` | discover (with `resourcesDiscoverProgress` phase-progress events), list (filters/paging), get, watch/unwatch, counts, pods-per-node counts (aggregated in main), delete, apply YAML, scale, restart, watch events |
 | `pods` | container list |
 | `rbac` | effective ServiceAccount permissions (direct + group-inherited bindings, flattened rules), the reverse lookup by Role/ClusterRole (bindings + rules), `SelfSubjectRulesReview` for the current identity and `SelfSubjectAccessReview` for one verb/resource/namespace (used to disable actions the user cannot perform) |
 | `policy` | per-resource policy findings read from the cluster's PolicyReport / ClusterPolicyReport families |
@@ -197,10 +197,22 @@ library's authenticators.
 
 **Request governor.** Every REST call goes through
 `requestGovernorForServer(cluster.server)` in `kubeRequest`: a per-server token
-bucket (30 requests/s, burst 60), at most 8 concurrent requests, a FIFO queue and
+bucket (60 requests/s, burst 120), at most 16 concurrent requests, a FIFO queue and
 a 429 `Retry-After` pause for that server. Counters (`inFlight`, `queued`,
 `started`, `failed`, `throttled`, latency) are exposed as `app.perfStats` and
-shown in the performance panel. Watch/exec/log/port-forward WebSockets are not
+shown in the performance panel. `kubeRequest` also sends `Accept-Encoding: gzip`
+and decompresses the response while `settings.kubeGzip` is on (default; the
+Settings → Data → **Gzip API responses** switch; off sends plain requests):
+CRD inventories and large custom-resource lists are tens of megabytes of JSON
+on the wire, which would otherwise dominate list and discovery time. While the
+master switch is on, `settings.kubeGzipKinds` gates compression per request
+category — `discovery` (API/CRD discovery), `lists` (tables, counts, namespaces,
+RBAC/Helm/policy lists), `details` (single-object reads, version/health and
+permission checks), `metrics` (`metrics.k8s.io`) and `mutations` (POST/PUT/
+PATCH/DELETE, including apply, scale, restart and Helm rollback). Every
+`kubeRequest` call passes its `kind`; unchecked categories send plain requests.
+Both settings are pushed to main on load and on every settings update/reset via
+`setKubeGzipSettings`. Watch/exec/log/port-forward WebSockets are not
 governed (they are long-lived streams). CA data, `skipTLSVerify`, TLS server name and proxy URLs
 are applied by the agent created in the same step. The renderer never sees any of
 it.
@@ -210,13 +222,21 @@ it.
 Discovery is a TypeScript implementation of the standard flow, split into two
 phases so the standard catalog is usable before a large CRD inventory loads:
 
-1. `GET /api/v1`, `GET /apis` and the CRD list once; the CRD inventory decides
-   which `/apis` groups are CRD-served.
-2. **Base phase** (`discover(..., "base")`): fetch the preferred version of every
-   core/built-in/aggregated group (apps, batch, metrics, …) and return those
-   resources. The cached base is shared with the full phase.
-3. **Full phase** (`discover(..., "full")`): fetch only the CRD-served groups,
-   merge them with the base and return the complete inventory.
+1. `GET /api/v1`, `GET /apis` and the CRD list; the CRD inventory request starts
+   in parallel but the base phase does not wait for it (it can be 10+ MB). The
+   inventory decides which `/apis` groups are CRD-served.
+2. **Base phase** (`discover(..., "base")`): fetch every served version of each
+   built-in/aggregated group (apps, batch, metrics, …; classified by name) and
+   return those resources immediately. The cached base is shared with the full
+   phase.
+3. **Full phase** (`discover(..., "full")`): await the CRD inventory, fetch every
+   served version of the CRD-served groups (plus unknown aggregated groups),
+   merge them with the base and return the complete inventory. Discovery fan-out
+   is 16 group versions at a time. Versions are ordered preferred-first and the
+   first entry per `group/kind` wins, so a kind present in several versions
+   keeps the preferred `apiVersion` while a CRD served only in a non-preferred
+   version (e.g. PinataLabelify in `addons.cluster.x-k8s.io/v1beta1` when the
+   group prefers v1) is still discovered.
 4. CRD metadata marks `isCrd`, collect short names/categories and
    `additionalPrinterColumns`.
 5. Drop subresources and non-listable kinds; dedupe by `group/kind`.
@@ -226,14 +246,24 @@ phases so the standard catalog is usable before a large CRD inventory loads:
 (so an already-open CRD table keeps working) and then calls `full`; a forced
 refresh invalidates both main-side caches while the second call reuses the fresh
 base. The `DiscoveryService` keeps an epoch so stale in-flight work from a
-superseded refresh never overwrites the newer result.
+superseded refresh never overwrites the newer result. Main streams per-phase
+`done`/`total` request progress through `kube:resources-discover-progress`
+(`DiscoveryProgress`, coalesced at ~80 ms); the renderer maps base to 0–50% and
+full to 50–100% for the compact indicator beside the cluster version. Partial
+warnings and fatal errors live in the same indicator's popover (details, text
+size, copy, retry) instead of a sidebar banner.
 
-The result drives the sidebar, kind picker, tables and CRD printer columns. There
-is no hard-coded “supported resources” list: a CRD installed a minute ago appears
-after discovery refresh. Kind names are not unique across groups — a CRD can
-serve `Node` — so built-in tables, status mappings, overview dispatchers and
-workload actions are gated by API group (`isBuiltinApiVersion` in
-`lib/status.ts`), never by bare kind.
+Before the first response, both the renderer session and main's
+`ResourceCatalog` are seeded with the standard Kubernetes 1.32 built-in catalog
+(`src/shared/default-resources.ts`), so the sidebar groups and default kinds are
+usable the moment the cluster workspace opens without waiting for discovery. The
+first base response replaces that seed with the cluster's real built-in
+inventory; the full phase then adds CRD-served groups. The seed is only a
+starting point, never an authoritative “supported resources” list: a CRD
+installed a minute ago appears after discovery refresh. Kind names are not
+unique across groups — a CRD can serve `Node` — so built-in tables, status
+mappings, overview dispatchers and workload actions are gated by API group
+(`isBuiltinApiVersion` in `lib/status.ts`), never by bare kind.
 
 ### 4.5 Multiple namespace scopes
 
@@ -251,11 +281,20 @@ Namespace column is shown whenever the scope is not exactly one namespace.
   can append further pages.
 - **Payload budget**: list and watch objects are bounded in main
   (`boundListPayload`): every string above 4 KiB keeps its first 4 KiB plus an
-  explicit "hidden by mLens" marker. Fleet `Bundle` embeds its rendered
-  manifests in `spec.resources[].content` and puts 150 KB diagnostics into a
-  `Ready` condition that a printer column renders; unbounded payloads made
-  scrolling the table allocate several gigabytes. `resources.get` is unchanged,
-  so Details, YAML and Diff always receive the complete object.
+  explicit "hidden by mLens" marker. CRD list rows also drop their `spec`
+  except top-level keys used by their printer columns (`pruneCrdListObject`);
+  Details, YAML, Diff and search-by-extras always use `resources.get`'s complete
+  object. Fleet `Bundle` embeds its rendered manifests in
+  `spec.resources[].content` and puts 150 KB diagnostics into a `Ready`
+  condition that a printer column renders; unbounded payloads made scrolling the
+  table allocate several gigabytes. `resources.get` is unchanged, so Details,
+  YAML and Diff always receive the complete object.
+- **Memory release.** Decoding a tens-of-megabytes list temporarily grows the
+  main heap; V8 keeps the freed pages until pressure, so `scheduleMemoryRelease`
+  runs an explicit `HeapProfiler.collectGarbage` through an in-process inspector
+  session after large list responses and cluster teardown. Closing a cluster
+  also aborts background work, clears watchers/timers and pooled agents, and
+  drops RBAC/Helm caches.
 - **Watch**: `@kubernetes/client-node` `Watch` on the same scope, with bookmarks.
   The watcher automatically reconnects from the last `resourceVersion` after
   server timeouts, and surfaces fatal errors to the UI. ADDED/MODIFIED/DELETED
@@ -732,16 +771,22 @@ until the user presses “Reveal” for a specific key.
   `process.env.PATH` at startup — inherited PATH, `/etc/paths` + `/etc/paths.d`,
   Homebrew prefixes, then the login shell's own PATH — so GUI launches resolve
   the same binaries a terminal does.
-- Discovery failures do not block the connection: the sidebar reports partial
-  discovery.
+- Discovery failures do not block the connection: the header indicator next to
+  the cluster version turns into an exclamation icon whose popover reports
+  partial discovery or the fatal error, with copy and retry.
 - List errors appear inline with retry, never as an empty table.
 - Watch errors downgrade the freshness indicator to polling; polling continues.
 - Logs show connection state, stream errors and the exact pod/container.
 - Metrics are hidden with an explicit “metrics.k8s.io not installed” message.
 - Cluster disconnect stops only that cluster's watchers, log streams, exec
-  sessions, port forwards and (on window close) PTYs. The renderer also clears
-  that cluster's module-scoped caches (access checks, Pod-file history, YAML
-  drafts, comparison selection) so closing a tab lets the session be collected.
+  sessions, port forwards and (on window close) PTYs. It aborts the session's
+  `AbortController` (background discovery, namespace list), clears watch
+  reconnect timers, destroys that KubeConfig's pooled HTTP agents and drops its
+  RBAC snapshots and decoded Helm release cache; failed/cancelled connects do the
+  same. The renderer also clears that cluster's module-scoped caches (access
+  checks, Pod-file history, status-tooltip inflight, YAML drafts, comparison
+  selection) so closing a tab lets the session be collected; closing a resource
+  pane tab discards its YAML draft.
 
 ---
 

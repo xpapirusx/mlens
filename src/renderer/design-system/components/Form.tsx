@@ -9,6 +9,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { cn } from "../../lib/cn";
+import { translate, useLanguage } from "../../lib/i18n";
 
 /**
  * Shared Settings/dialog form primitives.
@@ -53,16 +54,19 @@ export function Field({
    */
   layout?: "row" | "stack";
 }) {
+  const language = useLanguage();
+  const shownLabel = translate(language, label);
+  const shownHint = typeof hint === "string" ? translate(language, hint) : hint;
   if (layout === "stack") {
     return (
-      <FieldLabelContext.Provider value={label}>
+      <FieldLabelContext.Provider value={shownLabel}>
         <div className={cn("px-4 py-3", className)}>
           <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
-            {label}
+            {shownLabel}
           </div>
-          {hint ? (
+          {shownHint ? (
             <div className="mt-0.5 max-w-2xl text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              {hint}
+              {shownHint}
             </div>
           ) : null}
           <div className="mt-2.5">{children}</div>
@@ -71,15 +75,15 @@ export function Field({
     );
   }
   return (
-    <FieldLabelContext.Provider value={label}>
+    <FieldLabelContext.Provider value={shownLabel}>
       <label className={cn("flex items-start justify-between gap-6 px-4 py-3", className)}>
         <div className="min-w-0">
           <div className="text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
-            {label}
+            {shownLabel}
           </div>
-          {hint ? (
+          {shownHint ? (
             <div className="mt-0.5 max-w-md text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              {hint}
+              {shownHint}
             </div>
           ) : null}
         </div>

@@ -28,6 +28,7 @@ import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
 import type { HelmHookInfo, HelmReleaseDetail } from "@shared/types";
 import type { OverviewProps } from "./OverviewTab";
+import { tr } from "../../lib/i18n";
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
@@ -198,15 +199,14 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       {viewed ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
           <span>
-            Viewing revision {viewed.viewedRevision} — values, manifests and notes below are from that
-            revision.
+            {tr("Viewing revision")} {viewed.viewedRevision} {tr("— values, manifests and notes below are from that revision.")}
           </span>
           <button
             type="button"
             className="shrink-0 font-medium underline hover:no-underline"
             onClick={() => setViewed(null)}
           >
-            Back to current
+            {tr("Back to current")}
           </button>
         </div>
       ) : null}
@@ -214,7 +214,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       <DetailSection
         id="release"
         label="Release"
-        title="Release"
+        title={tr("Release")}
         icon={<Info />}
         actions={
           <Button size="xs" variant="secondary" onClick={() => setUpgradeOpen(true)}>
@@ -249,14 +249,14 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
           <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
             <span className="flex items-center gap-1.5">
               <GitCompare className="h-3.5 w-3.5" />
-              Select another revision to compare with revision {comparePick}.
+              {tr("Select another revision to compare with revision")} {comparePick}.
             </span>
             <button
               type="button"
               className="shrink-0 font-medium underline hover:no-underline"
               onClick={() => setComparePick(null)}
             >
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         ) : null}
@@ -298,7 +298,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
                       <span className={cn("badge-sm", HELM_STATUS_TONES[revision.status] ?? "status-unknown")}>
                         {revision.status}
                       </span>
-                      {isCurrent ? <span className="badge-sm status-healthy">Current</span> : null}
+                      {isCurrent ? <span className="badge-sm status-healthy">{tr("Current")}</span> : null}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-3 text-xs text-theme-text-tertiary">
                       <span title={revision.deployedAt ?? ""}>
@@ -325,8 +325,8 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
                         onClick={() => pickForCompare(revision.revision)}
                         title={
                           isComparePick
-                            ? "Selected for comparison — pick another revision"
-                            : "Select this revision, then another one, to diff them"
+                            ? tr("Selected for comparison — pick another revision")
+                            : tr("Select this revision, then another one, to diff them")
                         }
                       >
                         <GitCompare className="h-3.5 w-3.5" />
@@ -341,7 +341,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
                           title={`Roll back to revision ${revision.revision}`}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Rollback
+                          {tr("Rollback")}
                         </button>
                       ) : null}
                     </div>
@@ -354,7 +354,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       </DetailSection>
 
       {resources.length > 0 ? (
-        <DetailSection id="resources" label="Resources" title="Resources" icon={<Box />} count={resources.length}>
+        <DetailSection id="resources" label="Resources" title={tr("Resources")} icon={<Box />} count={resources.length}>
           <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
             {visibleResources.map((entry) => (
               <button
@@ -376,7 +376,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
           </div>
           {orderedResources.length > visibleResources.length ? (
             <div className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-              Showing the first {visibleResources.length} of {orderedResources.length} objects in this manifest.
+              {tr("Showing the first")} {visibleResources.length} {tr("of")} {orderedResources.length} {tr("objects in this manifest.")}
             </div>
           ) : null}
         </DetailSection>
@@ -461,7 +461,7 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
         <TextBlock text={shownManifest} empty="No rendered manifests are stored with this release." />
         {truncated ? (
           <div className="mt-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Values/manifests were cut short for display; the full text stays in the Secret.
+            {tr("Values/manifests were cut short for display; the full text stays in the Secret.")}
           </div>
         ) : null}
       </DetailSection>
@@ -496,16 +496,16 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
               </button>
             ))}
             <span className="ml-auto font-mono text-theme-text-tertiary">
-              A rev {comparePair?.left ?? "?"} · B rev {comparePair?.right ?? "?"}
+              {tr("A rev")} {comparePair?.left ?? "?"} {tr("· B rev")} {comparePair?.right ?? "?"}
             </span>
           </div>
           {compareLoading ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-xs text-theme-text-tertiary">
               <LoaderCircle className="h-4 w-4 animate-spin" />
-              Reading both revisions…
+              {tr("Reading both revisions…")}
             </div>
           ) : compareError ? (
-            <InlineError title="Could not load the revisions for comparison" message={compareError} />
+            <InlineError title={tr("Could not load the revisions for comparison")} message={compareError} />
           ) : compareData ? (
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-theme-border">
               <YamlDiffEditor
@@ -543,13 +543,11 @@ export function HelmReleaseOverview({ object, clusterId, onNavigate, onRefresh }
       >
         <div className="space-y-2 text-sm text-theme-text-secondary">
           <p>
-            That revision's stored manifest is re-applied to the cluster and recorded as a{" "}
-            <span className="font-medium text-theme-text-primary">new revision</span> — history stays
-            append-only, exactly like Helm.
+            {tr("That revision's stored manifest is re-applied to the cluster and recorded as a")}{" "}
+            <span className="font-medium text-theme-text-primary">{tr("new revision")}</span> {tr("— history stays append-only, exactly like Helm.")}
           </p>
           <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Nothing is deleted: the current revision's record and values remain in their Secrets and can be
-            rolled forward to again.
+            {tr("Nothing is deleted: the current revision's record and values remain in their Secrets and can be rolled forward to again.")}
           </p>
         </div>
       </Modal>

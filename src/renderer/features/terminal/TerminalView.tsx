@@ -15,6 +15,7 @@ import { toast } from "../../design-system/components/Toast";
 import { copyText } from "../../lib/clipboard";
 import { SHORTCUTS, matchesShortcut, terminalCopySpec } from "../../lib/shortcuts";
 import { isForcedLightTheme } from "../../lib/theme";
+import { tr } from "../../lib/i18n";
 
 const RADAR_TERMINAL_THEME = {
   background: "#0b1322",
@@ -1190,8 +1191,8 @@ export function TerminalView({
           <button
             type="button"
             className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-            title="Reconnect terminal"
-            aria-label="Reconnect terminal"
+            title={tr("Reconnect terminal")}
+            aria-label={tr("Reconnect terminal")}
             onClick={reconnect}
           >
             <RotateCw className="h-3 w-3" />
@@ -1200,8 +1201,8 @@ export function TerminalView({
         <button
           type="button"
           className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-          title="Search terminal"
-          aria-label="Search terminal"
+          title={tr("Search terminal")}
+          aria-label={tr("Search terminal")}
           onClick={() => setSearchOpen((value) => !value)}
         >
           <Search className="h-3 w-3" />
@@ -1210,8 +1211,8 @@ export function TerminalView({
           <button
             type="button"
             className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-            title="Close terminal"
-            aria-label="Close terminal"
+            title={tr("Close terminal")}
+            aria-label={tr("Close terminal")}
             onClick={onClose}
           >
             <X className="h-3 w-3" />
@@ -1233,14 +1234,14 @@ export function TerminalView({
                 }
                 if (event.key === "Escape") setSearchOpen(false);
               }}
-              placeholder="Find…"
-              aria-label="Find in terminal"
+              placeholder={tr("Find…")}
+              aria-label={tr("Find in terminal")}
               className="h-5 w-40 bg-transparent px-1 text-[length:var(--type-meta)] text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
             />
             <button
               type="button"
-              title="Previous match"
-              aria-label="Previous match"
+              title={tr("Previous match")}
+              aria-label={tr("Previous match")}
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => searchRef.current?.findPrevious(searchTerm)}
             >
@@ -1248,8 +1249,8 @@ export function TerminalView({
             </button>
             <button
               type="button"
-              title="Next match"
-              aria-label="Next match"
+              title={tr("Next match")}
+              aria-label={tr("Next match")}
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => searchRef.current?.findNext(searchTerm)}
             >
@@ -1257,8 +1258,8 @@ export function TerminalView({
             </button>
             <button
               type="button"
-              title="Close search"
-              aria-label="Close search"
+              title={tr("Close search")}
+              aria-label={tr("Close search")}
               className="rounded p-0.5 text-theme-text-tertiary hover:text-theme-text-primary"
               onClick={() => setSearchOpen(false)}
             >

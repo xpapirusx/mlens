@@ -17,6 +17,7 @@ import type {
   DebugPodRequest,
   DebugPodResult,
   DeleteResourceRequest,
+  DiscoveryProgress,
   ExecRequest,
   HelmCliInfo,
   HelmReleaseDetail,
@@ -123,6 +124,7 @@ const api: MlensApi = {
   resources: {
     discover: (clusterId, force, phase) =>
       ipcRenderer.invoke(IPC.resourcesDiscover, clusterId, force === true, phase ?? "full") as Promise<ResourceDiscoveryResult>,
+    onDiscoverProgress: (callback) => on<DiscoveryProgress>(IPC.resourcesDiscoverProgress, callback),
     list: (request: ListResourcesRequest) =>
       ipcRenderer.invoke(IPC.resourcesList, request) as Promise<ListResourcesResult>,
     get: (request: ResourceKey) => ipcRenderer.invoke(IPC.resourcesGet, request) as Promise<KubeObject>,

@@ -7,6 +7,7 @@ import { useCatalogStore } from "../../stores/catalog-store";
 import { StartPortForwardDialog } from "../port-forward/PortForwardDialog";
 import { AgeProperty, DetailSection, Property, PropertyList } from "./DetailSections";
 import { useServiceEndpointSlices, useServiceEndpointsDetail } from "./useDetailsData";
+import { tr } from "../../lib/i18n";
 
 interface ServiceOverviewProps {
   object: any;
@@ -122,17 +123,17 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
   return (
     <div className="flex flex-col gap-4">
       {type === "LoadBalancer" && lbIngress.length === 0 ? (
-        <Notice tone="warning" title="Load balancer pending">
-          The external IP/hostname has not been assigned yet. Check the Events tab for cloud-provider messages.
+        <Notice tone="warning" title={tr("Load balancer pending")}>
+          {tr("The external IP/hostname has not been assigned yet. Check the Events tab for cloud-provider messages.")}
         </Notice>
       ) : null}
       {!hasSelector && !isExternalName ? (
-        <Notice tone="info" title="No pod selector">
-          This Service has no selector — its endpoints must be managed manually or by an external controller.
+        <Notice tone="info" title={tr("No pod selector")}>
+          {tr("This Service has no selector — its endpoints must be managed manually or by an external controller.")}
         </Notice>
       ) : null}
 
-      <DetailSection title="Service" icon={<Network />}>
+      <DetailSection title={tr("Service")} icon={<Network />}>
         <PropertyList>
           <Property label="Type" value={type} />
           {/* Addresses read in the UI font; only identifiers stay monospace. */}
@@ -153,9 +154,9 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Ports" icon={<Network />} count={spec.ports?.length ?? 0}>
+      <DetailSection title={tr("Ports")} icon={<Network />} count={spec.ports?.length ?? 0}>
         {(spec.ports ?? []).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No ports.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("No ports.")}</div>
         ) : (
           <div className="space-y-2">
             {(spec.ports as any[]).map((port, index) => {
@@ -176,7 +177,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                           <span>→ {port.targetPort}</span>
                         ) : null}
                         {port.nodePort ? (
-                          <span className="badge-sm badge-structural font-mono">NodePort {port.nodePort}</span>
+                          <span className="badge-sm badge-structural font-mono">{tr("NodePort")} {port.nodePort}</span>
                         ) : null}
                       </span>
                     </div>
@@ -187,9 +188,9 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                         disabled={!canForward || busyPort === Number(port.port)}
                         title={
                           !targetPod
-                            ? "No ready pod endpoint to forward to"
+                            ? tr("No ready pod endpoint to forward to")
                             : protocol !== "TCP"
-                              ? "Port forwarding is TCP-only"
+                              ? tr("Port forwarding is TCP-only")
                               : `Forward ${remotePort} to a local port and open it in the browser`
                         }
                         className="inline-flex items-center gap-1 rounded bg-theme-elevated px-1.5 py-0.5 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary disabled:cursor-default disabled:opacity-50"
@@ -205,10 +206,10 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                         size="xs"
                         variant="ghost"
                         disabled={!canForward}
-                        title={canForward ? `Forward through ${targetPod}` : "No ready TCP endpoint"}
+                        title={canForward ? `Forward through ${targetPod}` : tr("No ready TCP endpoint")}
                         onClick={() => setDialogPort(remotePort)}
                       >
-                        Forward
+                        {tr("Forward")}
                       </Button>
                     </div>
                   </div>
@@ -219,7 +220,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
         )}
       </DetailSection>
 
-      <DetailSection title="Selector" icon={<ShieldCheck />}>
+      <DetailSection title={tr("Selector")} icon={<ShieldCheck />}>
         <div className="flex flex-wrap items-center gap-1">
           {Object.entries(spec.selector ?? {}).map(([key, value]) => (
             <span key={key} className="badge-sm status-neutral font-mono">
@@ -227,14 +228,14 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
             </span>
           ))}
           {!hasSelector ? (
-            <span className="text-xs text-theme-text-tertiary">No selector (external or headless).</span>
+            <span className="text-xs text-theme-text-tertiary">{tr("No selector (external or headless).")}</span>
           ) : (
             <button
               type="button"
               className="ml-2 text-[length:var(--type-meta)] text-accent-text hover:underline"
               onClick={() => onNavigate("Pod", "", namespace)}
             >
-              View pods in Related
+              {tr("View pods in Related")}
             </button>
           )}
         </div>
@@ -242,17 +243,17 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
 
       {!isExternalName ? (
         <DetailSection
-          title="EndpointSlices"
+          title={tr("EndpointSlices")}
           icon={<Network />}
           count={sliceData.views.length}
           defaultOpen={sliceData.views.length === 0}
         >
           {slices.loading && sliceData.views.length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">Loading EndpointSlices…</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("Loading EndpointSlices…")}</div>
           ) : slices.error ? (
-            <div className="text-xs text-theme-text-tertiary">EndpointSlice inventory unavailable: {slices.error}</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("EndpointSlice inventory unavailable:")} {slices.error}</div>
           ) : sliceData.views.length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">No EndpointSlices found for this Service.</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("No EndpointSlices found for this Service.")}</div>
           ) : (
             <div className="space-y-2">
               {sliceData.views.map((slice) => (
@@ -269,14 +270,14 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                         {slice.name}
                       </div>
                       <div className="mt-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                        {slice.addressType} address type
+                        {slice.addressType} {tr("address type")}
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                       <span className={`badge-sm ${sliceTone(slice.ready, slice.total)}`}>
-                        {slice.ready}/{slice.total} ready
+                        {slice.ready}/{slice.total} {tr("ready")}
                       </span>
-                      <span className="badge-sm status-neutral">{slice.addresses} addresses</span>
+                      <span className="badge-sm status-neutral">{slice.addresses} {tr("addresses")}</span>
                     </div>
                   </div>
                 </button>
@@ -287,16 +288,16 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
           {showLegacyEndpoints ? (
             <div className="mt-3 space-y-2">
               <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                Endpoints addresses
+                {tr("Endpoints addresses")}
               </div>
               {endpoints.loading && !endpoints.exists && !endpoints.error ? (
-                <div className="text-xs text-theme-text-tertiary">Loading endpoints…</div>
+                <div className="text-xs text-theme-text-tertiary">{tr("Loading endpoints…")}</div>
               ) : endpoints.error ? (
-                <div className="text-xs text-theme-text-tertiary">Endpoints unavailable: {endpoints.error}</div>
+                <div className="text-xs text-theme-text-tertiary">{tr("Endpoints unavailable:")} {endpoints.error}</div>
               ) : !endpoints.exists ? (
-                <div className="text-xs text-theme-text-tertiary">No Endpoints object exists for this Service.</div>
+                <div className="text-xs text-theme-text-tertiary">{tr("No Endpoints object exists for this Service.")}</div>
               ) : endpoints.ready.length === 0 && endpoints.notReady.length === 0 ? (
-                <div className="text-xs text-theme-text-tertiary">No addresses are registered for this Service.</div>
+                <div className="text-xs text-theme-text-tertiary">{tr("No addresses are registered for this Service.")}</div>
               ) : (
                 <>
                   <div className="flex flex-wrap gap-1">
@@ -312,7 +313,7 @@ export function ServiceOverview({ object, clusterId, onNavigate }: ServiceOvervi
                     ))}
                   </div>
                   <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                    {endpoints.ready.length} ready
+                    {endpoints.ready.length} {tr("ready")}
                     {endpoints.notReady.length > 0 ? ` · ${endpoints.notReady.length} not ready` : ""}
                   </div>
                 </>

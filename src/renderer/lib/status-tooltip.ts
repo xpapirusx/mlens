@@ -47,6 +47,9 @@ export function clearStatusTooltipCache(clusterId?: ClusterId): void {
   for (const key of [...cache.keys()]) {
     if (key.startsWith(prefix)) cache.delete(key);
   }
+  for (const key of [...inflight.keys()]) {
+    if (key.startsWith(prefix)) inflight.delete(key);
+  }
 }
 
 export function truncateStatusText(text: string, limit = DETAIL_LIMIT): string {

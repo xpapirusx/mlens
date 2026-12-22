@@ -47,6 +47,12 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   ink alpha; the active kind row keeps the accent tint and renders its label
   in medium weight; the Favorites separator is the blend-mode
   `.hairline-blend` line, which adapts to themed sidebar backgrounds.
+  Discovery state is a compact indicator next to the cluster version in that
+  header, never a banner in the sidebar body: while discovery runs it is an
+  animated spinner with the live percentage from main (`resourcesDiscoverProgress`),
+  and a partial/failed discovery is an amber/red exclamation icon. Hovering or
+  clicking the icon opens a tooltip-style popover with the failing requests and
+  buttons for smaller/larger text, Copy, Retry discovery and Close.
 
 - Cluster tabs (open clusters) and editor tabs (open resources) are separate
   rows. **Settings → Layout & position → Cluster tabs position** keeps the strip above the
@@ -93,10 +99,14 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   chevron is flipped only here. Modern keeps the current per-pane tab strips inside the details
   pane and the restore tray above the dock.
   The table
-  toolbar (Create, Search, live status, filters) spans the full content width;
-  the editor area starts **under it**, aligned with the table header. It holds
-  1–4 panes (2×2 max), each with its own VS Code-like tab strip (hidden in
-  Classic, where the top strip replaces it):
+  toolbar (Create, Reload data, Search, live status, filters) spans the full
+  content width; the editor area is a root-level **overlay** (absolute
+  right-hand card with its own shadow) that paints **above both the toolbar and
+  the table** rather than shrinking them — resizing the card never reflows
+  Create / Reload data / the table or the footer (`loaded … · Live`), and the
+  toolbar/table stay at full width underneath. It holds 1–4 panes (2×2 max),
+  each with its own VS Code-like tab strip (hidden in Classic, where the top
+  strip replaces it):
   drag to reorder, drop onto another pane to move a tab, middle-click or the
   context menu to close (Close/Close others/Close to the right), Split right /
   Split down, and an overflow menu with every tab plus split actions. Tabs use
@@ -238,11 +248,20 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   (Editor, Terminal, Logs) and **Cluster** (Clusters, Kubeconfig sources,
   Helm, Proxy, PATH, My permissions) plus About. Group labels disappear while
   the page filter is active; instead of an ellipsis, nav labels wrap so a long
-  localized name is never unrecoverable. **Accessibility** holds the app-level
-  reduce-motion, larger-targets, underline-links and high-contrast flags.
+  localized name is never unrecoverable. **Appearance** starts with the
+  **Language** choice (`settings.language`: English default, Russian): the
+  renderer dictionary (`lib/i18n.ts` + `lib/i18n-ru.ts`) translates settings,
+  tooltips, dialogs and shell chrome, never Kubernetes object data; missing
+  entries fall back to English and `AppShell` marks `<html lang>`. **Accessibility**
+  holds the app-level reduce-motion, larger-targets, underline-links and
+  high-contrast flags.
   **Shortcuts** records a new combo per command, flags duplicates, and resets
   one or all; the stored map is `settings.shortcutOverrides` and an empty value
-  unassigns the command. Rows live in a `Card` (rounded
+  unassigns the command. **Data** holds auto-refresh, Live watches, Reduce API
+  load and **Gzip API responses**; while gzip is on, a stacked **Gzip request
+  types** field shows checkboxes for Discovery, Lists & counts, Details &
+  checks, Metrics and Mutations (`settings.kubeGzipKinds`, all on by default).
+  Rows live in a `Card` (rounded
   surface, `divide-y`); `Field` is one row — label and hint on the left, control
   on the right, or `layout="stack"` when the control is a multi-card choice that
   needs the full width. Choices where each option deserves a description —
@@ -264,9 +283,18 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   sets `color-scheme` from the chosen palette so ANSI `light-dark()` colours
   stay readable. Logs are Pod-only.
 
-- Dock: the **Terminal +** control always sits on the **right** of the header,
-  after the tabs — including when every tab is closed (the empty `flex-1` tab
-  strip keeps it there). Clicking it opens a local shell in the active context;
+- Dock: the **Terminal +** launcher sits on the **left** of the header by
+  default, before the tabs, including when every tab is closed. **Settings →
+  Terminal → Terminal button position** (`settings.dockLauncherPosition`) offers
+  three placements: `left` — always before the tabs (default); `tabs-end` — right
+  after the last tab (the tab strip sizes to its tabs and the launcher moves with
+  them, with the remaining free space before the window controls); `right` —
+  always pinned before maximize/collapse, restoring the earlier arrangement.
+  With no tabs it is the labelled Terminal split control; once any YAML, terminal
+  or log tab is open it collapses to a compact **+** plus the adjacent **▾**
+  menu in every position (tabs still scroll/drag normally). Clicking
+  **Terminal +** or the compact **+** opens a local shell in the active context
+  immediately;
   the adjacent chevron menu plus `⌘⇧T` open Pod exec and Create-from-YAML (any
   connected cluster, namespace, pod exec, container, shell). Keep the one-click
   plus behaviour. Dock tabs (terminals, YAML and Pod logs) are **draggable**:
@@ -286,19 +314,21 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   dialogs allow text selection.
 
 - The status-bar `mLens vX.Y.Z` label is a button with a **tooltip** (version plus
-  "open the changelog and the feature FAQ"): it opens `ChangelogDialog`
+  "open the changelog and the FAQ"): it opens `ChangelogDialog`
   with four tabs — **Changelog** (full `../../CHANGELOG.md`), **Changelog (EN)**
-  (recent `../../CHANGELOG.en.md` highlights), **Features** (`../../FEATURES.md`, Russian
-  newcomer FAQ) and **Features (EN)** (`../../FEATURES_ENG.md`). The minimal
+  (recent `../../CHANGELOG.en.md` highlights), **FAQ** (`../../FAQ.md`, Russian
+  newcomer FAQ) and **FAQ (EN)** (`../../FAQ.en.md`). The minimal
   Markdown renderer keeps the `current` badge, Close/X/Escape and only the
   active list scrolls; the tab strip is outside that scroll region and must not
   be positioned with negative margins (it overlapped the text). The renderer
   understands `## ` headings, `- ` bullets and inline `**bold**`/`` `code` `` only —
   the FAQ uses those three, never `###`, tables or links. Every
   user-facing batch must update `../../CHANGELOG.md`, `../../CHANGELOG.en.md`,
-  `../../FEATURES.md` and `../../FEATURES_ENG.md` when a capability changes, and the README
+  `../../FAQ.md` and `../../FAQ.en.md` when a capability changes, and the README
   highlights; keep the version in the shipped changelogs in sync with
-  `package.json`. Never replace it with a dead "About" line.
+  `package.json`. Never replace it with a dead "About" line. Settings → **About**
+  also offers **Release notes & FAQ**, which closes Settings and opens the same
+  `ChangelogDialog` (so the version click does not need to be discovered).
 - The native **File / Edit / View / Help** menu also drives the renderer through
   `app:menu-command`: Add Clusters, Settings (⌘,), Command Palette (⌘K), Toggle
   Sidebar, Changelog, Third-party notices, Kubernetes docs and About. Keep the

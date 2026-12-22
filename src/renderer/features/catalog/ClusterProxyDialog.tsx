@@ -6,6 +6,7 @@ import { Button } from "../../design-system/components/Button";
 import { Field, Select, Switch, TextInput } from "../../design-system/components/Form";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 type ModeChoice = "inherit" | ProxyMode;
 
@@ -72,7 +73,7 @@ export function ClusterProxyDialog({
       onClose={onClose}
       width={620}
       title={`Proxy · ${cluster.name}`}
-      subtitle="Per-cluster override of Settings → Proxy"
+      subtitle={tr("Per-cluster override of Settings → Proxy")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -100,7 +101,7 @@ export function ClusterProxyDialog({
           <Field label="Proxy URL" hint="http://, https:// or socks5://. Credentials may be included.">
             <TextInput
               value={url}
-              placeholder="http://proxy.example:3128"
+              placeholder={tr("http://proxy.example:3128")}
               spellCheck={false}
               onChange={(event) => setUrl(event.target.value)}
               className="w-80 font-mono"

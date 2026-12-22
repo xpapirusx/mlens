@@ -3,6 +3,7 @@ import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 interface Delta {
   set: Record<string, string>;
@@ -199,7 +200,7 @@ export function LabelsAnnotationsDialog({
         <div className="space-y-3">
           <div>
             <label className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="labels-editor">
-              Labels
+              {tr("Labels")}
             </label>
             <textarea
               id="labels-editor"
@@ -207,13 +208,13 @@ export function LabelsAnnotationsDialog({
               onChange={(event) => setLabels(event.target.value)}
               spellCheck={false}
               aria-invalid={labelsParsed.invalid.length > 0}
-              placeholder={"app=web\n-tier=frontend\n# -legacy-key removes it"}
+              placeholder={tr("app=web -tier=frontend # -legacy-key removes it")}
               className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
           </div>
           <div>
             <label className="mb-1 block text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary" htmlFor="annotations-editor">
-              Annotations
+              {tr("Annotations")}
             </label>
             <textarea
               id="annotations-editor"
@@ -221,13 +222,13 @@ export function LabelsAnnotationsDialog({
               onChange={(event) => setAnnotations(event.target.value)}
               spellCheck={false}
               aria-invalid={annotationsParsed.invalid.length > 0}
-              placeholder={"cluster.x-k8s.io/delete-machine=true\niReallyWantDeleteThis=true"}
+              placeholder={tr("cluster.x-k8s.io/delete-machine=true iReallyWantDeleteThis=true")}
               className="h-40 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
             />
           </div>
           {invalidLines.length > 0 ? (
             <div className="rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] text-status-warning">
-              <div className="font-medium">These lines are not valid — fix or remove them before applying:</div>
+              <div className="font-medium">{tr("These lines are not valid — fix or remove them before applying:")}</div>
               <ul className="mt-1 space-y-0.5 font-mono">
                 {invalidLines.map((line, index) => (
                   <li key={`${index}-${line}`} className="break-all">
@@ -237,12 +238,12 @@ export function LabelsAnnotationsDialog({
               </ul>
             </div>
           ) : null}
-          {!patch ? <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">Nothing to change yet.</div> : null}
+          {!patch ? <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("Nothing to change yet.")}</div> : null}
         </div>
       ) : (
         <div className="space-y-2 text-sm text-theme-text-secondary">
           <p>
-            Update <span className="font-medium text-theme-text-primary">{target}</span>
+            {tr("Update")} <span className="font-medium text-theme-text-primary">{target}</span>
             {object.namespace ? ` in ${object.namespace}` : ""}?
           </p>
           <ul className="space-y-1 rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary">
@@ -251,7 +252,7 @@ export function LabelsAnnotationsDialog({
             ))}
           </ul>
           <p className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-            Existing keys not listed above stay untouched. Removed keys disappear from the object.
+            {tr("Existing keys not listed above stay untouched. Removed keys disappear from the object.")}
           </p>
         </div>
       )}

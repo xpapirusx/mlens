@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { editorLayout, useSessionStore, type EditorPaneState, type EditorState } from "../../stores/session-store";
 import { cn } from "../../lib/cn";
 import { EditorPane } from "./EditorPane";
+import { tr } from "../../lib/i18n";
 
 const DEFAULT_WIDTH = 560;
 /** Keep at least this much of the resource table visible while resizing. */
@@ -11,11 +12,12 @@ const EDITOR_ENTER_MS = 150;
 const EDITOR_LEAVE_DOWN_MS = 150;
 
 /**
- * VS Code-like editor area: a resizable column beside the resource table,
- * starting under the table toolbar (Create / Search / live status). It hosts
- * one to four panes (2×2 grid); each pane keeps its own tabs, active resource
- * and history. The area can be expanded over the table, minimized to the
- * details pill and split right/down.
+ * VS Code-like editor area: a resizable card OVER the resource table, starting
+ * under the table toolbar (Create / Search / live status). It overlays the
+ * table rather than shrinking it, so resizing never reflows the table/toolbar/
+ * footer. It hosts one to four panes (2×2 grid); each pane keeps its own tabs,
+ * active resource and history. The area can be expanded over the table,
+ * minimized to the details pill and split right/down.
  */
 export const EditorArea = memo(function EditorArea({
   clusterId,
@@ -195,7 +197,10 @@ export const EditorArea = memo(function EditorArea({
             ? "translate-y-full opacity-0"
             : "translate-x-full opacity-0",
         (!shown || folding) && "pointer-events-none",
-        expanded ? "absolute inset-y-0 right-0 z-30" : "relative",
+        // Always overlay the resource table instead of shrinking it: resizing
+        // the card must never reflow the table toolbar or footer ("loaded … /
+        // live watch") underneath.
+        "absolute inset-y-0 right-0 z-30",
         resizing && "select-none",
       )}
       style={{
@@ -209,12 +214,12 @@ export const EditorArea = memo(function EditorArea({
               : `${EDITOR_LEAVE_DOWN_MS}ms`,
         transitionTimingFunction: shown ? "ease-out" : "ease-in",
       }}
-      aria-label="Resource editor"
+      aria-label={tr("Resource editor")}
     >
       <div
         role="separator"
         aria-orientation="vertical"
-        title="Resize the editor area"
+        title={tr("Resize the editor area")}
         className={cn(
           "absolute inset-y-0 left-0 z-30 w-1.5 cursor-col-resize hover:bg-skyhook-500/50",
           resizing && "bg-skyhook-500/50",

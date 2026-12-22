@@ -4,6 +4,7 @@ import { useSessionStore, type EditorPaneState } from "../../stores/session-stor
 import { getKindIcon } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
+import { tr } from "../../lib/i18n";
 
 const EMPTY_PANES: EditorPaneState[] = [];
 
@@ -45,21 +46,23 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
       <button
         type="button"
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-        title={`Restore the editor area (${shortcutText(SHORTCUTS.editorArea)})`}
-        aria-label="Restore the editor area"
+        title={tr("Restore the editor area ({shortcut})", {
+          shortcut: shortcutText(SHORTCUTS.editorArea),
+        })}
+        aria-label={tr("Restore the editor area")}
         onClick={() => restoreDetails(clusterId)}
       >
         <ChevronUp className="h-3 w-3" />
       </button>
       <span className="shrink-0 pr-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-        {entries.length} open
+        {entries.length} {tr("open")}
       </span>
       {entries.length > 1 ? (
         <button
           type="button"
           className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-theme-border text-status-error transition-colors hover:border-status-error-border hover:bg-status-error-bg focus-ring"
-          title="Close all open resources"
-          aria-label="Close all open resources"
+          title={tr("Close all open resources")}
+          aria-label={tr("Close all open resources")}
           onClick={closeAll}
         >
           <CircleX className="h-3 w-3" />
@@ -88,7 +91,7 @@ export function EditorTray({ clusterId }: { clusterId: string }) {
               <button
                 type="button"
                 className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/traytab:opacity-70"
-                title="Close tab"
+                title={tr("Close tab")}
                 aria-label={`Close ${tab.kind}/${tab.name}`}
                 onClick={() => closePaneTab(clusterId, pane.id, tab)}
               >

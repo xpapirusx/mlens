@@ -7,6 +7,7 @@ import { cn } from "../../lib/cn";
 import { DetailSection, Property, PropertyList } from "./DetailSections";
 import { RulePreviewLine } from "./PermissionsSection";
 import { useRbacSubject } from "./useRbac";
+import { tr } from "../../lib/i18n";
 
 /**
  * Radar's Access Control overview sections: what a ServiceAccount can do, who
@@ -120,7 +121,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
   return (
     <div className="space-y-1.5 rounded-md border border-theme-border-subtle bg-theme-base px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Verbs</span>
+        <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("Verbs")}</span>
         {(rule.verbs ?? []).map((verb) => (
           <span key={verb} className={cn("badge-sm", rbacVerbClass(verb))}>
             {verb}
@@ -140,7 +141,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
       </div>
       {!isNonResource && groups.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">API groups</span>
+          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("API groups")}</span>
           {groups.map((group) => (
             <ResourceChip key={group} className="status-unknown">
               {group === "" ? "core" : group}
@@ -150,7 +151,7 @@ function RuleCard({ rule }: { rule: RbacPolicyRule }) {
       ) : null}
       {names.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Names</span>
+          <span className="w-24 shrink-0 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("Names")}</span>
           {names.map((entry) => (
             <ResourceChip key={entry} className="status-neutral">
               {entry}
@@ -203,9 +204,9 @@ function BindingRow({
           {binding.roleRef.name}
         </button>
         {binding.roleRef.kind === "ClusterRole" && binding.kind === "RoleBinding" && binding.namespace ? (
-          <span className="badge-sm status-unknown">scoped to {binding.namespace}</span>
+          <span className="badge-sm status-unknown">{tr("scoped to")} {binding.namespace}</span>
         ) : null}
-        {inherited ? <span className="text-[length:var(--type-meta)] italic text-theme-text-tertiary">inherited</span> : null}
+        {inherited ? <span className="text-[length:var(--type-meta)] italic text-theme-text-tertiary">{tr("inherited")}</span> : null}
       </div>
       {subjects.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
@@ -218,7 +219,7 @@ function BindingRow({
                 title={`Open ServiceAccount ${subject.namespace}/${subject.name}`}
                 onClick={() => onNavigate("ServiceAccount", subject.name, subject.namespace ?? binding.namespace)}
               >
-                sa:{subject.name}
+                {tr("sa:")}{subject.name}
               </button>
             ) : (
               <span
@@ -232,7 +233,7 @@ function BindingRow({
             ),
           )}
           {subjects.length > 6 ? (
-            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{subjects.length - 6} more</span>
+            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{subjects.length - 6} {tr("more")}</span>
           ) : null}
         </div>
       ) : null}
@@ -260,14 +261,14 @@ export function ServiceAccountRbacSections({
 
   if (loading) {
     return (
-      <DetailSection title="Permissions" icon={<Shield />} defaultOpen={false}>
-        <div className="text-xs text-theme-text-tertiary">Loading RBAC graph…</div>
+      <DetailSection title={tr("Permissions")} icon={<Shield />} defaultOpen={false}>
+        <div className="text-xs text-theme-text-tertiary">{tr("Loading RBAC graph…")}</div>
       </DetailSection>
     );
   }
   if (error) {
     return (
-      <DetailSection title="Permissions" icon={<Shield />} defaultOpen={false}>
+      <DetailSection title={tr("Permissions")} icon={<Shield />} defaultOpen={false}>
         <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden ? "You don't have permission to view RBAC bindings here." : `Could not load RBAC data: ${error}`}
         </div>
@@ -283,7 +284,7 @@ export function ServiceAccountRbacSections({
     <>
       {blast.length > 0 ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
-          <div className="font-medium">Permissive grant detected</div>
+          <div className="font-medium">{tr("Permissive grant detected")}</div>
           <ul className="mt-1.5 space-y-1 text-xs">
             {blast.map((reason, index) => (
               <li key={index}>
@@ -297,10 +298,10 @@ export function ServiceAccountRbacSections({
         </div>
       ) : null}
 
-      <DetailSection title="Direct bindings" icon={<Shield />} count={data.direct.length}>
+      <DetailSection title={tr("Direct bindings")} icon={<Shield />} count={data.direct.length}>
         {data.direct.length === 0 ? (
           <div className="text-xs text-theme-text-tertiary">
-            No bindings reference this ServiceAccount directly. Its permissions, if any, come from group membership.
+            {tr("No bindings reference this ServiceAccount directly. Its permissions, if any, come from group membership.")}
           </div>
         ) : (
           <div className="space-y-1.5">
@@ -343,14 +344,14 @@ export function ServiceAccountRbacSections({
       <DetailSection
         id="effective-permissions"
         label="Effective permissions"
-        title={`Effective permissions${data.truncated ? " (truncated)" : ""}`}
+        title={`Effective permissions${data.truncated ? tr("(truncated)") : ""}`}
         icon={<Eye />}
         defaultOpen={false}
         count={data.flat.length}
       >
         {data.truncated ? (
           <div className="mb-2 text-[length:var(--type-meta)] text-status-orange">
-            The rule list is capped; this is a partial view of the grant.
+            {tr("The rule list is capped; this is a partial view of the grant.")}
           </div>
         ) : null}
         <div className="space-y-1.5">
@@ -358,17 +359,17 @@ export function ServiceAccountRbacSections({
             <RulePreviewLine key={index} rule={rule} />
           ))}
           {data.flat.length > 50 ? (
-            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{data.flat.length - 50} more rules</div>
+            <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">+{data.flat.length - 50} {tr("more rules")}</div>
           ) : null}
         </div>
       </DetailSection>
 
-      <DetailSection title="Used by Pods" icon={<Box />} count={pods.length} defaultOpen={pods.length > 0}>
+      <DetailSection title={tr("Used by Pods")} icon={<Box />} count={pods.length} defaultOpen={pods.length > 0}>
         {podsError ? (
-          <div className="text-xs text-theme-text-tertiary">Pod list unavailable: {podsError}</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("Pod list unavailable:")} {podsError}</div>
         ) : pods.length === 0 ? (
           <div className="text-xs text-theme-text-tertiary">
-            No Pods are currently running as this ServiceAccount.
+            {tr("No Pods are currently running as this ServiceAccount.")}
           </div>
         ) : (
           <div className="space-y-0.5">
@@ -415,17 +416,16 @@ export function RoleRbacSections({ object }: { object: AnyObject }) {
     <>
       {hasWildcard ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
-          <div className="font-medium">Wildcard permissions</div>
+          <div className="font-medium">{tr("Wildcard permissions")}</div>
           <div className="mt-1 text-xs">
-            This role grants at least one <span className="inline-code">*</span> — anything bound to it can act on
-            every listed resource.
+            {tr("This role grants at least one")} <span className="inline-code">*</span> {tr("— anything bound to it can act on every listed resource.")}
           </div>
         </div>
       ) : null}
 
-      <DetailSection title="Rules" icon={<Shield />} count={rules.length}>
+      <DetailSection title={tr("Rules")} icon={<Shield />} count={rules.length}>
         {rules.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No rules defined.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("No rules defined.")}</div>
         ) : (
           <div className="space-y-2">
             {rules.map((rule, index) => (
@@ -436,18 +436,18 @@ export function RoleRbacSections({ object }: { object: AnyObject }) {
       </DetailSection>
 
       {aggregation.length > 0 ? (
-        <DetailSection title="Aggregation rule" icon={<Users />} defaultOpen={false} count={aggregation.length}>
+        <DetailSection title={tr("Aggregation rule")} icon={<Users />} defaultOpen={false} count={aggregation.length}>
           <div className="space-y-2">
             {aggregation.map((selector: any, index: number) => (
               <div key={index} className="flex flex-wrap items-center gap-1 text-xs">
-                <span className="text-theme-text-tertiary">Match labels:</span>
+                <span className="text-theme-text-tertiary">{tr("Match labels:")}</span>
                 {Object.entries((selector?.matchLabels ?? {}) as Record<string, string>).map(([key, value]) => (
                   <span key={key} className="badge-sm status-unknown font-mono">
                     {key}={value}
                   </span>
                 ))}
                 {Object.keys(selector?.matchLabels ?? {}).length === 0 ? (
-                  <span className="text-theme-text-tertiary">No labels specified</span>
+                  <span className="text-theme-text-tertiary">{tr("No labels specified")}</span>
                 ) : null}
               </div>
             ))}
@@ -475,14 +475,14 @@ export function RoleBindingsSection({
 
   if (loading) {
     return (
-      <DetailSection title="Bindings" icon={<Users />} defaultOpen={false}>
-        <div className="text-xs text-theme-text-tertiary">Loading bindings…</div>
+      <DetailSection title={tr("Bindings")} icon={<Users />} defaultOpen={false}>
+        <div className="text-xs text-theme-text-tertiary">{tr("Loading bindings…")}</div>
       </DetailSection>
     );
   }
   if (error) {
     return (
-      <DetailSection title="Bindings" icon={<Users />} defaultOpen={false}>
+      <DetailSection title={tr("Bindings")} icon={<Users />} defaultOpen={false}>
         <div className={forbidden ? "text-xs text-theme-text-tertiary" : "text-xs text-status-error"}>
           {forbidden ? "You don't have permission to view bindings." : `Could not load bindings: ${error}`}
         </div>
@@ -492,10 +492,10 @@ export function RoleBindingsSection({
   if (!data) return null;
 
   return (
-    <DetailSection title="Bindings" icon={<Users />} count={data.bindings.length}>
+    <DetailSection title={tr("Bindings")} icon={<Users />} count={data.bindings.length}>
       {data.bindings.length === 0 ? (
         <div className="text-xs text-theme-text-tertiary">
-          No bindings reference this role. It grants no effective permissions.
+          {tr("No bindings reference this role. It grants no effective permissions.")}
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -543,29 +543,29 @@ export function RoleBindingRbacSections({
     <>
       {subjects.length === 0 ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
-          <div className="font-medium">No subjects</div>
+          <div className="font-medium">{tr("No subjects")}</div>
           <div className="mt-1 text-xs">
-            This binding has no subjects — it has no effect until subjects are added.
+            {tr("This binding has no subjects — it has no effect until subjects are added.")}
           </div>
         </div>
       ) : null}
 
       {wideGroup ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
-          <div className="font-medium">Wide grant: {wideGroup.name}</div>
+          <div className="font-medium">{tr("Wide grant:")} {wideGroup.name}</div>
           <div className="mt-1 text-xs">
-            This binding grants {roleRef.kind} “{roleRef.name}” to {WIDE_GROUPS[wideGroup.name ?? ""]}.
+            {tr("This binding grants")} {roleRef.kind} “{roleRef.name}{tr("” to")} {WIDE_GROUPS[wideGroup.name ?? ""]}.
           </div>
         </div>
       ) : null}
 
       {isClusterScoped ? (
         <div className="rounded-lg border border-status-info-border bg-status-info-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-info">
-          A ClusterRoleBinding grants permissions across all namespaces.
+          {tr("A ClusterRoleBinding grants permissions across all namespaces.")}
         </div>
       ) : null}
 
-      <DetailSection title="Role reference" icon={<Shield />}>
+      <DetailSection title={tr("Role reference")} icon={<Shield />}>
         <PropertyList>
           <Property
             label="Kind"
@@ -602,21 +602,21 @@ export function RoleBindingRbacSections({
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Rules granted" icon={<Eye />} defaultOpen={false}>
+      <DetailSection title={tr("Rules granted")} icon={<Eye />} defaultOpen={false}>
         {loading ? (
-          <div className="text-xs text-theme-text-tertiary">Loading rules…</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("Loading rules…")}</div>
         ) : forbidden ? (
           <div className="text-xs text-theme-text-tertiary">
-            Access denied reading referenced role “{roleRef.name}”.
+            {tr("Access denied reading referenced role “")}{roleRef.name}”.
           </div>
         ) : error ? (
-          <div className="text-xs text-status-error">Could not resolve referenced role: {error}</div>
+          <div className="text-xs text-status-error">{tr("Could not resolve referenced role:")} {error}</div>
         ) : data?.roleMissing ? (
           <div className="text-xs text-theme-text-tertiary">
-            Could not resolve referenced role “{roleRef.name}” — it may not exist (orphan binding) or be unavailable.
+            {tr("Could not resolve referenced role “")}{roleRef.name}{tr("” — it may not exist (orphan binding) or be unavailable.")}
           </div>
         ) : (data?.rules ?? []).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">The referenced role has no rules.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("The referenced role has no rules.")}</div>
         ) : (
           <div className="space-y-1.5">
             {(data?.rules ?? []).map((rule, index) => (
@@ -626,9 +626,9 @@ export function RoleBindingRbacSections({
         )}
       </DetailSection>
 
-      <DetailSection title="Subjects" icon={<Users />} count={subjects.length}>
+      <DetailSection title={tr("Subjects")} icon={<Users />} count={subjects.length}>
         {subjects.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No subjects.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("No subjects.")}</div>
         ) : (
           <div className="space-y-1.5">
             {subjects.map((subject, index) => {
@@ -659,9 +659,9 @@ export function RoleBindingRbacSections({
                   ) : (
                     <span className="truncate font-medium text-theme-text-primary">{subject.name}</span>
                   )}
-                  {wide ? <span className="badge-sm status-degraded">wide</span> : null}
+                  {wide ? <span className="badge-sm status-degraded">{tr("wide")}</span> : null}
                   <span className="ml-auto font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
-                    Namespace: {subject.namespace ?? "–"}
+                    {tr("Namespace:")} {subject.namespace ?? "–"}
                   </span>
                 </div>
               );
@@ -686,7 +686,7 @@ export function ServiceAccountExtras({ object }: { object: AnyObject }) {
 
   return (
     <>
-      <DetailSection title="Configuration" icon={<Cloud />} defaultOpen={false}>
+      <DetailSection title={tr("Configuration")} icon={<Cloud />} defaultOpen={false}>
         <PropertyList>
           <Property
             label="Automount token"
@@ -703,7 +703,7 @@ export function ServiceAccountExtras({ object }: { object: AnyObject }) {
       </DetailSection>
 
       {workloadIdentity.length > 0 ? (
-        <DetailSection title="Workload identity" icon={<Cloud />} defaultOpen={false} count={workloadIdentity.length}>
+        <DetailSection title={tr("Workload identity")} icon={<Cloud />} defaultOpen={false} count={workloadIdentity.length}>
           <PropertyList>
             {workloadIdentity.map((entry) => (
               <Property key={entry.key} label={entry.label} value={annotations[entry.key]} mono />
@@ -713,7 +713,7 @@ export function ServiceAccountExtras({ object }: { object: AnyObject }) {
       ) : null}
 
       {secrets.length > 0 ? (
-        <DetailSection title="Secrets" icon={<Key />} defaultOpen={false} count={secrets.length}>
+        <DetailSection title={tr("Secrets")} icon={<Key />} defaultOpen={false} count={secrets.length}>
           <PropertyList>
             {secrets.map((secret) => (
               <Property key={secret.name} label="Secret" value={secret.name ?? "–"} mono />
@@ -724,7 +724,7 @@ export function ServiceAccountExtras({ object }: { object: AnyObject }) {
 
       {pullSecrets.length > 0 ? (
         <DetailSection
-          title="Image pull secrets"
+          title={tr("Image pull secrets")}
           icon={<Key />}
           defaultOpen={false}
           count={pullSecrets.length}

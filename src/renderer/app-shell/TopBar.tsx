@@ -6,6 +6,7 @@ import { Tooltip } from "../design-system/components/Tooltip";
 import { api } from "../lib/api";
 import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
 import { themeToggle, useEffectiveDark } from "../lib/theme";
+import { tr } from "../lib/i18n";
 
 const isMac = window.mlens.platform === "darwin";
 
@@ -34,6 +35,7 @@ export function TopBar({
     if (!settings) return;
     void updateSettings({ colorTheme: "radar", theme: nextTheme.mode });
   };
+  const themeLabel = tr(nextTheme.label);
 
   return (
     <header
@@ -53,13 +55,13 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenPalette}
-          aria-label="Open command palette"
+          aria-label={tr("Open command palette")}
           aria-keyshortcuts="Meta+K Control+K"
-          title={`Command palette (${shortcutText(SHORTCUTS.palette)})`}
+          title={tr("Command palette ({shortcut})", { shortcut: shortcutText(SHORTCUTS.palette) })}
           className="app-no-drag flex h-7 w-full max-w-md items-center gap-2 rounded-lg border border-theme-border bg-theme-surface px-2.5 text-left text-[length:var(--type-meta)] text-theme-text-tertiary transition-colors hover:border-theme-border-light hover:bg-theme-elevated focus-ring"
         >
           <Command className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="flex-1 truncate">Search clusters, resources and actions…</span>
+          <span className="flex-1 truncate">{tr("Search clusters, resources and actions…")}</span>
           <span className="kbd" aria-hidden="true">{shortcutText(SHORTCUTS.palette)}</span>
         </button>
       </div>
@@ -70,8 +72,8 @@ export function TopBar({
             type="button"
             className="shell-icon-button"
             onClick={onOpenPortForwards}
-            title="Port forwards"
-            aria-label="Port forwards"
+            title={tr("Port forwards")}
+            aria-label={tr("Port forwards")}
           >
             <Plug className="h-4 w-4" />
           </button>
@@ -81,25 +83,25 @@ export function TopBar({
             type="button"
             className="shell-icon-button"
             onClick={onOpenShortcuts}
-            title="Keyboard shortcuts (?)"
-            aria-label="Keyboard shortcuts"
+            title={tr("Keyboard shortcuts (?)")}
+            aria-label={tr("Keyboard shortcuts")}
           >
             <Keyboard className="h-4 w-4" />
           </button>
         </Tooltip>
-        <Tooltip content={nextTheme.label}>
+        <Tooltip content={themeLabel}>
           <button
             type="button"
             className="shell-icon-button"
             onClick={toggleTheme}
-            title={nextTheme.label}
-            aria-label={nextTheme.label}
+            title={themeLabel}
+            aria-label={themeLabel}
           >
             {effectiveDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </Tooltip>
-        <Tooltip content={`Settings (${shortcutText(SHORTCUTS.settings)})`}>
-          <button type="button" className="shell-icon-button" onClick={() => openSettings(true)} title="Settings" aria-label="Settings">
+        <Tooltip content={tr("Settings ({shortcut})", { shortcut: shortcutText(SHORTCUTS.settings) })}>
+          <button type="button" className="shell-icon-button" onClick={() => openSettings(true)} title={tr("Settings")} aria-label={tr("Settings")}>
             <Settings className="h-4 w-4" />
           </button>
         </Tooltip>
@@ -110,7 +112,7 @@ export function TopBar({
               type="button"
               className="shell-icon-button h-8 w-9"
               onClick={() => void api.app.minimize()}
-              aria-label="Minimize window"
+              aria-label={tr("Minimize window")}
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -118,7 +120,7 @@ export function TopBar({
               type="button"
               className="shell-icon-button h-8 w-9"
               onClick={() => void api.app.maximize()}
-              aria-label={maximized ? "Restore window" : "Maximize window"}
+              aria-label={maximized ? tr("Restore window") : tr("Maximize window")}
             >
               <Square className={cn("h-3 w-3", maximized && "opacity-60")} />
             </button>
@@ -126,7 +128,7 @@ export function TopBar({
               type="button"
               className="shell-icon-button h-8 w-9 hover:bg-status-error hover:text-status-error-text"
               onClick={() => void api.app.close()}
-              aria-label="Close window"
+              aria-label={tr("Close window")}
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -17,6 +17,7 @@ import type {
   DebugPodResult,
   DeleteResourceRequest,
   DiscoveryPhase,
+  DiscoveryProgress,
   EvictPodRequest,
   ExecRequest,
   HelmCliInfo,
@@ -102,6 +103,7 @@ export const IPC = {
   clusterNamespaces: "kube:cluster-namespaces",
 
   resourcesDiscover: "kube:resources-discover",
+  resourcesDiscoverProgress: "kube:resources-discover-progress",
   resourcesList: "kube:resources-list",
   resourcesGet: "kube:resources-get",
   resourcesWatch: "kube:resources-watch",
@@ -210,6 +212,8 @@ export interface MlensApi {
       force?: boolean,
       phase?: DiscoveryPhase,
     ): Promise<ResourceDiscoveryResult>;
+    /** Live done/total progress of the base and full discovery phases. */
+    onDiscoverProgress(callback: (progress: DiscoveryProgress) => void): () => void;
     list(request: ListResourcesRequest): Promise<ListResourcesResult>;
     get(request: ResourceKey): Promise<KubeObject>;
     watch(request: WatchResourcesRequest): Promise<void>;

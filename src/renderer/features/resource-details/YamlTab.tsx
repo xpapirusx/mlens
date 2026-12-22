@@ -15,6 +15,7 @@ import { YamlOutline } from "./YamlOutline";
 import { clearYamlDraft, readYamlDraft, writeYamlDraft } from "../../lib/yaml-drafts";
 import { cn } from "../../lib/cn";
 import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
+import { tr } from "../../lib/i18n";
 
 export function YamlTab({
   clusterId,
@@ -178,8 +179,8 @@ export function YamlTab({
           )}
           title={
             editing
-              ? "Finish editing to change the YAML view"
-              : "Hide server-managed metadata: uid, resourceVersion, generation, creationTimestamp, managedFields, selfLink"
+              ? tr("Finish editing to change the YAML view")
+              : tr("Hide server-managed metadata: uid, resourceVersion, generation, creationTimestamp, managedFields, selfLink")
           }
         >
           <input
@@ -189,7 +190,7 @@ export function YamlTab({
             onChange={(event) => setIgnoreServerMetadata(event.target.checked)}
             className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
           />
-          <span className="truncate">Ignore server metadata</span>
+          <span className="truncate">{tr("Ignore server metadata")}</span>
         </label>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <Button
@@ -199,12 +200,12 @@ export function YamlTab({
             onClick={() => editorRef.current?.openFind()}
           >
             <Search className="h-3 w-3" />
-            Find
+            {tr("Find")}
           </Button>
           <Button
             size="xs"
             variant="ghost"
-            title={editing ? "Find and replace in YAML" : "Switch to Edit to replace text"}
+            title={editing ? tr("Find and replace in YAML") : tr("Switch to Edit to replace text")}
             onClick={() => {
               if (!editing) {
                 setEditing(true);
@@ -217,18 +218,18 @@ export function YamlTab({
             }}
           >
             <Replace className="h-3 w-3" />
-            Replace
+            {tr("Replace")}
           </Button>
           <Button
             size="xs"
             variant="ghost"
-            title="Toggle the YAML outline"
+            title={tr("Toggle the YAML outline")}
             aria-pressed={outlineOpen}
             className={outlineOpen ? "text-accent-text" : undefined}
             onClick={() => setOutlineOpen((current) => !current)}
           >
             <ListTree className="h-3 w-3" />
-            Outline
+            {tr("Outline")}
           </Button>
 
           <Button
@@ -241,41 +242,41 @@ export function YamlTab({
             }}
           >
             {copied ? <Check className="h-3 w-3 text-status-success" /> : <Copy className="h-3 w-3" />}
-            Copy
+            {tr("Copy")}
           </Button>
           {editing ? (
             <>
               <Button
                 size="xs"
                 variant="ghost"
-                title="Diff the draft against the baseline (and compare with the server inside)"
+                title={tr("Diff the draft against the baseline (and compare with the server inside)")}
                 onClick={() => setDiffOpen(true)}
               >
                 <FileDiff className="h-3 w-3" />
-                Diff
+                {tr("Diff")}
               </Button>
               <Button
                 size="xs"
                 variant="ghost"
-                title="Replace the draft with the baseline"
+                title={tr("Replace the draft with the baseline")}
                 disabled={!dirty}
                 onClick={() => setValue(baseline)}
               >
                 <Undo2 className="h-3 w-3" />
-                Revert
+                {tr("Revert")}
               </Button>
               <Button
                 size="xs"
                 variant="ghost"
-                title="Reload the baseline from the server (the draft is kept)"
+                title={tr("Reload the baseline from the server (the draft is kept)")}
                 onClick={() => void reloadBaseline()}
               >
                 <RefreshCw className="h-3 w-3" />
-                Reload baseline
+                {tr("Reload baseline")}
               </Button>
               <Button size="xs" variant="ghost" onClick={() => void apply(true)} disabled={busy}>
                 <RefreshCw className="h-3 w-3" />
-                Dry run
+                {tr("Dry run")}
               </Button>
               <Button
                 size="xs"
@@ -292,7 +293,7 @@ export function YamlTab({
                 }}
               >
                 <X className="h-3 w-3" />
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button size="xs" variant="primary" onClick={() => void apply(false)} disabled={busy}>
                 <Save className="h-3 w-3" />
@@ -306,7 +307,7 @@ export function YamlTab({
               onClick={() => setEditing(true)}
             >
               <Pencil className="h-3 w-3" />
-              Edit
+              {tr("Edit")}
             </Button>
           )}
         </div>
@@ -342,8 +343,8 @@ export function YamlTab({
           setDiffOpen(false);
           dropDraft();
         }}
-        title="Discard YAML changes?"
-        confirmLabel="Discard changes"
+        title={tr("Discard YAML changes?")}
+        confirmLabel={tr("Discard changes")}
         danger
         description={<p>Your unsaved edits will be discarded and the editor returns to the live object.</p>}
       />

@@ -1,8 +1,14 @@
 import type { KubeConfig } from "@kubernetes/client-node";
-import type { ApiResourceInfo, DiscoveryPhase, ResourceDiscoveryResult } from "@shared/types";
+import type {
+  ApiResourceInfo,
+  DiscoveryPhase,
+  DiscoveryProgress,
+  ResourceDiscoveryResult,
+} from "@shared/types";
 import { kubeRequest } from "./http";
 import { buildDiscoveredResources, type RawApiResourceList, type RawCrd } from "./discovery-build";
 import { mapWithConcurrency } from "./concurrency";
+import { BUILTIN_GROUPS } from "@shared/resource-categories";
 
 interface RawApiGroup {
   name: string;
@@ -18,19 +24,30 @@ interface RawCrdList {
   items: RawCrd[];
 }
 
+interface CrdInventory {
+  crds: RawCrd[];
+  warning?: string;
+}
+
 /**
  * Core + built-in/aggregated groups, resolved before the CRD-served groups.
  * Kept between the two discovery phases so `full` does not repeat the requests.
+ * The CRD inventory request starts with the base phase but is awaited only by
+ * `full`: its response can be tens of megabytes and must not delay the
+ * built-in catalog.
  */
 interface BaseDiscovery {
   at: number;
   core: RawApiResourceList;
-  crds: RawCrd[];
+  crds: Promise<CrdInventory>;
   builtinLists: RawApiResourceList[];
-  /** Groups served by a CRD: fetched only in the `full` phase. */
-  crdGroups: RawApiGroup[];
+  /** Every group from `/apis`, used by `full` to find the CRD-served ones. */
+  groups: RawApiGroup[];
   warnings: string[];
 }
+
+/** Group list fan-out during discovery (the request governor also caps it). */
+const DISCOVERY_CONCURRENCY = 16;
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -44,11 +61,29 @@ export class DiscoveryService {
   private epoch = 0;
   private baseInflight: { epoch: number; promise: Promise<BaseDiscovery> } | null = null;
   private fullInflight: { epoch: number; promise: Promise<ResourceDiscoveryResult> } | null = null;
+  /** Owned by ClusterManager: streams phase progress to the renderer. */
+  onProgress?: (progress: Omit<DiscoveryProgress, "clusterId">) => void;
+  private progressAt = 0;
 
   constructor(
     private readonly kc: KubeConfig,
     private readonly ttlMs = 5 * 60_000,
   ) {}
+
+  private emitProgress(
+    phase: DiscoveryPhase,
+    done: number,
+    total: number,
+    force = false,
+  ): void {
+    if (!this.onProgress) return;
+    const now = Date.now();
+    // Coalesce huge CRD inventories: at most one update per ~80ms, while phase
+    // boundaries and the final count are always delivered.
+    if (!force && done > 0 && done < total && now - this.progressAt < 80) return;
+    this.progressAt = now;
+    this.onProgress({ phase, done: Math.max(0, done), total: Math.max(0, total) });
+  }
 
   async get(force = false, signal?: AbortSignal): Promise<ApiResourceInfo[]> {
     const result = await this.getDetailed(force, signal);
@@ -144,7 +179,7 @@ export class DiscoveryService {
     return buildDiscoveredResources(
       { groupVersion: base.core.groupVersion || "v1", resources: base.core.resources ?? [] },
       base.builtinLists,
-      base.crds,
+      [],
     );
   }
 
@@ -154,39 +189,54 @@ export class DiscoveryService {
       if (!warnings.includes(message)) warnings.push(message);
     };
 
-    const [core, groups, crds] = await Promise.all([
-      kubeRequest<RawApiResourceList>(this.kc, "/api/v1", { signal }),
-      kubeRequest<RawApiGroupList>(this.kc, "/apis", { signal }).catch((error) => {
+    // The CRD inventory can be 10+ MB; start it now but do not await it here.
+    // The built-in catalog must paint as soon as /api/v1, /apis and the
+    // built-in group lists answer.
+    const crds: Promise<CrdInventory> = kubeRequest<RawCrdList>(
+      this.kc,
+      "/apis/apiextensions.k8s.io/v1/customresourcedefinitions",
+      { signal, kind: "discovery" },
+    )
+      .then((list) => ({ crds: list.items ?? [] }))
+      .catch((error) => {
+        if (!signal?.aborted) console.warn("[discovery] CRD inventory failed", error);
+        return {
+          crds: [] as RawCrd[],
+          warning: `CustomResourceDefinitions: ${describeError(error)}`,
+        };
+      });
+
+    const [core, groups] = await Promise.all([
+      kubeRequest<RawApiResourceList>(this.kc, "/api/v1", { signal, kind: "discovery" }),
+      kubeRequest<RawApiGroupList>(this.kc, "/apis", { signal, kind: "discovery" }).catch((error) => {
         if (signal?.aborted) throw error;
         console.warn("[discovery] /apis failed", error);
         warn(`API group list (/apis): ${describeError(error)}`);
         return { groups: [] } as RawApiGroupList;
       }),
-      kubeRequest<RawCrdList>(this.kc, "/apis/apiextensions.k8s.io/v1/customresourcedefinitions", { signal }).catch(
-        (error) => {
-          if (signal?.aborted) throw error;
-          console.warn("[discovery] CRD inventory failed", error);
-          warn(`CustomResourceDefinitions: ${describeError(error)}`);
-          return { items: [] as RawCrd[] };
-        },
-      ),
     ]);
 
-    const crdGroupNames = new Set((crds.items ?? []).map((crd) => crd.spec.group));
     const allGroups = groups.groups ?? [];
-    const builtinGroups = allGroups.filter((group) => !crdGroupNames.has(group.name));
-    const crdGroups = allGroups.filter((group) => crdGroupNames.has(group.name));
-    // Built-in and aggregated API groups are fetched first: the standard
-    // catalog (Pods, Deployments, Nodes, metrics, …) is usable before any CRD
-    // group is enumerated. The CRD list itself is one small request.
-    const builtinLists = await this.fetchGroupLists(builtinGroups, signal, warn);
+    // Built-in and aggregated API groups are known by name and do not need the
+    // CRD inventory: fetch them right away for the standard catalog.
+    const builtinGroups = allGroups.filter((group) => BUILTIN_GROUPS.has(group.name));
+    const builtinTasks = this.groupTasks(builtinGroups, warn);
+    // One unit for `/api/v1` + `/apis`, one per built-in group version.
+    const baseTotal = 1 + builtinTasks.length;
+    this.emitProgress("base", 1, baseTotal, true);
+    let builtinDone = 0;
+    const builtinLists = await this.fetchGroupTasks(builtinTasks, signal, warn, () => {
+      builtinDone += 1;
+      this.emitProgress("base", 1 + builtinDone, baseTotal);
+    });
+    this.emitProgress("base", baseTotal, baseTotal, true);
 
     return {
       at: Date.now(),
       core,
-      crds: crds.items ?? [],
+      crds,
       builtinLists,
-      crdGroups,
+      groups: allGroups,
       warnings,
     };
   }
@@ -196,35 +246,84 @@ export class DiscoveryService {
     const warn = (message: string) => {
       if (!warnings.includes(message)) warnings.push(message);
     };
-    const crdLists = await this.fetchGroupLists(base.crdGroups, signal, warn);
+    const inventory = await base.crds;
+    if (inventory.warning) warn(inventory.warning);
+    const crdGroupNames = new Set(inventory.crds.map((crd) => crd.spec.group));
+    // A group outside the built-in list that is not backed by a CRD is an
+    // aggregated API managed elsewhere: fetch it in the full phase too.
+    const extraBuiltinGroups = base.groups.filter(
+      (group) => !BUILTIN_GROUPS.has(group.name) && !crdGroupNames.has(group.name),
+    );
+    const crdGroups = base.groups.filter((group) => crdGroupNames.has(group.name));
+    const extraTasks = this.groupTasks(extraBuiltinGroups, warn);
+    const crdTasks = this.groupTasks(crdGroups, warn);
+    const fullTotal = extraTasks.length + crdTasks.length;
+    let fullDone = 0;
+    this.emitProgress("full", 0, fullTotal, true);
+    const advance = () => {
+      fullDone += 1;
+      this.emitProgress("full", fullDone, fullTotal);
+    };
+    const [extraBuiltinLists, crdLists] = await Promise.all([
+      this.fetchGroupTasks(extraTasks, signal, warn, advance),
+      this.fetchGroupTasks(crdTasks, signal, warn, advance),
+    ]);
+    if (fullTotal > 0) this.emitProgress("full", fullTotal, fullTotal, true);
     return {
       resources: buildDiscoveredResources(
         { groupVersion: base.core.groupVersion || "v1", resources: base.core.resources ?? [] },
-        [...base.builtinLists, ...crdLists],
-        base.crds,
+        [...base.builtinLists, ...extraBuiltinLists, ...crdLists],
+        inventory.crds,
       ),
       warnings,
     };
   }
 
-  private async fetchGroupLists(
+  /**
+   * A kind can live only in a non-preferred version of a group (CAPI-style
+   * groups often serve v1 plus v1beta1/v1alpha1 with different CRDs), so list
+   * every served version. Preferred first: buildDiscoveredResources keeps the
+   * first entry per group/kind, so a kind served in several versions keeps the
+   * preferred apiVersion.
+   */
+  private groupTasks(
     groups: RawApiGroup[],
+    warn: (message: string) => void,
+  ): Array<{ groupName: string; groupVersion: string }> {
+    const tasks: Array<{ groupName: string; groupVersion: string }> = [];
+    for (const group of groups) {
+      const preferred = group.preferredVersion?.groupVersion;
+      const ordered: string[] = [];
+      if (preferred) ordered.push(preferred);
+      for (const version of group.versions ?? []) {
+        if (!ordered.includes(version.groupVersion)) ordered.push(version.groupVersion);
+      }
+      if (ordered.length === 0) {
+        warn(`${group.name}: no served API version`);
+        continue;
+      }
+      for (const groupVersion of ordered) tasks.push({ groupName: group.name, groupVersion });
+    }
+    return tasks;
+  }
+
+  private async fetchGroupTasks(
+    tasks: Array<{ groupName: string; groupVersion: string }>,
     signal: AbortSignal | undefined,
     warn: (message: string) => void,
+    onTaskDone?: () => void,
   ): Promise<RawApiResourceList[]> {
-    // Bounded fan-out: clusters with 40–60 API groups used to fire that many
-    // requests at once, each with its own connection setup.
-    const results = await mapWithConcurrency(groups, 6, async (group) => {
-      const preferred = group.preferredVersion ?? group.versions?.[0];
-      if (!preferred) return { list: null, warning: `${group.name}: no served API version` };
+    const results = await mapWithConcurrency(tasks, DISCOVERY_CONCURRENCY, async (task) => {
       try {
         return {
-          list: await kubeRequest<RawApiResourceList>(this.kc, `/apis/${preferred.groupVersion}`, { signal }),
+          list: await kubeRequest<RawApiResourceList>(this.kc, `/apis/${task.groupVersion}`, { signal, kind: "discovery" }),
         };
       } catch (error) {
         if (signal?.aborted) throw error;
-        console.warn("[discovery] group failed", preferred.groupVersion, error);
-        return { list: null, warning: `${preferred.groupVersion}: ${describeError(error)}` };
+        console.warn("[discovery] group version failed", task.groupVersion, error);
+        return { list: null, warning: `${task.groupVersion}: ${describeError(error)}` };
+      } finally {
+        onTaskDone?.();
       }
     });
 

@@ -5,6 +5,7 @@ import { Button } from "../../design-system/components/Button";
 import { Plus, Trash2 } from "lucide-react";
 import { api, call, errorText } from "../../lib/api";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 interface Row {
   id: number;
@@ -131,8 +132,8 @@ export function EditDataDialog({
     >
       <div className="space-y-2">
         <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_32px] gap-2 border-b border-theme-border pb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-          <span>Key</span>
-          <span>Value</span>
+          <span>{tr("Key")}</span>
+          <span>{tr("Value")}</span>
           <span />
         </div>
         {rows.map((row) => (
@@ -153,7 +154,7 @@ export function EditDataDialog({
             <button
               type="button"
               className="mt-1 rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
-              title="Remove key"
+              title={tr("Remove key")}
               onClick={() => setRows((current) => current.filter((entry) => entry.id !== row.id))}
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -161,11 +162,11 @@ export function EditDataDialog({
           </div>
         ))}
         {rows.length === 0 ? (
-          <div className="py-6 text-center text-xs text-theme-text-tertiary">No keys. Add one to start.</div>
+          <div className="py-6 text-center text-xs text-theme-text-tertiary">{tr("No keys. Add one to start.")}</div>
         ) : null}
       </div>
       <p className="mt-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        Saving sends a merge patch on <span className="inline-code">data</span>. Removed keys are deleted.
+        {tr("Saving sends a merge patch on")} <span className="inline-code">{tr("data")}</span>{tr(". Removed keys are deleted.")}
       </p>
     </Modal>
   );

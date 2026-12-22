@@ -8,6 +8,7 @@ import { formatBytes } from "../lib/format";
 import { clearPerfSamples, perfSamples, type PerfSample } from "../lib/perf";
 import { copyText } from "../lib/clipboard";
 import { cn } from "../lib/cn";
+import { tr } from "../lib/i18n";
 
 interface MeasureSummary {
   name: string;
@@ -111,8 +112,8 @@ export function PerformanceDialog({ open, onClose }: { open: boolean; onClose: (
       open={open}
       onClose={onClose}
       width={860}
-      title="Performance"
-      subtitle="Renderer User Timing samples and the main-process Kubernetes request governor."
+      title={tr("Performance")}
+      subtitle={tr("Renderer User Timing samples and the main-process Kubernetes request governor.")}
       footer={
         <>
           <Button
@@ -123,14 +124,14 @@ export function PerformanceDialog({ open, onClose }: { open: boolean; onClose: (
             }}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Clear samples
+            {tr("Clear samples")}
           </Button>
           <Button variant="ghost" onClick={copyReport}>
             <Copy className="h-3.5 w-3.5" />
-            Copy report
+            {tr("Copy report")}
           </Button>
           <Button variant="secondary" onClick={onClose}>
-            Close
+            {tr("Close")}
           </Button>
         </>
       }
@@ -151,27 +152,27 @@ export function PerformanceDialog({ open, onClose }: { open: boolean; onClose: (
 
         <section className="space-y-1.5">
           <h3 className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-            Request governor
+            {tr("Request governor")}
           </h3>
           <div className="overflow-hidden rounded-lg border border-theme-border">
             {governors.length === 0 ? (
               <div className="px-3 py-4 text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                No Kubernetes requests yet in this session.
+                {tr("No Kubernetes requests yet in this session.")}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-[length:var(--type-meta)]">
                   <thead className="bg-theme-base text-left text-theme-text-tertiary">
                     <tr>
-                      <th className="px-2 py-1.5 font-medium">Server</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Run</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Queue</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Done</th>
+                      <th className="px-2 py-1.5 font-medium">{tr("Server")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Run")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Queue")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Done")}</th>
                       <th className="px-2 py-1.5 text-right font-medium">429</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Last</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Avg</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Max</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Pause</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Last")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Avg")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Max")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Pause")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -203,25 +204,25 @@ export function PerformanceDialog({ open, onClose }: { open: boolean; onClose: (
 
         <section className="space-y-1.5">
           <h3 className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-            User Timing
+            {tr("User Timing")}
           </h3>
           <div className="overflow-hidden rounded-lg border border-theme-border">
             {summaries.length === 0 ? (
               <div className="flex items-center gap-2 px-3 py-4 text-[length:var(--type-chrome)] text-theme-text-tertiary">
                 <Activity className="h-4 w-4" />
-                Interact with a table to collect samples.
+                {tr("Interact with a table to collect samples.")}
               </div>
             ) : (
               <div className="max-h-64 overflow-y-auto">
                 <table className="w-full border-collapse text-[length:var(--type-meta)]">
                   <thead className="sticky top-0 bg-theme-base text-left text-theme-text-tertiary">
                     <tr>
-                      <th className="px-2 py-1.5 font-medium">Measure</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Count</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Last</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Avg</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Max</th>
-                      <th className="px-2 py-1.5 font-medium">Latest detail</th>
+                      <th className="px-2 py-1.5 font-medium">{tr("Measure")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Count")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Last")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Avg")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{tr("Max")}</th>
+                      <th className="px-2 py-1.5 font-medium">{tr("Latest detail")}</th>
                     </tr>
                   </thead>
                   <tbody>

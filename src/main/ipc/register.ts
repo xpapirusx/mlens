@@ -48,6 +48,7 @@ import { localFileName } from "../kubernetes/pod-files-local";
 import { requestGovernorStats } from "../kubernetes/request-governor";
 import { normalizePodPath } from "@shared/pod-path";
 import { augmentProcessPath } from "../path";
+import { setKubeGzipSettings } from "../kubernetes/http";
 
 interface Dependencies {
   settings: SettingsStore;
@@ -123,6 +124,7 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   };
 
   const watchBatcher = new WatchEventBatcher((batch) => send(IPC.resourcesWatchEvent, batch));
+  clusters.setDiscoveryProgressListener((progress) => send(IPC.resourcesDiscoverProgress, progress));
 
   const windowFor = (event: Electron.IpcMainInvokeEvent): BrowserWindowType | null =>
     BrowserWindow.fromWebContents(event.sender) ?? getWindow();
@@ -554,11 +556,13 @@ export function registerIpc({ settings, kubeconfigs, clusters, terminals, portFo
   ipcMain.handle(IPC.settingsUpdate, (_event, raw: unknown) => {
     const next = settings.update(assertObject<Partial<AppSettings>>(raw, "settings"));
     augmentProcessPath(next.customPath);
+    setKubeGzipSettings(next.kubeGzip, next.kubeGzipKinds);
     return next;
   });
   ipcMain.handle(IPC.settingsReset, () => {
     const next = settings.reset();
     augmentProcessPath(next.customPath);
+    setKubeGzipSettings(next.kubeGzip, next.kubeGzipKinds);
     return next;
   });
 

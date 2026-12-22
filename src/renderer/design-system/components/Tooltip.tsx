@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { translate, useLanguage } from "../../lib/i18n";
 import { clipTooltipText } from "../../lib/text";
 
 export type TooltipSide = "top" | "bottom" | "left" | "right";
@@ -116,6 +117,7 @@ export function Tooltip({
   const timer = useRef<number | undefined>(undefined);
   const tooltipId = useId();
   const [position, setPosition] = useState<Position | null>(null);
+  const language = useLanguage();
   const openChangeRef = useRef(onOpenChange);
   openChangeRef.current = onOpenChange;
   const isOpen = position !== null;
@@ -265,7 +267,9 @@ export function Tooltip({
             // before applying the measured coordinates.
             style={{ inset: "auto", margin: 0, left: position.left, top: position.top }}
           >
-            {typeof content === "string" ? clipTooltipText(content) : content}
+            {typeof content === "string"
+              ? clipTooltipText(translate(language, content))
+              : content}
           </div>,
           document.body,
         )}

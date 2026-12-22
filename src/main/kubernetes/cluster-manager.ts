@@ -9,6 +9,7 @@ import type {
   DebugPodRequest,
   DebugPodResult,
   DeleteResourceRequest,
+  DiscoveryProgress,
   EvictPodRequest,
   KubeObject,
   ListResourcesRequest,
@@ -42,7 +43,7 @@ import type {
   ScaleRequest,
 } from "@shared/types";
 import { loadAllYaml } from "@kubernetes/client-node";
-import { boundListPayload, buildApiPath, errorMessage, KubeApiError, kubeRequest, stripServerMetadata } from "./http";
+import { boundListPayload, buildApiPath, errorMessage, KubeApiError, kubeRequest, releaseKubeAgents, stripServerMetadata } from "./http";
 import type { KubeconfigManager } from "./kubeconfig";
 import { ClusterConnection } from "./session";
 import { ResourceWatcher } from "./resource-watcher";
@@ -51,14 +52,18 @@ import { ExecSessions } from "./exec-sessions";
 import { PodFiles } from "./pod-files";
 import { MetricsHistoryStore } from "./metrics-history";
 import { policyResource } from "./policy";
-import { getHelmRelease, listHelmReleases, prepareHelmRollback, createReleaseSecret } from "./helm";
-import { rbacRole, rbacSubject } from "./rbac";
+import { clearHelmCache, getHelmRelease, listHelmReleases, prepareHelmRollback, createReleaseSecret } from "./helm";
+import { clearRbacCache, rbacRole, rbacSubject } from "./rbac";
 import type { SettingsStore } from "../settings/store";
 import { applyConnectionProxy } from "../proxy";
+import { scheduleMemoryRelease } from "../memory";
+import { pruneCrdListObject } from "./list-prune";
 
 interface ConnectedSession {
   connection: ClusterConnection;
   info: ClusterConnectionInfo;
+  /** Aborts background discovery, namespace loads and in-flight requests on close. */
+  controller: AbortController;
 }
 
 interface RawList<T> {
@@ -90,6 +95,8 @@ export class ClusterManager {
   private readonly connecting = new Map<ClusterId, AbortController>();
   /** One namespace list per cluster at a time (connect opens before it lands). */
   private readonly namespaceLoads = new Map<ClusterId, Promise<NamespaceInfo[]>>();
+  /** Set by registerIpc; discovery streams phase progress over IPC. */
+  private discoveryProgressListener?: (progress: DiscoveryProgress) => void;
   readonly watcher = new ResourceWatcher((id) => this.connection(id));
   readonly logs = new LogStreams((id) => this.connection(id));
   readonly exec = new ExecSessions((id) => this.connection(id));
@@ -100,6 +107,10 @@ export class ClusterManager {
     private readonly kubeconfigs: KubeconfigManager,
     private readonly settings: SettingsStore,
   ) {}
+
+  setDiscoveryProgressListener(listener: (progress: DiscoveryProgress) => void): void {
+    this.discoveryProgressListener = listener;
+  }
 
   isConnected(id: ClusterId): boolean {
     return this.sessions.has(id);
@@ -126,11 +137,20 @@ export class ClusterManager {
     const signal = controller.signal;
     const cancelled = () => signal.aborted;
 
+    // Report base/full discovery progress for this connection (including the
+    // background refresh started below); a cancelled connect emits nothing.
+    connection.discovery.onProgress = (progress) => {
+      if (cancelled()) return;
+      this.discoveryProgressListener?.({ clusterId: id, ...progress });
+    };
+
+    let stored = false;
     try {
       const startedAt = Date.now();
       const version = await kubeRequest<VersionInfo>(resolved.kubeConfig, "/version", {
         timeoutMs: 15_000,
         signal,
+        kind: "details",
       });
       connection.latencyMs = Date.now() - startedAt;
       connection.version = [version.major, version.minor].filter(Boolean).join(".") || version.gitVersion || "unknown";
@@ -163,11 +183,21 @@ export class ClusterManager {
         connectedAt: Date.now(),
       };
 
-      this.sessions.set(id, { connection, info });
+      this.sessions.set(id, { connection, info, controller });
+      stored = true;
       this.settings.addRecentCluster(id);
       return info;
     } finally {
       if (this.connecting.get(id) === controller) this.connecting.delete(id);
+      if (!stored) {
+        // Failed/cancelled connect: stop background discovery and release the
+        // pooled sockets of a connection that will never enter `sessions`.
+        controller.abort();
+        releaseKubeAgents(connection.kc);
+        clearRbacCache(id);
+        clearHelmCache(id);
+        scheduleMemoryRelease(true);
+      }
     }
   }
 
@@ -176,14 +206,26 @@ export class ClusterManager {
     this.connecting.get(id)?.abort();
     this.connecting.delete(id);
     const session = this.sessions.get(id);
-    if (!session) return;
+    if (session) {
+      // Stop background discovery (and any in-flight namespace list) before
+      // dropping the session; otherwise a large CRD inventory keeps downloading
+      // into a closed cluster and stays reachable from its promise.
+      session.controller.abort();
+      this.sessions.delete(id);
+    }
     this.watcher.stopCluster(id);
     this.logs.stopCluster(id);
     this.exec.closeCluster(id);
     this.podFiles.closeCluster(id);
     this.metrics.stop(id);
     this.nodePodCache.delete(id);
-    this.sessions.delete(id);
+    this.namespaceLoads.delete(id);
+    // Global caches keyed by cluster id must not keep RBAC snapshots and
+    // decoded Helm release Secrets reachable after the tab is closed.
+    clearRbacCache(id);
+    clearHelmCache(id);
+    if (session) releaseKubeAgents(session.connection.kc);
+    scheduleMemoryRelease(true);
   }
 
   async health(id: ClusterId): Promise<ClusterHealth> {
@@ -191,7 +233,7 @@ export class ClusterManager {
     if (!session) return { id, status: "disconnected" };
     const startedAt = Date.now();
     try {
-      await kubeRequest<VersionInfo>(session.connection.kc, "/version", { timeoutMs: 8_000 });
+      await kubeRequest<VersionInfo>(session.connection.kc, "/version", { timeoutMs: 8_000, kind: "details" });
       session.connection.latencyMs = Date.now() - startedAt;
       return { id, status: "connected", latencyMs: session.connection.latencyMs, checkedAt: Date.now() };
     } catch (error) {
@@ -208,8 +250,9 @@ export class ClusterManager {
   async namespaces(id: ClusterId): Promise<NamespaceInfo[]> {
     const existing = this.namespaceLoads.get(id);
     if (existing) return existing;
+    const session = this.sessions.get(id);
     const connection = this.connection(id);
-    const pending = this.fetchNamespaces(connection).finally(() => {
+    const pending = this.fetchNamespaces(connection, session?.controller.signal).finally(() => {
       if (this.namespaceLoads.get(id) === pending) this.namespaceLoads.delete(id);
     });
     this.namespaceLoads.set(id, pending);
@@ -220,7 +263,7 @@ export class ClusterManager {
     const result = await kubeRequest<RawList<{ metadata: { name: string }; status?: { phase?: string } }>>(
       connection.kc,
       "/api/v1/namespaces",
-      { query: { limit: 1000 }, signal },
+      { query: { limit: 1000 }, signal, kind: "lists" },
     );
     return (result.items ?? [])
       .map((item) => ({
@@ -236,6 +279,7 @@ export class ClusterManager {
     const apiPath = buildApiPath(info.apiVersion, info.plural, info.namespaced ? request.namespace : undefined);
 
     const result = await kubeRequest<RawList<KubeObject>>(connection.kc, apiPath, {
+      kind: "lists",
       query: {
         limit: request.limit ?? 2_000,
         continue: request.continueToken,
@@ -251,8 +295,12 @@ export class ClusterManager {
     const items = result.items ?? [];
     for (const item of items) {
       stripServerMetadata(item);
+      if (info.isCrd) pruneCrdListObject(item, info.printerColumns);
       boundListPayload(item);
     }
+    // A huge CR list is held by the renderer after this response; once main has
+    // finished slicing it, let the collected heap (and RSS) drop back down.
+    scheduleMemoryRelease(false);
 
     return {
       items,
@@ -266,7 +314,7 @@ export class ClusterManager {
     const connection = this.connection(request.clusterId);
     const info = await connection.catalog.get(request.apiVersion, request.kind);
     const apiPath = `${buildApiPath(info.apiVersion, info.plural, info.namespaced ? request.namespace : undefined)}/${encodeURIComponent(request.name)}`;
-    return await kubeRequest<KubeObject>(connection.kc, apiPath);
+    return await kubeRequest<KubeObject>(connection.kc, apiPath, { kind: "details" });
   }
 
   async counts(request: ResourceCountRequest): Promise<ResourceCountResult[]> {
@@ -278,7 +326,7 @@ export class ClusterManager {
         const result = await kubeRequest<RawList<KubeObject>>(
           connection.kc,
           buildApiPath(info.apiVersion, info.plural, info.namespaced ? resource.namespace : undefined),
-          { query: { limit: 1 }, timeoutMs: 20_000 },
+          { query: { limit: 1 }, timeoutMs: 20_000, kind: "lists" },
         );
         const remaining = result.metadata?.remainingItemCount;
         const count = (result.items?.length ?? 0) + (remaining ?? 0);
@@ -315,6 +363,7 @@ export class ClusterManager {
       const page = await kubeRequest<RawList<KubeObject>>(connection.kc, "/api/v1/pods", {
         query: { limit: 2_000, continue: token },
         timeoutMs: 45_000,
+        kind: "lists",
       });
       for (const pod of page.items ?? []) {
         const node = pod.spec?.nodeName;
@@ -334,6 +383,7 @@ export class ClusterManager {
       method: "PATCH",
       headers: { "Content-Type": "application/merge-patch+json" },
       body: request.patch,
+      kind: "mutations",
     });
   }
 
@@ -352,6 +402,7 @@ export class ClusterManager {
           method: "PATCH",
           headers: { "Content-Type": "application/merge-patch+json" },
           body: { metadata: { finalizers: [] } },
+          kind: "mutations",
         });
       } catch (error) {
         if (!(error instanceof KubeApiError && error.statusCode === 404)) throw error;
@@ -368,6 +419,7 @@ export class ClusterManager {
           propagationPolicy: request.propagationPolicy ?? "Background",
           ...(mode === "force_delete" ? { gracePeriodSeconds: 0 } : {}),
         },
+        kind: "mutations",
       });
     } catch (error) {
       if (mode === "force_delete" && error instanceof KubeApiError && error.statusCode === 404) return;
@@ -423,7 +475,7 @@ export class ClusterManager {
 
     let action: "created" | "updated" = "created";
     try {
-      const existing = await kubeRequest<KubeObject>(connection.kc, itemPath);
+      const existing = await kubeRequest<KubeObject>(connection.kc, itemPath, { kind: "details" });
       if (createOnly) {
         throw new Error(
           `${info.kind}/${name}${namespace ? ` in namespace ${namespace}` : ""} already exists — open it and edit its YAML instead of creating it again.`,
@@ -451,8 +503,8 @@ export class ClusterManager {
     const query = dryRun ? { dryRun: "All" } : undefined;
     const result =
       action === "updated"
-        ? await kubeRequest<KubeObject>(connection.kc, itemPath, { method: "PUT", body: payload, query })
-        : await kubeRequest<KubeObject>(connection.kc, collection, { method: "POST", body: payload, query });
+        ? await kubeRequest<KubeObject>(connection.kc, itemPath, { method: "PUT", body: payload, query, kind: "mutations" })
+        : await kubeRequest<KubeObject>(connection.kc, collection, { method: "POST", body: payload, query, kind: "mutations" });
 
     return {
       kind: result?.kind ?? info.kind,
@@ -470,6 +522,7 @@ export class ClusterManager {
       method: "PATCH",
       headers: { "Content-Type": "application/merge-patch+json" },
       body: { spec: { replicas: request.replicas } },
+      kind: "mutations",
     });
   }
 
@@ -492,6 +545,7 @@ export class ClusterManager {
           },
         },
       },
+      kind: "mutations",
     });
   }
 
@@ -507,6 +561,7 @@ export class ClusterManager {
           metadata: { name: request.name, namespace: request.namespace },
           deleteOptions: { gracePeriodSeconds: request.gracePeriodSeconds },
         },
+        kind: "mutations",
       });
     } catch (error) {
       // Clusters older than 1.22 do not serve policy/v1 Eviction; fall back to
@@ -522,6 +577,7 @@ export class ClusterManager {
             kind: "DeleteOptions",
             gracePeriodSeconds: request.gracePeriodSeconds,
           },
+          kind: "mutations",
         },
       );
     }
@@ -642,6 +698,7 @@ export class ClusterManager {
           spec: namespace ? { namespace } : {},
         },
         timeoutMs: 15_000,
+        kind: "details",
       },
     );
     const status = response.status ?? {};
@@ -687,6 +744,7 @@ export class ClusterManager {
           },
         },
         timeoutMs: 15_000,
+        kind: "details",
       },
     );
     const status = response.status ?? {};
@@ -711,6 +769,7 @@ export class ClusterManager {
     const pod = await kubeRequest<KubeObject & { spec?: Record<string, any>; status?: Record<string, any> }>(
       connection.kc,
       path,
+      { kind: "details" },
     );
     const existing = (pod.spec?.ephemeralContainers ?? []) as Array<Record<string, any>>;
     const token = Date.now().toString(36).slice(-5);
@@ -742,12 +801,15 @@ export class ClusterManager {
           },
         },
         timeoutMs: 30_000,
+        kind: "mutations",
       },
     );
 
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
-      const current = await kubeRequest<KubeObject & { status?: Record<string, any> }>(connection.kc, path);
+      const current = await kubeRequest<KubeObject & { status?: Record<string, any> }>(connection.kc, path, {
+        kind: "details",
+      });
       const status = (current.status?.ephemeralContainerStatuses as Array<Record<string, any>> | undefined)?.find(
         (entry) => entry.name === name,
       );

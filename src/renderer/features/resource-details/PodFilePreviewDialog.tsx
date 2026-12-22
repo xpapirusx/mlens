@@ -7,6 +7,7 @@ import { EmptyState, InlineError } from "../../design-system/components/EmptySta
 import { YamlEditor } from "../../design-system/components/YamlEditor";
 import { api, call, errorText } from "../../lib/api";
 import { formatBytes } from "../../lib/format";
+import { tr } from "../../lib/i18n";
 
 /** Monaco language ids for the container files people open most often. */
 const LANGUAGES: Record<string, string> = {
@@ -162,7 +163,7 @@ export function PodFilePreviewDialog({
       open={open}
       onClose={onClose}
       width={width}
-      title={entry?.name ?? "File preview"}
+      title={entry?.name ?? tr("File preview")}
       subtitle={`${container} · ${path || "/"}${sizeLabel ? ` · ${sizeLabel}` : ""}`}
       footer={
         <>
@@ -179,7 +180,7 @@ export function PodFilePreviewDialog({
       <div className="relative flex min-h-[320px] min-w-0 flex-col gap-2" style={{ height }}>
         {error ? (
           <InlineError
-            title="Could not read the file"
+            title={tr("Could not read the file")}
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>
@@ -190,20 +191,20 @@ export function PodFilePreviewDialog({
         ) : loading ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-xs text-theme-text-tertiary">
             <LoaderCircle className="h-4 w-4 animate-spin" />
-            Reading from the container…
+            {tr("Reading from the container…")}
           </div>
         ) : binary ? (
           <EmptyState
             icon={<FileIcon />}
-            title="Binary file"
+            title={tr("Binary file")}
             description="This file cannot be shown as text. Download it to open it with the right application."
           />
         ) : (
           <>
             {truncated ? (
               <div className="shrink-0 rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-[length:var(--type-meta)] text-status-warning">
-                Preview limited to the first {formatBytes(bytes)}
-                {sizeLabel ? ` of ${sizeLabel}` : ""}. Download the file for the full content.
+                {tr("Preview limited to the first")} {formatBytes(bytes)}
+                {sizeLabel ? ` of ${sizeLabel}` : ""}{tr(". Download the file for the full content.")}
               </div>
             ) : null}
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-theme-border">
@@ -219,8 +220,8 @@ export function PodFilePreviewDialog({
 
         <div
           role="separator"
-          aria-label="Resize file preview"
-          title="Drag to resize"
+          aria-label={tr("Resize file preview")}
+          title={tr("Drag to resize")}
           onPointerDown={startResize}
           className="absolute bottom-1 right-1 z-10 h-4 w-4 cursor-nwse-resize touch-none rounded-sm border-b-2 border-r-2 border-theme-text-disabled/70"
         />

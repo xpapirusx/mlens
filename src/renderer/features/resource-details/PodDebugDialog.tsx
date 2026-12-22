@@ -7,6 +7,7 @@ import { Button } from "../../design-system/components/Button";
 import { Field, Select, TextInput } from "../../design-system/components/Form";
 import { InlineError } from "../../design-system/components/EmptyState";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 const DEFAULT_DEBUG_IMAGE = "busybox:1.36";
 
@@ -76,7 +77,7 @@ export function PodDebugDialog({
       onClose={onClose}
       width={540}
       title={`Debug ${podName}`}
-      subtitle="Adds an ephemeral container to the running Pod, then opens its shell in the dock."
+      subtitle={tr("Adds an ephemeral container to the running Pod, then opens its shell in the dock.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
@@ -104,7 +105,7 @@ export function PodDebugDialog({
           hint="Optional: share the target's process namespace, like kubectl debug --target."
         >
           <Select value={target} onChange={(event) => setTarget(event.target.value)}>
-            <option value="">None (isolated debugger)</option>
+            <option value="">{tr("None (isolated debugger)")}</option>
             {containers.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -113,10 +114,9 @@ export function PodDebugDialog({
           </Select>
         </Field>
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
-          Kubernetes cannot remove an ephemeral container once it is added. It stays in the Pod until the Pod is
-          recreated; only its shell is closed when the dock tab closes.
+          {tr("Kubernetes cannot remove an ephemeral container once it is added. It stays in the Pod until the Pod is recreated; only its shell is closed when the dock tab closes.")}
         </div>
-        {error ? <InlineError title="Could not start the debug container" message={error} /> : null}
+        {error ? <InlineError title={tr("Could not start the debug container")} message={error} /> : null}
       </div>
     </Modal>
   );

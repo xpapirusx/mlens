@@ -10,6 +10,7 @@ import { useCatalogStore } from "../../stores/catalog-store";
 import { useSessionStore } from "../../stores/session-store";
 import { toast } from "../../design-system/components/Toast";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 const SHELLS = ["/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh", "/bin/fish", "sh", "bash", "powershell", "cmd"];
 
@@ -141,27 +142,27 @@ export function ExecDialog({
       open={open}
       onClose={onClose}
       width={720}
-      title={isAttach ? "Attach to pod" : "Exec into pod"}
+      title={isAttach ? tr("Attach to pod") : tr("Exec into pod")}
       subtitle={`${namespace}/${pod}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="secondary" disabled={loading || Boolean(error)} onClick={() => void copyKubectl()}>
             {copied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : "Copy kubectl"}
+            {copied ? tr("Copied") : tr("Copy kubectl")}
           </Button>
           <Button variant="primary" disabled={loading || Boolean(error) || !container} onClick={start}>
             <SquareTerminal className="h-3.5 w-3.5" />
-            {isAttach ? "Attach" : "Open terminal"}
+            {isAttach ? tr("Attach") : tr("Open terminal")}
           </Button>
         </>
       }
     >
       {loading ? (
         <div className="flex h-24 items-center justify-center">
-          <Spinner label="Reading containers…" />
+          <Spinner label={tr("Reading containers…")} />
         </div>
       ) : error ? (
         <div className="rounded-md border border-status-error-border bg-status-error-bg p-2 text-[length:var(--type-meta)] text-status-error">
@@ -170,13 +171,13 @@ export function ExecDialog({
       ) : (
         <div className="space-y-3">
           <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-            Container
+            {tr("Container")}
             <select
               value={container}
               onChange={(event) => setContainer(event.target.value)}
               className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 font-mono text-xs text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
             >
-              {containers.length === 0 ? <option value="">No containers</option> : null}
+              {containers.length === 0 ? <option value="">{tr("No containers")}</option> : null}
               {containers.map((entry) => (
                 <option key={entry.name} value={entry.name}>
                   {entry.name}
@@ -188,12 +189,11 @@ export function ExecDialog({
           </label>
           {isAttach ? (
             <p className="rounded-md border border-theme-border bg-theme-elevated px-2.5 py-2 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-              Attaches to the running process in the selected container; no new process is started.
-              Use <span className="font-mono">Exec</span> if you need a shell.
+              {tr("Attaches to the running process in the selected container; no new process is started. Use")} <span className="font-mono">{tr("Exec")}</span> {tr("if you need a shell.")}
             </p>
           ) : (
             <label className="block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-              Command
+              {tr("Command")}
               <input
                 value={shell}
                 list="mlens-exec-shells"
@@ -208,26 +208,26 @@ export function ExecDialog({
                 ))}
               </datalist>
               <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
-                Arguments are supported, e.g. sh -c "clear; (bash || ash || sh)" or powershell for Windows pods.
+                {tr("Arguments are supported, e.g. sh -c \"clear; (bash || ash || sh)\" or powershell for Windows pods.")}
               </span>
             </label>
           )}
           <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
             {isAttach
-              ? "The attach stream runs through the Kubernetes WebSocket in the bottom dock — no kubectl, no local binary."
-              : "The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl, no local binary."}
+              ? tr("The attach stream runs through the Kubernetes WebSocket in the bottom dock — no kubectl, no local binary.")
+              : tr("The command runs through the Kubernetes exec WebSocket in the bottom dock — no kubectl, no local binary.")}
           </p>
           <div className="overflow-hidden rounded-lg border border-theme-border bg-theme-elevated">
             <div className="border-b border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] font-medium uppercase tracking-wider text-theme-text-tertiary">
-              kubectl equivalent
+              {tr("kubectl equivalent")}
             </div>
             <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[length:var(--type-meta)] text-theme-text-primary">
               {kubectlCommand}
             </pre>
             <div className="border-t border-theme-border px-2.5 py-1.5 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
               {isAttach
-                ? "Copies an attach command with --context pinned to this cluster."
-                : "Copies a command with --context pinned to this cluster. Paste it into an external terminal and append your command after --."}
+                ? tr("Copies an attach command with --context pinned to this cluster.")
+                : tr("Copies a command with --context pinned to this cluster. Paste it into an external terminal and append your command after --.")}
             </div>
           </div>
         </div>

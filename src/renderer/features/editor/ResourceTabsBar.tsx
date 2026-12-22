@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { useSessionStore } from "../../stores/session-store";
 import { cn } from "../../lib/cn";
 import { EditorTabs } from "./EditorTabs";
+import { tr } from "../../lib/i18n";
 
 /**
  * Classic layout: one browser-like strip above the table toolbar holding the
@@ -44,7 +45,7 @@ export function ResourceTabsBar({
         <div
           className="flex shrink-0 items-center gap-0.5 rounded border border-theme-border bg-theme-surface p-0.5"
           role="group"
-          aria-label="Editor panes"
+          aria-label={tr("Editor panes")}
         >
           {panes.map((pane, index) => {
             const current = active?.id === pane.id;
@@ -52,8 +53,8 @@ export function ResourceTabsBar({
               <button
                 key={pane.id}
                 type="button"
-                title={`Show pane ${index + 1} tabs`}
-                aria-label={`Show pane ${index + 1} tabs`}
+                title={tr("Show pane {index} tabs", { index: index + 1 })}
+                aria-label={tr("Show pane {index} tabs", { index: index + 1 })}
                 aria-pressed={current}
                 onClick={() => setActivePane(clusterId, pane.id)}
                 className={cn(
@@ -77,8 +78,8 @@ export function ResourceTabsBar({
           {allTabs.length > 0 ? (
             <button
               type="button"
-              title="Close all resource tabs"
-              aria-label="Close all resource tabs"
+              title={tr("Close all resource tabs")}
+              aria-label={tr("Close all resource tabs")}
               className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary transition-colors hover:bg-status-error-bg hover:text-status-error focus-ring"
               onClick={closeAll}
             >
@@ -88,7 +89,7 @@ export function ResourceTabsBar({
         </div>
       ) : (
         <span className="select-none text-[length:var(--type-meta)] text-theme-text-disabled">
-          No open resources
+          {tr("No open resources")}
         </span>
       )}
     </div>

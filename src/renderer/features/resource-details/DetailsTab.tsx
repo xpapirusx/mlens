@@ -13,6 +13,7 @@ import { toast } from "../../design-system/components/Toast";
 import { api, call, errorText } from "../../lib/api";
 import { LabelsAnnotationsDialog } from "./LabelsAnnotationsDialog";
 import { useOwnerChain } from "./useDetailsData";
+import { tr } from "../../lib/i18n";
 
 type Navigate = (kind: string, name: string, namespace?: string, apiVersion?: string) => void;
 
@@ -186,7 +187,7 @@ export function DetailsTab({
   return (
     <DetailSectionPrefsContext.Provider value={sectionPrefs ?? null}>
       <div className="flex flex-col gap-4 p-3">
-        <DetailSection id="metadata" title="Metadata" icon={<FileSliders />}>
+        <DetailSection id="metadata" title={tr("Metadata")} icon={<FileSliders />}>
         <PropertyList>
           <Property label="Name" value={metadata.name} copyable mono />
           <Property
@@ -284,7 +285,7 @@ export function DetailsTab({
 
       <DetailSection
         id="labels"
-        title="Labels"
+        title={tr("Labels")}
         icon={<Tags />}
         count={Object.keys(labels).length}
         defaultOpen={false}
@@ -303,7 +304,7 @@ export function DetailsTab({
 
       <DetailSection
         id="annotations"
-        title="Annotations"
+        title={tr("Annotations")}
         icon={<FileSliders />}
         count={Object.keys(annotations).length}
         defaultOpen={false}
@@ -319,9 +320,9 @@ export function DetailsTab({
           onRemove={(key, value) => setRemoveTarget({ field: "annotations", key, value })}
         />
       </DetailSection>
-      <DetailSection id="owner-chain" title="Owner chain" icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
+      <DetailSection id="owner-chain" title={tr("Owner chain")} icon={<Database />} defaultOpen={Boolean(metadata.ownerReferences?.length)}>
         {!metadata.ownerReferences?.length ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No owner references.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No owner references.")}</div>
         ) : loading && levels.length === 0 ? (
           <div className="py-1">
             <Spinner label="Resolving owner chain…" />
@@ -330,7 +331,7 @@ export function DetailsTab({
           <div className="space-y-3">
             <div className="@container">
               <div className="mb-1.5 text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
-                This resource
+                {tr("This resource")}
               </div>
               <div className="group flex items-center gap-2 overflow-hidden rounded-md border border-theme-border px-2 py-1.5">
                 <ResourceIcon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
@@ -344,14 +345,14 @@ export function DetailsTab({
                   {metadata.name}
                 </span>
                 <CopyIconButton text={metadata.name} label="Copy resource name" />
-                <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">current</span>
+                <span className="shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled">{tr("current")}</span>
               </div>
             </div>
             {levels.map((level, levelIndex) => (
               <div key={levelIndex} className="@container">
                 <div className="mb-1.5 flex items-center gap-1.5 text-[length:var(--type-chrome)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                   <ArrowUp className="h-3 w-3" />
-                  owned by
+                  {tr("owned by")}
                 </div>
                 <div className="divide-y divide-theme-border-subtle overflow-hidden rounded-md border border-theme-border">
                   {level.map((entry) => {
@@ -420,25 +421,25 @@ export function DetailsTab({
             ))}
             {levels.length === 0 && !loading ? (
               <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                The chain stops here — the owners could not be read.
+                {tr("The chain stops here — the owners could not be read.")}
               </div>
             ) : null}
           </div>
         )}
       </DetailSection>
-      <DetailSection id="specification" title="Specification" icon={<Database />} defaultOpen>
+      <DetailSection id="specification" title={tr("Specification")} icon={<Database />} defaultOpen>
         {object.spec ? (
           <StructuredFields value={object.spec as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no spec.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("This resource has no spec.")}</div>
         )}
       </DetailSection>
 
-      <DetailSection id="status" title="Status" icon={<Database />} defaultOpen>
+      <DetailSection id="status" title={tr("Status")} icon={<Database />} defaultOpen>
         {object.status ? (
           <StructuredFields value={object.status as Record<string, unknown>} namespace={metadata.namespace} onNavigate={onNavigate} />
         ) : (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no status.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("This resource has no status.")}</div>
         )}
       </DetailSection>
 
@@ -469,8 +470,8 @@ export function DetailsTab({
         onConfirm={() => void removeMetadata()}
         title={
           removeTarget?.field === "labels"
-            ? "Remove label?"
-            : "Remove annotation?"
+            ? tr("Remove label?")
+            : tr("Remove annotation?")
         }
         confirmLabel={removeTarget?.field === "labels" ? "Remove label" : "Remove annotation"}
         danger
@@ -583,7 +584,7 @@ function StructuredFields({
     left.localeCompare(right, undefined, { numeric: true }),
   );
   if (entries.length === 0) {
-    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No fields.</div>;
+    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No fields.")}</div>;
   }
 
   const display = (key: string, entry: unknown) => {
@@ -689,7 +690,7 @@ function StructuredFields({
                 >
                   {key}
                 </span>
-                <span className="text-[length:var(--type-meta)] text-theme-text-disabled">{refItems.length} items</span>
+                <span className="text-[length:var(--type-meta)] text-theme-text-disabled">{refItems.length} {tr("items")}</span>
               </div>
               {refItems.map((item, index) => {
                 const target = refTarget(key, item, namespace)!;

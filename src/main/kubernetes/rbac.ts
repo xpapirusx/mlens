@@ -70,6 +70,7 @@ async function listAll<T>(connection: ClusterConnection, path: string): Promise<
     const result = await kubeRequest<RawList<T>>(connection.kc, path, {
       query: { limit: LIST_PAGE_SIZE, continue: continueToken },
       timeoutMs: 30_000,
+      kind: "lists",
     });
     items.push(...(result.items ?? []));
     continueToken = result.metadata?.continue;
@@ -126,6 +127,15 @@ interface RbacSnapshot {
  */
 const SNAPSHOT_TTL_MS = 10_000;
 const snapshots = new Map<string, { at: number; promise: Promise<RbacSnapshot> }>();
+
+/** Connection closed: drop its RBAC snapshot so nothing stays reachable. */
+export function clearRbacCache(clusterId?: string): void {
+  if (clusterId === undefined) {
+    snapshots.clear();
+    return;
+  }
+  snapshots.delete(clusterId);
+}
 
 async function loadSnapshot(connection: ClusterConnection): Promise<RbacSnapshot> {
   const cached = snapshots.get(connection.id);

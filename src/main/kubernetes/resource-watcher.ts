@@ -37,9 +37,21 @@ export class ResourceWatcher {
     const path = buildApiPath(info.apiVersion, info.plural, info.namespaced ? request.namespace : undefined);
     const state: WatchState = { closed: false, resourceVersion: request.resourceVersion };
 
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const schedule = (run: () => void, delayMs: number) => {
+      if (state.closed) return;
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        run();
+      }, delayMs);
+      timers.add(timer);
+    };
+
     const stop = () => {
       state.closed = true;
       state.abort?.abort();
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       this.subscriptions.delete(request.subscriptionId);
     };
 
@@ -73,7 +85,7 @@ export class ResourceWatcher {
         if (!error) {
           // Clean server-side close (the 300s watch timeout): resume right away.
           failures = 0;
-          setTimeout(loop, 500);
+          schedule(loop, 500);
           return;
         }
         if (isExpiredResourceVersion(error)) {
@@ -84,20 +96,21 @@ export class ResourceWatcher {
               const fresh = await kubeRequest<WatchListMetadata>(connection.kc, path, {
                 query: { limit: 1 },
                 timeoutMs: 15_000,
+                kind: "lists",
               });
               if (state.closed) return;
               state.resourceVersion = fresh.metadata?.resourceVersion;
-              setTimeout(loop, 200);
+              schedule(loop, 200);
             } catch (refreshError) {
               if (state.closed) return;
               pushError(refreshError);
-              setTimeout(loop, reconnectDelay());
+              schedule(loop, reconnectDelay());
             }
           })();
           return;
         }
         pushError(error);
-        setTimeout(loop, reconnectDelay());
+        schedule(loop, reconnectDelay());
       };
 
       void watch
@@ -151,7 +164,7 @@ export class ResourceWatcher {
         .catch((error) => {
           if (state.closed) return;
           pushError(error);
-          setTimeout(loop, reconnectDelay());
+          schedule(loop, reconnectDelay());
         });
     };
 

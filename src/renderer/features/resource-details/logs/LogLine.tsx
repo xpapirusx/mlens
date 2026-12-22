@@ -13,6 +13,7 @@ import {
 import { getLogLevelColor, useLogPalette } from "./log-palette";
 import type { LogGroup } from "./log-level";
 import type { LogEntry } from "./log-types";
+import { tr } from "../../../lib/i18n";
 
 export interface LogLineProps {
   entry: LogEntry;
@@ -122,8 +123,8 @@ function LogLine(props: LogLineProps) {
           palette.textTertiary,
           palette.hoverText,
         )}
-        title="Copy line"
-        aria-label="Copy log line"
+        title={tr("Copy line")}
+        aria-label={tr("Copy log line")}
       >
         <Copy className="h-3 w-3" />
       </button>
@@ -148,7 +149,7 @@ export function LogGroupItem(props: LogGroupItemProps) {
       type="button"
       onClick={() => onToggleStack(group.head.id)}
       className={cn("mr-1 shrink-0 self-start rounded p-0.5", palette.textTertiary, palette.hoverText, palette.hoverSurface)}
-      title={isStackExpanded ? "Collapse stack trace" : `Expand ${group.continuations.length} stack frames`}
+      title={isStackExpanded ? tr("Collapse stack trace") : `Expand ${group.continuations.length} stack frames`}
     >
       {isStackExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
     </button>
@@ -168,7 +169,7 @@ export function LogGroupItem(props: LogGroupItemProps) {
             palette.hoverSurface,
           )}
         >
-          [+{group.continuations.length} stack {group.continuations.length === 1 ? "line" : "lines"}]
+          [+{group.continuations.length} {tr("stack")} {group.continuations.length === 1 ? "line" : "lines"}]
         </button>
       ) : null}
       {hasStack && isStackExpanded

@@ -6,6 +6,7 @@ import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { toast } from "../../design-system/components/Toast";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 interface DrainPod {
   object: KubeObject;
@@ -157,8 +158,8 @@ export function NodeDrainDialog({
       open={open}
       onClose={onClose}
       width={680}
-      title={`Drain node ${node}`}
-      subtitle="Evict pods through the policy/v1 Eviction API; DaemonSet and mirror pods are kept."
+      title={tr("Drain node {node}", { node })}
+      subtitle={tr("Evict pods through the policy/v1 Eviction API; DaemonSet and mirror pods are kept.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
@@ -183,7 +184,7 @@ export function NodeDrainDialog({
               onChange={(event) => setCordon(event.target.checked)}
               className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
             />
-            Cordon node first
+            {tr("Cordon node first")}
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -192,7 +193,7 @@ export function NodeDrainDialog({
               onChange={(event) => setForce(event.target.checked)}
               className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
             />
-            Force (evict pods without a controller)
+            {tr("Force (evict pods without a controller)")}
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -201,7 +202,7 @@ export function NodeDrainDialog({
               onChange={(event) => setDeleteEmptyDirData(event.target.checked)}
               className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
             />
-            Delete emptyDir/hostPath data
+            {tr("Delete emptyDir/hostPath data")}
           </label>
         </div>
 
@@ -216,25 +217,25 @@ export function NodeDrainDialog({
             <div className="grid grid-cols-4 gap-2">
               <div className="card-inner">
                 <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                  <Boxes className="h-3 w-3" /> Pods
+                  <Boxes className="h-3 w-3" /> {tr("Pods")}
                 </div>
                 <div className="mt-1 font-mono text-[length:var(--type-title)] font-semibold text-theme-text-primary">{plan.length}</div>
               </div>
               <div className="card-inner">
                 <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                  <CheckCircle2 className="h-3 w-3" /> Evictable
+                  <CheckCircle2 className="h-3 w-3" /> {tr("Evictable")}
                 </div>
                 <div className="mt-1 font-mono text-[length:var(--type-title)] font-semibold text-status-success">{evictable.length}</div>
               </div>
               <div className="card-inner">
                 <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                  <Server className="h-3 w-3" /> DaemonSet
+                  <Server className="h-3 w-3" /> {tr("DaemonSet")}
                 </div>
                 <div className="mt-1 font-mono text-[length:var(--type-title)] font-semibold text-theme-text-secondary">{daemonSetCount}</div>
               </div>
               <div className="card-inner">
                 <div className="flex items-center gap-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                  <AlertTriangle className="h-3 w-3" /> Blocked
+                  <AlertTriangle className="h-3 w-3" /> {tr("Blocked")}
                 </div>
                 <div className="mt-1 font-mono text-[length:var(--type-title)] font-semibold text-status-warning">{blocked.length}</div>
               </div>
@@ -242,7 +243,7 @@ export function NodeDrainDialog({
 
             <div className="max-h-64 overflow-y-auto rounded-md border border-theme-border">
               {plan.length === 0 ? (
-                <div className="px-3 py-4 text-[length:var(--type-meta)] text-theme-text-tertiary">No pods on this node.</div>
+                <div className="px-3 py-4 text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("No pods on this node.")}</div>
               ) : (
                 plan.map((entry) => (
                   <div
@@ -271,11 +272,10 @@ export function NodeDrainDialog({
               )}
             </div>
             {mirrorCount > 0 ? (
-              <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{mirrorCount} mirror pod(s) are ignored.</div>
+              <div className="text-[length:var(--type-meta)] text-theme-text-disabled">{mirrorCount} {tr("mirror pod(s) are ignored.")}</div>
             ) : null}
             <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
-              The plan is read live from the API. Eviction honours PodDisruptionBudgets; blocked evictions are reported
-              after the drain.
+              {tr("The plan is read live from the API. Eviction honours PodDisruptionBudgets; blocked evictions are reported after the drain.")}
             </div>
           </>
         )}

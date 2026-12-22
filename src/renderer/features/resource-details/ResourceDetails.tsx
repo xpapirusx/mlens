@@ -75,6 +75,7 @@ import { ResourceMapTab } from "./ResourceMapTab";
 import { LogsTab } from "./LogsTab";
 import { FilesTab } from "./FilesTab";
 import { MetricsTab } from "./MetricsTab";
+import { tr, useLanguage } from "../../lib/i18n";
 
 /** Drawer header status badge: status text + conditions on hover. */
 function DrawerStatus({ object, kind }: { object: KubeObject; kind?: string }) {
@@ -94,7 +95,7 @@ function DrawerStatus({ object, kind }: { object: KubeObject; kind?: string }) {
           {conditions.length > 0 ? (
             <>
               <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                Conditions
+                {tr("Conditions")}
               </div>
               <ConditionsTooltip conditions={conditions} />
             </>
@@ -132,6 +133,7 @@ export function ResourceDetails({
   foldUp?: boolean;
   onToggleExpanded: () => void;
 }) {
+  const language = useLanguage();
   // Stable fallbacks: a fresh `[]` per notification re-renders while the
   // session is absent (React #185 pattern).
   const resources = useSessionStore((state) => state.sessions[clusterId]?.resources) ?? EMPTY_RESOURCES;
@@ -455,14 +457,14 @@ export function ResourceDetails({
   const fullHeightTab = tab === "yaml" || tab === "logs" || tab === "files" || tab === "map";
 
   const detailTabs = useMemo(() => {
-    if (isHelmRelease) return [{ id: "overview" as const, label: "Overview" }];
+    if (isHelmRelease) return [{ id: "overview" as const, label: tr("Overview") }];
     const tabs = [
-      { id: "overview" as const, label: "Overview" },
-      { id: "details" as const, label: "Details" },
+      { id: "overview" as const, label: tr("Overview") },
+      { id: "details" as const, label: tr("Details") },
       ...(showEventsTab
         ? [{
             id: "events" as const,
-            label: "Events",
+            label: tr("Events"),
             badge: eventCount > 0 ? (
               <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {eventCount}
@@ -473,7 +475,7 @@ export function ResourceDetails({
       ...(showRelatedTab
         ? [{
             id: "related" as const,
-            label: "Related",
+            label: tr("Related"),
             badge: relatedCount > 0 ? (
               <span className="rounded bg-theme-elevated px-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                 {relatedCount}
@@ -481,11 +483,11 @@ export function ResourceDetails({
             ) : null,
           }]
         : []),
-      ...(mapTabEnabled ? [{ id: "map" as const, label: "Map" }] : []),
-      ...(isPod && !logsInDock ? [{ id: "logs" as const, label: "Logs" }] : []),
-      ...(isPod || isNode ? [{ id: "metrics" as const, label: "Metrics" }] : []),
+      ...(mapTabEnabled ? [{ id: "map" as const, label: tr("Map") }] : []),
+      ...(isPod && !logsInDock ? [{ id: "logs" as const, label: tr("Logs") }] : []),
+      ...(isPod || isNode ? [{ id: "metrics" as const, label: tr("Metrics") }] : []),
       { id: "yaml" as const, label: "YAML" },
-      ...(filesAvailable ? [{ id: "files" as const, label: "Files" }] : []),
+      ...(filesAvailable ? [{ id: "files" as const, label: tr("Files") }] : []),
     ] as Array<{ id: DetailTab; label: ReactNode; icon?: ReactNode; badge?: ReactNode }>;
     return tabs.filter((entry) => !hiddenTabs.includes(entry.id));
   }, [
@@ -500,6 +502,7 @@ export function ResourceDetails({
     logsInDock,
     filesAvailable,
     hiddenTabs,
+    language,
   ]);
 
   // Hiding the tab that is currently open (from Settings) must not leave the
@@ -646,7 +649,7 @@ export function ResourceDetails({
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-surface"
       role="region"
-      aria-label="Resource details"
+      aria-label={tr("Resource details")}
     >
       <div className="shrink-0 border-b border-theme-border">
         {/* Row 1: kind, apiVersion, namespace, status and the top utility controls. */}
@@ -677,7 +680,7 @@ export function ResourceDetails({
                     className="shell-icon-button h-7 w-7 shrink-0 disabled:opacity-30"
                     onClick={() => switchResource(-1)}
                     disabled={paneTabs.length < 2}
-                    aria-label="Previous open resource"
+                    aria-label={tr("Previous open resource")}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -688,7 +691,7 @@ export function ResourceDetails({
                     className="shell-icon-button h-7 w-7 shrink-0 disabled:opacity-30"
                     onClick={() => switchResource(1)}
                     disabled={paneTabs.length < 2}
-                    aria-label="Next open resource"
+                    aria-label={tr("Next open resource")}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -708,13 +711,13 @@ export function ResourceDetails({
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <DetailIcon
               icon={<RotateCw />}
-              title="Reload data"
+              title={tr("Reload data")}
               disabled={data.loading}
               onClick={() => void data.refresh()}
             />
             <DetailIcon
               icon={<Pencil />}
-              title="Edit YAML"
+              title={tr("Edit YAML")}
               accent
               onClick={() => {
                 if (yamlInDock) {
@@ -728,7 +731,7 @@ export function ResourceDetails({
             {isHelmRelease ? null : (
               <DetailIcon
                 icon={<Trash2 />}
-                title={canDelete ? "Delete resource" : "You do not have permission to delete this resource"}
+                title={canDelete ? tr("Delete resource") : tr("You do not have permission to delete this resource")}
                 danger
                 disabled={!canDelete}
                 onClick={() => {
@@ -740,17 +743,17 @@ export function ResourceDetails({
             <div className="ml-1 flex shrink-0 items-center gap-0.5 rounded-md border border-theme-border bg-theme-base/40 p-0.5">
               <DetailIcon
                 icon={expanded ? <Minimize2 /> : <Maximize2 />}
-                title={expanded ? "Restore editor area" : "Expand editor area"}
+                title={expanded ? tr("Restore editor area") : tr("Expand editor area")}
                 onClick={onToggleExpanded}
               />
               <DetailIcon
                 icon={foldUp ? <ChevronUp /> : <ChevronDown />}
-                title={foldUp ? "Minimize editor area (fold up)" : "Minimize editor area"}
+                title={foldUp ? tr("Minimize editor area (fold up)") : tr("Minimize editor area")}
                 onClick={() => minimizeDetails(clusterId)}
               />
               <DetailIcon
                 icon={<X />}
-                title="Close tab"
+                title={tr("Close tab")}
                 onClick={() => closePaneTab(clusterId, paneId, refKey)}
               />
             </div>
@@ -768,8 +771,8 @@ export function ResourceDetails({
             </h2>
             <button
               type="button"
-              title="Copy name"
-              aria-label="Copy resource name"
+              title={tr("Copy name")}
+              aria-label={tr("Copy resource name")}
               className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/name:opacity-100"
               onClick={() => copyText(details.ref.name, "Name copied")}
             >
@@ -782,7 +785,7 @@ export function ResourceDetails({
               className="ml-auto shrink-0 text-[length:var(--type-meta)] text-theme-text-disabled"
               title={formatTimestamp(object.metadata?.creationTimestamp)}
             >
-              {formatAge(object.metadata?.creationTimestamp)} old
+              {formatAge(object.metadata?.creationTimestamp)} {tr("old")}
             </span>
           ) : null}
         </div>
@@ -811,8 +814,8 @@ export function ResourceDetails({
               type="button"
               onClick={toggleActions}
               aria-expanded={!actionsCollapsed}
-              title={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
-              aria-label={actionsCollapsed ? "Show resource actions" : "Hide resource actions"}
+              title={actionsCollapsed ? tr("Show resource actions") : tr("Hide resource actions")}
+              aria-label={actionsCollapsed ? tr("Show resource actions") : tr("Hide resource actions")}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             >
               {actionsCollapsed ? (
@@ -841,7 +844,7 @@ export function ResourceDetails({
                 <DetailAction
                   icon={<Bug />}
                   label="Debug"
-                  title="Add an ephemeral debug container (kubectl debug)"
+                  title={tr("Add an ephemeral debug container (kubectl debug)")}
                   onClick={() => setPodDebugOpen(true)}
                 />
               </>
@@ -975,13 +978,13 @@ export function ResourceDetails({
             </div>
           ) : (
             <div className="flex h-full items-center justify-center">
-              <Spinner label="Loading resource…" />
+              <Spinner label={tr("Loading resource…")} />
             </div>
           )
         ) : (
           <ErrorBoundary
             resetKey={`${details.ref.kind}|${details.ref.namespace ?? ""}|${details.ref.name}|${tab}`}
-            title="This resource view failed to render"
+            title={tr("This resource view failed to render")}
           >
             {tab === "overview" ? (
               <OverviewTab
@@ -1086,7 +1089,7 @@ export function ResourceDetails({
           }
         >
           {data.notFound ? (
-            <span className="text-theme-text-tertiary">Removed · object no longer exists</span>
+            <span className="text-theme-text-tertiary">{tr("Removed · object no longer exists")}</span>
           ) : data.error ? (
             <span className="text-status-warning">
               {data.lastUpdated
@@ -1146,7 +1149,7 @@ export function ResourceDetails({
         onClose={() => setRestartConfirm(false)}
         onConfirm={() => void applyRestart()}
         title={`Restart ${details.ref.kind}`}
-        confirmLabel="Restart"
+        confirmLabel={tr("Restart")}
         busy={actionBusy === "restart"}
         error={dialogError}
         description={
@@ -1179,7 +1182,7 @@ export function ResourceDetails({
               else setCordonConfirm(false);
             });
           }}
-          title={object?.spec?.unschedulable ? "Uncordon this node?" : "Cordon this node?"}
+          title={object?.spec?.unschedulable ? tr("Uncordon this node?") : tr("Cordon this node?")}
           confirmLabel={object?.spec?.unschedulable ? "Uncordon node" : "Cordon node"}
           danger
           busy={actionBusy === "cordon"}
@@ -1240,19 +1243,23 @@ export function ResourceDetails({
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void deleteResource()}
-        title={`Delete ${details.ref.kind}`}
-        confirmLabel="Delete resource"
+        title={tr("Delete {kind}", { kind: details.ref.kind })}
+        confirmLabel={tr("Delete resource")}
         danger
         busy={deleting}
         error={dialogError}
         description={
           <>
             <p>
-              Delete <span className="font-medium text-theme-text-primary">{details.ref.name}</span>
-              {details.ref.namespace ? ` in ${details.ref.namespace}` : ""}? This cannot be undone.
+              {tr("Delete")}{" "}
+              <span className="font-medium text-theme-text-primary">{details.ref.name}</span>
+              {details.ref.namespace
+                ? ` ${tr("in {namespace}", { namespace: details.ref.namespace })}`
+                : ""}
+              ? {tr("This cannot be undone.")}
             </p>
             <p className="mt-2 text-xs text-theme-text-tertiary">
-              Dependents are removed with the Background propagation policy.
+              {tr("Dependents are removed with the Background propagation policy.")}
             </p>
           </>
         }
@@ -1278,7 +1285,7 @@ function LogsAction({
       <DetailAction
         icon={<ScrollText />}
         label="Logs"
-        title={`Open ${only.name} logs`}
+        title={tr("Open {container} logs", { container: only.name })}
         onClick={() => onOpen(only.name)}
       />
     );
@@ -1291,8 +1298,8 @@ function LogsAction({
         <button
           type="button"
           onClick={toggle}
-          title={`Logs — ${entries.length} containers; choose which one to open`}
-          aria-label="Open logs for a container"
+          title={tr("Logs — {count} containers; choose which one to open", { count: entries.length })}
+          aria-label={tr("Open logs for a container")}
           aria-haspopup="menu"
           aria-expanded={open}
           className={cn(
@@ -1302,14 +1309,14 @@ function LogsAction({
           )}
         >
           <ScrollText />
-          Logs
+          {tr("Logs")}
           <ChevronDown className="!h-3 !w-3" />
         </button>
       )}
     >
       {({ close }) => (
         <>
-          <MenuLabel>Open logs</MenuLabel>
+          <MenuLabel>{tr("Open logs")}</MenuLabel>
           {entries.map((entry, index) => {
             const previous = entries[index - 1];
             return (
@@ -1339,9 +1346,9 @@ function LogsAction({
                   <span className="truncate">
                     {entry.name}
                     {entry.kind === "init" ? (
-                      <span className="ml-1 text-theme-text-tertiary">(init)</span>
+                      <span className="ml-1 text-theme-text-tertiary">{tr("(init)")}</span>
                     ) : entry.kind === "ephemeral" ? (
-                      <span className="ml-1 text-theme-text-tertiary">(ephemeral)</span>
+                      <span className="ml-1 text-theme-text-tertiary">{tr("(ephemeral)")}</span>
                     ) : null}
                   </span>
                 </MenuItem>
@@ -1441,11 +1448,11 @@ function DetailAction({
       )}
     >
       {icon}
-      {label}
+      {tr(label)}
     </button>
   );
   const blockedReason =
-    disabledReason ?? (disabled ? "You do not have permission to perform this action." : undefined);
+    disabledReason ?? (disabled ? tr("You do not have permission to perform this action.") : undefined);
   return blockedReason ? <Tooltip content={blockedReason}>{button}</Tooltip> : button;
 }
 

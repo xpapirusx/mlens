@@ -8,6 +8,7 @@ import {
   rbacVerbClass,
   rulePermissivenessScore,
 } from "../../lib/rbac";
+import { tr } from "../../lib/i18n";
 
 interface PermissionsSectionProps {
   clusterId: string;
@@ -33,7 +34,7 @@ export function RulePreviewLine({ rule }: { rule: RbacPolicyRule }) {
           {verb}
         </span>
       ))}
-      <span className="text-theme-text-secondary">on</span>
+      <span className="text-theme-text-secondary">{tr("on")}</span>
       {isNonResource ? (
         nonResourceURLs.map((url) => (
           <span key={url} className="badge-sm status-orange font-mono">
@@ -49,7 +50,7 @@ export function RulePreviewLine({ rule }: { rule: RbacPolicyRule }) {
       )}
       {showGroups ? (
         <>
-          <span className="text-theme-text-secondary">in</span>
+          <span className="text-theme-text-secondary">{tr("in")}</span>
           {groups.map((group) => (
             <span key={group} className="badge-sm status-unknown font-mono">
               {group === "" ? "core" : group}
@@ -69,12 +70,12 @@ export function RulePreviewLine({ rule }: { rule: RbacPolicyRule }) {
  */
 export function PermissionsSection({ clusterId, namespace, saName, variant, onNavigate }: PermissionsSectionProps) {
   const { data, loading, error, forbidden } = useRbacSubject(clusterId, namespace, saName);
-  const title = `Permissions via ServiceAccount: ${saName}`;
+  const title = tr("Permissions via ServiceAccount: {name}", { name: saName });
 
   if (loading) {
     return (
       <DetailSection id="permissions" label="Permissions via ServiceAccount" title={title} icon={<Shield />} defaultOpen={false}>
-        <div className="text-xs text-theme-text-tertiary">Loading RBAC graph…</div>
+        <div className="text-xs text-theme-text-tertiary">{tr("Loading RBAC graph…")}</div>
       </DetailSection>
     );
   }
@@ -92,8 +93,8 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
           }
         >
           {forbidden
-            ? "You don't have permission to view RBAC bindings here."
-            : `Could not load permissions: ${error}`}
+            ? tr("You don't have permission to view RBAC bindings here.")
+            : tr("Could not load permissions: {error}", { error })}
         </div>
       </DetailSection>
     );
@@ -115,11 +116,11 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
     <DetailSection id="permissions" label="Permissions via ServiceAccount" title={title} icon={<Shield />} defaultOpen={blast.length > 0}>
       {blast.length > 0 ? (
         <div className="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-chrome)] text-status-warning">
-          <div className="font-medium">Blast radius</div>
+          <div className="font-medium">{tr("Blast radius")}</div>
           <div className="mt-1 text-xs">
             {variant === "pod"
-              ? "If this Pod is compromised, the attacker inherits the ServiceAccount's permissions, which include:"
-              : "Every Pod this workload spawns inherits the ServiceAccount's permissions. Compromising any replica gives an attacker:"}
+              ? tr("If this Pod is compromised, the attacker inherits the ServiceAccount's permissions, which include:")
+              : tr("Every Pod this workload spawns inherits the ServiceAccount's permissions. Compromising any replica gives an attacker:")}
           </div>
           <ul className="mt-1.5 space-y-1 text-xs">
             {blast.map((reason, index) => (
@@ -136,14 +137,14 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
       ) : null}
 
       <div className="mb-3 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        {directCount} direct binding{directCount === 1 ? "" : "s"} · {inheritedCount} inherited via group
-        {inheritedCount === 1 ? "" : "s"} · {ruleCount} distinct rule{ruleCount === 1 ? "" : "s"}
-        {data.truncated ? <span className="text-status-orange"> (truncated)</span> : null}
+        {directCount} {tr("direct binding")}{directCount === 1 ? "" : "s"} · {inheritedCount} {tr("inherited via group")}
+        {inheritedCount === 1 ? "" : "s"} · {ruleCount} {tr("distinct rule")}{ruleCount === 1 ? "" : "s"}
+        {data.truncated ? <span className="text-status-orange"> {tr("(truncated)")}</span> : null}
       </div>
 
       {preview.length === 0 ? (
         <div className="text-xs text-theme-text-tertiary">
-          This ServiceAccount has no effective permissions in the cluster.
+          {tr("This ServiceAccount has no effective permissions in the cluster.")}
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -152,7 +153,7 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
           ))}
           {more > 0 ? (
             <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-              +{more} more rule{more === 1 ? "" : "s"} — open the ServiceAccount to see the full grant.
+              +{more} {tr("more rule")}{more === 1 ? "" : "s"} {tr("— open the ServiceAccount to see the full grant.")}
             </div>
           ) : null}
         </div>
@@ -163,9 +164,9 @@ export function PermissionsSection({ clusterId, namespace, saName, variant, onNa
           type="button"
           className="text-accent-text hover:underline"
           onClick={() => onNavigate("ServiceAccount", saName, namespace)}
-          title={`Open ServiceAccount ${namespace}/${saName}`}
+          title={tr("Open ServiceAccount {target}", { target: `${namespace}/${saName}` })}
         >
-          View full permissions →
+          {tr("View full permissions →")}
         </button>
       </div>
     </DetailSection>

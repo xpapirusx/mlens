@@ -9,6 +9,7 @@ import { formatRelativeTime } from "../../lib/format";
 import { api, call, errorText } from "../../lib/api";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 interface PortOption {
   key: string;
@@ -114,11 +115,11 @@ export function StartPortForwardDialog({
     const remote = Number(remotePort);
     const local = Number(localPort);
     if (!Number.isInteger(remote) || remote <= 0 || remote > 65535) {
-      toast.error("Invalid remote port");
+      toast.error(tr("Invalid remote port"));
       return;
     }
     if (!Number.isInteger(local) || local < 0 || local > 65535) {
-      toast.error("Invalid local port");
+      toast.error(tr("Invalid local port"));
       return;
     }
     setBusy(true);
@@ -135,7 +136,7 @@ export function StartPortForwardDialog({
       );
       const url = `http://127.0.0.1:${info.localPort}`;
       toast.success(
-        "Port forward started",
+        tr("Port forward started"),
         `${url} → ${service ? `service/${service}` : pod}:${remote}`,
         { label: "Open", onClick: () => void api.app.openExternal(url) },
       );
@@ -143,7 +144,7 @@ export function StartPortForwardDialog({
       onStarted?.();
       onClose();
     } catch (error) {
-      toast.error("Could not start port forward", errorText(error));
+      toast.error(tr("Could not start port forward"), errorText(error));
     } finally {
       setBusy(false);
     }
@@ -154,22 +155,22 @@ export function StartPortForwardDialog({
       open={open}
       onClose={onClose}
       width={460}
-      title="Port forward"
+      title={tr("Port forward")}
       subtitle={service ? `service/${service} · ${namespace}` : `${namespace}/${pod}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="primary" loading={busy} onClick={() => void start()}>
-            Start forwarding
+            {tr("Start forwarding")}
           </Button>
         </>
       }
     >
       {portOptions.length >= 2 ? (
         <label className="mb-3 block text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-          Container port
+          {tr("Container port")}
           <select
             value={portKey}
             onChange={(event) => {
@@ -180,7 +181,7 @@ export function StartPortForwardDialog({
             }}
             className="mt-1 h-8 w-full rounded-md border border-theme-border bg-theme-elevated px-2 text-sm text-theme-text-primary focus:outline-none focus:ring-2 focus:ring-skyhook-500/60"
           >
-            <option value="">Custom port</option>
+            <option value="">{tr("Custom port")}</option>
             {portOptions.map((option) => (
               <option key={option.key} value={option.key}>
                 {portOptionLabel(option)}
@@ -188,13 +189,16 @@ export function StartPortForwardDialog({
             ))}
           </select>
           <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
-            {portOptions.length} declared ports across {containers.filter((container) => container.ports.length > 0).length} containers
+            {tr("{ports} declared ports across {containers} containers", {
+              ports: portOptions.length,
+              containers: containers.filter((container) => container.ports.length > 0).length,
+            })}
           </span>
         </label>
       ) : null}
       <div className="grid grid-cols-2 gap-3">
         <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-          Local port
+          {tr("Local port")}
           <div className="mt-1 flex gap-1.5">
             <input
               type="number"
@@ -206,8 +210,8 @@ export function StartPortForwardDialog({
             />
             <button
               type="button"
-              title="Suggest another random free port"
-              aria-label="Suggest another random free port"
+              title={tr("Suggest another random free port")}
+              aria-label={tr("Suggest another random free port")}
               disabled={suggesting}
               onClick={() => {
                 setLocalPort("0");
@@ -219,11 +223,11 @@ export function StartPortForwardDialog({
             </button>
           </div>
           <span className="mt-1 block text-[length:var(--type-meta)] font-normal text-theme-text-tertiary">
-            A free random port is suggested; 0 lets the OS pick one
+            {tr("A free random port is suggested; 0 lets the OS pick one")}
           </span>
         </label>
         <label className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-          Pod port
+          {tr("Pod port")}
           <input
             type="number"
             min={1}
@@ -246,12 +250,10 @@ export function StartPortForwardDialog({
           }}
           className="h-3.5 w-3.5 shrink-0 rounded border-theme-border accent-skyhook-500"
         />
-        <span>Open in browser after starting</span>
+        <span>{tr("Open in browser after starting")}</span>
       </label>
       <p className="mt-2 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-        mLens opens a loopback listener on 127.0.0.1 and tunnels it through the Kubernetes
-        port-forward WebSocket. No kubectl process is started. The forward stays active until you stop it
-        in the Port forwards panel.
+        {tr("mLens opens a loopback listener on 127.0.0.1 and tunnels it through the Kubernetes port-forward WebSocket. No kubectl process is started. The forward stays active until you stop it in the Port forwards panel.")}
       </p>
     </Modal>
   );
@@ -312,8 +314,8 @@ export function PortForwardsPanel({
       open={open}
       onClose={onClose}
       width={720}
-      title="Port forwards"
-      subtitle="Loopback listeners tunnelled to pods in connected clusters"
+      title={tr("Port forwards")}
+      subtitle={tr("Loopback listeners tunnelled to pods in connected clusters")}
       footer={
         <div className="flex w-full items-center justify-between gap-3">
           <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -328,7 +330,7 @@ export function PortForwardsPanel({
       {error ? (
         <div className="mb-3">
           <InlineError
-            title="Could not read active port forwards"
+            title={tr("Could not read active port forwards")}
             message={error}
             action={
               <Button size="sm" variant="secondary" onClick={() => setNonce((value) => value + 1)}>
@@ -346,7 +348,7 @@ export function PortForwardsPanel({
         error ? null : (
           <EmptyState
             icon={<Plug />}
-            title="No active port forwards"
+            title={tr("No active port forwards")}
             description="Open a Pod or Service, switch to Overview, and use the Ports section (or the Plug button in the details header) to forward a port."
           />
         )
@@ -381,7 +383,7 @@ export function PortForwardsPanel({
               </div>
               <button
                 type="button"
-                title="Open in browser"
+                title={tr("Open in browser")}
                 className="flex items-center gap-1 font-mono text-[length:var(--type-meta)] text-accent-text hover:underline"
                 onClick={() => void api.app.openExternal(`http://127.0.0.1:${entry.localPort}`)}
               >
@@ -394,7 +396,7 @@ export function PortForwardsPanel({
               </span>
               <button
                 type="button"
-                title="Stop forward"
+                title={tr("Stop forward")}
                 aria-label={`Stop port forward to ${entry.pod}`}
                 className="rounded p-1 text-theme-text-tertiary hover:bg-theme-hover hover:text-status-error"
                 onClick={() => void stop(entry.id)}

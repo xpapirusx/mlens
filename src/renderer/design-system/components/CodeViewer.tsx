@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { copyText } from "../../lib/clipboard";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 /**
  * Lightweight read-only code surface for short YAML/JSON/text snippets. Unlike
@@ -41,7 +42,7 @@ export function CodeViewer({
         <button
           type="button"
           className="absolute right-1.5 top-1.5 z-10 rounded border border-theme-border bg-theme-base/90 p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-          title="Copy"
+          title={tr("Copy")}
           aria-label={`Copy ${label}`}
           onClick={() => {
             copyText(value);

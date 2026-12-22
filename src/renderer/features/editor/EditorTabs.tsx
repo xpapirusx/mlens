@@ -12,6 +12,7 @@ import { SHORTCUTS, shortcutText } from "../../lib/shortcuts";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../design-system/components/Menu";
 import { ContextMenu } from "../../design-system/components/ContextMenu";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { tr } from "../../lib/i18n";
 
 const DRAG_MIME = "application/x-mlens-tab";
 
@@ -111,7 +112,7 @@ export function EditorTabs({
     >
       <div
         role="tablist"
-        aria-label="Open resources"
+        aria-label={tr("Open resources")}
         className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
@@ -200,7 +201,9 @@ export function EditorTabs({
                 "shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-overlay-hover hover:text-theme-text-primary focus-visible:opacity-100 focus-ring",
                 isActive ? "opacity-70" : "opacity-0 group-hover/tab:opacity-70",
               )}
-              title={`Close tab (${shortcutText(SHORTCUTS.closeTab)})`}
+              title={tr("Close tab ({shortcut})", {
+                shortcut: shortcutText(SHORTCUTS.closeTab),
+              })}
               aria-label={`Close ${tab.kind}/${tab.name}`}
               onClick={() => closePaneTab(clusterId, pane.id, tab)}
             >
@@ -224,7 +227,7 @@ export function EditorTabs({
                   <div className="text-theme-text-tertiary">{tab.namespace}</div>
                 ) : null}
                 <div className="text-theme-text-disabled">
-                  Click to open · middle-click or × to close
+                  {tr("Click to open · middle-click or × to close")}
                 </div>
               </div>
             }
@@ -242,8 +245,8 @@ export function EditorTabs({
           <button
             type="button"
             onClick={toggle}
-            title="Pane tabs and split actions"
-            aria-label="Pane tabs and split actions"
+            title={tr("Pane tabs and split actions")}
+            aria-label={tr("Pane tabs and split actions")}
             aria-haspopup="menu"
             aria-expanded={open}
             className={cn(

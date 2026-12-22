@@ -8,6 +8,8 @@ import { formatColumnWidth } from "../../lib/columns";
 import { cn } from "../../lib/cn";
 import { SHORTCUTS, matchesShortcut } from "../../lib/shortcuts";
 import { Spinner } from "../../design-system/components/Spinner";
+import { MiddleEllipsisContext } from "../../design-system/components/MiddleEllipsis";
+import { tr } from "../../lib/i18n";
 
 const EMPTY_PINNED = new Set<string>();
 const EMPTY_SELECTED_KEYS = new Set<string>();
@@ -37,7 +39,7 @@ function LoadingResources() {
         <Spinner />
         <div
           role="status"
-          aria-label="Loading resources"
+          aria-label={tr("Loading resources")}
           className="flex items-baseline gap-2 text-[length:var(--type-chrome)] text-theme-text-tertiary"
         >
           <span>Loading resources…</span>
@@ -158,6 +160,8 @@ interface ResourceTableProps {
   fontScale?: number;
   /** Horizontal row/header separators; off = borderless table. */
   borders?: boolean;
+  /** Keep both ends of narrow cells (middle ellipsis); off = right-side ellipsis. */
+  middleEllipsis?: boolean;
   podMetrics?: Map<string, PodUsage>;
   nodeMetrics?: Map<string, NodeUsage>;
   onSelectNamespace?: (namespace: string) => void;
@@ -304,7 +308,7 @@ const TableRow = memo(function TableRow({
             type="checkbox"
             checked={checked}
             readOnly
-            aria-label={`Select ${object.metadata?.name ?? "resource"}`}
+            aria-label={`Select ${object.metadata?.name ?? tr("resource")}`}
             onKeyDown={(event) => {
               if (event.key !== " " && event.key !== "Enter") return;
               event.preventDefault();
@@ -367,8 +371,8 @@ const TableRow = memo(function TableRow({
           <button
             type="button"
             data-row-menu="true"
-            aria-label={`Actions for ${object.metadata?.name ?? "resource"}`}
-            title="Actions"
+            aria-label={`Actions for ${object.metadata?.name ?? tr("resource")}`}
+            title={tr("Actions")}
             className="row-hover-action rounded p-1 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
             onClick={(event) => {
               event.stopPropagation();
@@ -406,8 +410,8 @@ const SelectAllCheckbox = memo(function SelectAllCheckbox({
       type="checkbox"
       checked={checked}
       onChange={onChange}
-      aria-label="Select all visible rows"
-      title="Select all visible rows"
+      aria-label={tr("Select all visible rows")}
+      title={tr("Select all visible rows")}
       className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
     />
   );
@@ -437,6 +441,7 @@ export function ResourceTable({
   onToggleAll,
   rowHeight = 36,
   borders = true,
+  middleEllipsis = false,
   tableTextSize = 14,
   fontScale = 1,
   podMetrics,
@@ -813,11 +818,12 @@ export function ResourceTable({
   );
 
   return (
+    <MiddleEllipsisContext.Provider value={middleEllipsis}>
     <div
       ref={scrollRef}
       data-resource-table="true"
       role="grid"
-      aria-label="Resource table"
+      aria-label={tr("Resource table")}
       aria-rowcount={rows.length + 1}
       aria-colcount={columns.length + (selectionMode ? 2 : 1)}
       aria-multiselectable={selectionMode || undefined}
@@ -927,15 +933,15 @@ export function ResourceTable({
                   event.preventDefault();
                   onSort(column.key);
                 }}
-                title={column.tooltip ?? column.label}
+                title={tr(column.tooltip ?? column.label)}
               >
-                <span data-column-label="true" className="truncate">{column.label}</span>
+                <span data-column-label="true" className="truncate">{tr(column.label)}</span>
                 {column.sortable !== false ? (
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={`Sort by ${column.label}`}
-                    title={`Sort by ${column.label}`}
+                    aria-label={tr("Sort by {column}", { column: tr(column.label) })}
+                    title={tr("Sort by {column}", { column: tr(column.label) })}
                     className={cn(
                       "flex h-5 w-5 shrink-0 items-center justify-center rounded transition-[color,opacity] duration-150 hover:bg-theme-hover hover:text-theme-text-primary focus-ring-inset",
                       active ? "text-accent-text opacity-100" : "text-theme-text-tertiary opacity-0 group-hover/th:opacity-100",
@@ -961,8 +967,8 @@ export function ResourceTable({
                 {filterable ? (
                   <button
                     type="button"
-                    title={`Filter by ${column.label}`}
-                    aria-label={`Filter by ${column.label}`}
+                    title={tr("Filter by {column}", { column: tr(column.label) })}
+                    aria-label={tr("Filter by {column}", { column: tr(column.label) })}
                     className="ml-auto shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus-visible:opacity-100 group-hover/th:opacity-100"
                     onClick={(event) => {
                       event.stopPropagation();
@@ -976,9 +982,9 @@ export function ResourceTable({
                 <div
                   role="separator"
                   aria-orientation="vertical"
-                  aria-label={`Resize ${column.label} column`}
+                  aria-label={tr("Resize {column} column", { column: tr(column.label) })}
                   className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize"
-                  title="Drag to resize · double-click to reset"
+                  title={tr("Drag to resize · double-click to reset")}
                   onClick={(event) => event.stopPropagation()}
                   onDoubleClick={(event) => {
                     event.stopPropagation();
@@ -1125,6 +1131,7 @@ export function ResourceTable({
         )}
       </div>
     </div>
+    </MiddleEllipsisContext.Provider>
   );
 }
 

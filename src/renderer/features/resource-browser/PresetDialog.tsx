@@ -4,6 +4,7 @@ import { Button } from "../../design-system/components/Button";
 import { useCatalogStore } from "../../stores/catalog-store";
 import { toast } from "../../design-system/components/Toast";
 import { formatPresetText, parsePresetText } from "../../lib/preset-parse";
+import { tr } from "../../lib/i18n";
 
 /**
  * Editor for one saved preset list behind the selection bar's Labels/Annotate
@@ -25,7 +26,7 @@ export function PresetDialog({
   const [busy, setBusy] = useState(false);
 
   const settingKey = field === "labels" ? "labelPresets" : "annotationPresets";
-  const noun = field === "labels" ? "label" : "annotation";
+  const noun = field === "labels" ? tr("label") : tr("annotation");
   const parsed = useMemo(() => parsePresetText(text, field), [text, field]);
   const canSave = parsed.entries.length > 0 || text.trim().length === 0;
 
@@ -58,20 +59,29 @@ export function PresetDialog({
       open={open}
       onClose={onClose}
       width={760}
-      title={`Saved ${field === "labels" ? "labels" : "annotations"}`}
-      subtitle={`Offered by the ${field === "labels" ? "Labels" : "Annotate"} action. Paste key=value lines or a YAML block with ${field}: — both are accepted.`}
+      title={field === "labels" ? tr("Saved labels") : tr("Saved annotations")}
+      subtitle={
+        field === "labels"
+          ? tr("Offered by the Labels action. Paste key=value lines or a YAML block with labels: — both are accepted.")
+          : tr("Offered by the Annotate action. Paste key=value lines or a YAML block with annotations: — both are accepted.")
+      }
       footer={
         <>
           <span className="mr-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
-            {parsed.entries.length} {noun}
-            {parsed.entries.length === 1 ? "" : "s"} parsed
-            {parsed.ignored > 0 ? ` · ${parsed.ignored} line${parsed.ignored === 1 ? "" : "s"} ignored` : ""}
+            {tr("{count} {kind} parsed", { count: parsed.entries.length, kind: noun })}
+            {parsed.ignored > 0
+              ? ` · ${tr("{count} lines ignored", { count: parsed.ignored })}`
+              : ""}
           </span>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="primary" onClick={() => void save()} disabled={busy || !canSave}>
-            {busy ? "Saving…" : parsed.entries.length === 0 ? "Save (clear list)" : `Save ${parsed.entries.length}`}
+            {busy
+              ? tr("Saving…")
+              : parsed.entries.length === 0
+                ? tr("Save (clear list)")
+                : tr("Save {count}", { count: parsed.entries.length })}
           </Button>
         </>
       }
@@ -82,18 +92,19 @@ export function PresetDialog({
         spellCheck={false}
         placeholder={
           field === "labels"
-            ? "team=platform\nenv=staging\n\n# or paste YAML:\nlabels:\n  team: platform\n  env: staging"
-            : "iReallyWantDeleteThis=true\n\n# or paste YAML:\nannotations:\n  iReallyWantDeleteThis: 'true'\n  cluster.x-k8s.io/delete-machine: 'true'"
+            ? tr("team=platform env=staging # or paste YAML: labels: team: platform env: staging")
+            : tr("iReallyWantDeleteThis=true # or paste YAML: annotations: iReallyWantDeleteThis: 'true' cluster.x-k8s.io/delete-machine: 'true'")
         }
         className="h-72 w-full resize-y rounded-lg border border-theme-border bg-theme-elevated p-2 font-mono text-[length:var(--type-meta)] leading-5 text-theme-text-primary outline-none focus:border-skyhook-500/60"
       />
       <p className="mt-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
-        Saved in mLens settings, not on the cluster. Applying writes a merge patch to each selected resource.
+        {tr("Saved in mLens settings, not on the cluster. Applying writes a merge patch to each selected resource.")}
       </p>
       {!canSave ? (
         <p className="mt-1 text-[length:var(--type-meta)] text-status-warning">
-          No valid {noun}s found. Use <span className="font-mono">key=value</span> or a YAML{" "}
-          <span className="font-mono">{field}:</span> block.
+          {tr("No valid entries found. Use")}{" "}
+          <span className="font-mono">{tr("key=value")}</span> {tr("or a YAML")}{" "}
+          <span className="font-mono">{field}:</span> {tr("block.")}
         </p>
       ) : parsed.entries.length > 0 ? (
         <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border border-theme-border bg-theme-base">

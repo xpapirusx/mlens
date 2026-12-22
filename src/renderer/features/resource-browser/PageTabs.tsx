@@ -7,6 +7,7 @@ import { getKindIcon, kindLabel } from "../../lib/icons";
 import { cn } from "../../lib/cn";
 import { Menu, MenuItem, MenuLabel } from "../../design-system/components/Menu";
 import { Tooltip } from "../../design-system/components/Tooltip";
+import { tr } from "../../lib/i18n";
 
 /**
  * Compact sibling-kind switcher for the resource toolbar. It replaces the
@@ -37,7 +38,7 @@ export function SiblingSwitcher({
           <button
             type="button"
             onClick={toggle}
-            aria-label="Switch sibling resource kind"
+            aria-label={tr("Switch sibling resource kind")}
             aria-haspopup="menu"
             aria-expanded={open}
             className={cn(

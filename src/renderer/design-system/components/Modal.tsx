@@ -5,6 +5,7 @@ import { cn } from "../../lib/cn";
 import { useModalLayer } from "../../lib/overlay";
 import { useAnimatedPresence } from "../../lib/use-presence";
 import { Button } from "./Button";
+import { tr } from "../../lib/i18n";
 
 interface ModalProps {
   open: boolean;
@@ -62,7 +63,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
             <h2 id={titleId} className="truncate text-[length:var(--type-title)] font-semibold text-theme-text-primary">{title}</h2>
             {subtitle ? <p id={subtitleId} className="mt-0.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">{subtitle}</p> : null}
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={tr("Close dialog")}>
             <X className="h-4 w-4" />
           </Button>
         </div>

@@ -13,6 +13,7 @@ import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { SearchInput } from "../../design-system/components/SearchInput";
 import { cn } from "../../lib/cn";
+import { tr } from "../../lib/i18n";
 
 type Row =
   | { kind: "group"; key: string; label: string; level: number; groupId: string; icon: React.ReactNode }
@@ -163,8 +164,8 @@ export function CatalogCustomizeDialog({
       open={open}
       onClose={onClose}
       width={560}
-      title="Customize catalog"
-      subtitle="Untick to hide a kind or group. Drag a kind onto any group to move it. Pinned groups stay at the top."
+      title={tr("Customize catalog")}
+      subtitle={tr("Untick to hide a kind or group. Drag a kind onto any group to move it. Pinned groups stay at the top.")}
       footer={
         <div className="flex w-full items-center gap-2">
           <Button
@@ -192,7 +193,7 @@ export function CatalogCustomizeDialog({
       <SearchInput
         value={search}
         onChange={setSearch}
-        placeholder="Filter kinds and groups…"
+        placeholder={tr("Filter kinds and groups…")}
         size="md"
       />
       <div className="mt-2 max-h-[52vh] overflow-y-auto rounded-md border border-theme-border">
@@ -285,7 +286,7 @@ export function CatalogCustomizeDialog({
                       moveKind(row, -1);
                     }}
                     className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30"
-                    title="Move up inside this group"
+                    title={tr("Move up inside this group")}
                     aria-label={`Move ${row.label} up`}
                   >
                     <ChevronUp className="h-3 w-3" />
@@ -299,7 +300,7 @@ export function CatalogCustomizeDialog({
                       moveKind(row, 1);
                     }}
                     className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary disabled:opacity-30"
-                    title="Move down inside this group"
+                    title={tr("Move down inside this group")}
                     aria-label={`Move ${row.label} down`}
                   >
                     <ChevronDown className="h-3 w-3" />
@@ -316,7 +317,7 @@ export function CatalogCustomizeDialog({
                     "flex h-6 w-6 shrink-0 items-center justify-center rounded text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary",
                     pinned.includes(row.groupId) && "text-favorite",
                   )}
-                  title={pinned.includes(row.groupId) ? "Unpin group" : "Pin group to the top"}
+                  title={pinned.includes(row.groupId) ? tr("Unpin group") : tr("Pin group to the top")}
                   onClick={() => togglePin(row.groupId)}
                 >
                   <Pin className={cn("h-3.5 w-3.5", pinned.includes(row.groupId) && "fill-current")} />

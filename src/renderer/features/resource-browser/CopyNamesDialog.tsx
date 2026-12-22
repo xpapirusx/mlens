@@ -3,6 +3,7 @@ import { Copy, Check } from "lucide-react";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 type Separator = "newline" | "," | ";";
 
@@ -48,28 +49,28 @@ export function CopyNamesDialog({
       open={open}
       onClose={onClose}
       width={560}
-      title={`Copy ${items.length} name${items.length === 1 ? "" : "s"}`}
-      subtitle="Pick how the names are joined, then copy the result."
+      title={tr("Copy {count} names", { count: items.length })}
+      subtitle={tr("Pick how the names are joined, then copy the result.")}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Close
+            {tr("Close")}
           </Button>
           <Button variant="primary" onClick={() => void copy()}>
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "Copied" : "Copy"}
+            {copied ? tr("Copied") : tr("Copy")}
           </Button>
         </>
       }
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Separate by</span>
+          <span className="mr-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("Separate by")}</span>
           {SEPARATORS.map((option) => (
             <button
               key={option.value}
               type="button"
-              title={option.hint}
+              title={tr(option.hint)}
               onClick={() => setSeparator(option.value)}
               className={
                 separator === option.value
@@ -77,7 +78,7 @@ export function CopyNamesDialog({
                   : "rounded-md border border-theme-border bg-theme-elevated px-2 py-1 text-[length:var(--type-meta)] text-theme-text-secondary hover:bg-theme-hover"
               }
             >
-              {option.label}
+              {tr(option.label)}
             </button>
           ))}
           <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-secondary">
@@ -87,7 +88,7 @@ export function CopyNamesDialog({
               onChange={(event) => setWithNamespace(event.target.checked)}
               className="h-3.5 w-3.5 rounded border-theme-border accent-skyhook-500"
             />
-            namespace/name
+            {tr("namespace/name")}
           </label>
         </div>
         <textarea

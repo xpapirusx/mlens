@@ -94,6 +94,7 @@ export async function policyResource(
       const list = await kubeRequest<RawList<RawReport>>(connection.kc, apiPath, {
         query: { limit: LIST_LIMIT },
         timeoutMs: 20_000,
+        kind: "lists",
       });
       for (const item of list.items ?? []) {
         for (const result of item.results ?? []) {

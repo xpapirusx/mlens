@@ -40,6 +40,7 @@ import {
   ServiceAccountExtras,
   ServiceAccountRbacSections,
 } from "./RbacOverview";
+import { tr } from "../../lib/i18n";
 
 type AnyObject = any;
 
@@ -106,7 +107,7 @@ function ResourceStatusPill({ object, kind }: { object: AnyObject; kind: string 
           {conditions.length > 0 ? (
             <>
               <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                Conditions
+                {tr("Conditions")}
               </div>
               <ConditionsTooltip conditions={conditions} />
             </>
@@ -339,7 +340,7 @@ function EnvReference({
         <button
           type="button"
           className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-          title={`View ${kind === "Secret" ? "decoded secret" : "value"} without leaving the Pod`}
+          title={`View ${kind === "Secret" ? tr("decoded secret") : tr("value")} without leaving the Pod`}
           onClick={() => void load()}
         >
           {open ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
@@ -348,7 +349,7 @@ function EnvReference({
       {open ? (
         <div className="mt-1 w-full rounded-md border border-theme-border-subtle bg-theme-base p-2">
           {loading ? (
-            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">Reading {kind}…</span>
+            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("Reading")} {kind}…</span>
           ) : error ? (
             <span className="text-[length:var(--type-meta)] text-status-error">{error}</span>
           ) : (
@@ -359,7 +360,7 @@ function EnvReference({
               <button
                 type="button"
                 className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-                title="Copy value"
+                title={tr("Copy value")}
                 onClick={() => copyText(value ?? "")}
               >
                 <Copy className="h-3 w-3" />
@@ -431,8 +432,8 @@ function ContainerCard({
         </span>
         <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{order + 1}</span>
         <span className="font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{container.name}</span>
-        {init ? <span className="badge-sm status-warning">init</span> : null}
-        {ephemeral ? <span className="badge-sm status-violet">ephemeral</span> : null}
+        {init ? <span className="badge-sm status-warning">{tr("init")}</span> : null}
+        {ephemeral ? <span className="badge-sm status-violet">{tr("ephemeral")}</span> : null}
         {status ? (
           <span
             className={`badge-sm ${toneClass(stateTone)}`}
@@ -440,11 +441,15 @@ function ContainerCard({
             {stateLabel}
           </span>
         ) : (
-          <span className="badge-sm status-unknown">template</span>
+          <span className="badge-sm status-unknown">{tr("template")}</span>
         )}
         {status?.restartCount ? (
-          <Tooltip content={`${status.restartCount} container restart${status.restartCount === 1 ? "" : "s"}`} side="bottom" delay={140}>
-            <span className="badge-sm status-unknown">{status.restartCount} restarts</span>
+          <Tooltip
+            content={tr("{count} container restarts", { count: status.restartCount })}
+            side="bottom"
+            delay={140}
+          >
+            <span className="badge-sm status-unknown">{status.restartCount} {tr("restarts")}</span>
           </Tooltip>
         ) : null}
       </div>
@@ -463,7 +468,7 @@ function ContainerCard({
                     "w-full text-left text-accent-text hover:underline focus-visible:outline-none",
                     open && "underline",
                   )}
-                  title="Image actions — open the registry, copy the reference or pull command"
+                  title={tr("Image actions — open the registry, copy the reference or pull command")}
                   aria-label={`Image actions for ${container.image}`}
                   aria-haspopup="menu"
                   aria-expanded={open}
@@ -475,7 +480,7 @@ function ContainerCard({
             >
               {({ close }) => (
                 <>
-                  <MenuLabel>Image</MenuLabel>
+                  <MenuLabel>{tr("Image")}</MenuLabel>
                   {url ? (
                     <MenuItem
                       icon={<ExternalLink />}
@@ -484,7 +489,7 @@ function ContainerCard({
                         close();
                       }}
                     >
-                      Open registry page
+                      {tr("Open registry page")}
                     </MenuItem>
                   ) : null}
                   <MenuItem
@@ -494,7 +499,7 @@ function ContainerCard({
                       close();
                     }}
                   >
-                    Copy reference
+                    {tr("Copy reference")}
                   </MenuItem>
                   <MenuItem
                     icon={<Download />}
@@ -503,7 +508,7 @@ function ContainerCard({
                       close();
                     }}
                   >
-                    Copy “docker pull” command
+                    {tr("Copy “docker pull” command")}
                   </MenuItem>
                 </>
               )}
@@ -634,7 +639,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
 
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Status" icon={<Info />}>
+      <DetailSection title={tr("Status")} icon={<Info />}>
         <SplitSummary
           label="Containers"
           segments={[
@@ -700,7 +705,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Pod settings" icon={<Settings2 />} defaultOpen={false}>
+      <DetailSection title={tr("Pod settings")} icon={<Settings2 />} defaultOpen={false}>
         <PropertyList>
           <Property label="DNS policy" value={object.spec?.dnsPolicy ?? "ClusterFirst (default)"} mono />
           <Property label="Host network" value={object.spec?.hostNetwork ? "Yes" : "No"} />
@@ -730,21 +735,21 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       </DetailSection>
 
       {initContainers.length > 0 ? (
-        <DetailSection title="Init containers" icon={<Box />} count={initContainers.length}>
+        <DetailSection title={tr("Init containers")} icon={<Box />} count={initContainers.length}>
           <div className="space-y-2">
             {initContainers.map((container, index) => renderContainer(container, index, true))}
           </div>
         </DetailSection>
       ) : null}
 
-      <DetailSection title="Containers" icon={<Box />} count={mainContainers.length}>
+      <DetailSection title={tr("Containers")} icon={<Box />} count={mainContainers.length}>
         <div className="space-y-2">
           {mainContainers.map((container, index) => renderContainer(container, index, false))}
         </div>
       </DetailSection>
 
       {ephemeralContainers.length > 0 ? (
-        <DetailSection title="Ephemeral containers" icon={<Box />} count={ephemeralContainers.length}>
+        <DetailSection title={tr("Ephemeral containers")} icon={<Box />} count={ephemeralContainers.length}>
           <div className="space-y-2">
             {ephemeralContainers.map((container, index) =>
               renderContainer(container, index, false, true),
@@ -764,7 +769,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         );
         if (total === 0) return null;
         return (
-          <DetailSection title="Environment" icon={<Settings2 />} defaultOpen={false} count={total}>
+          <DetailSection title={tr("Environment")} icon={<Settings2 />} defaultOpen={false} count={total}>
             <div className="space-y-2">
               {containers.map((container) => {
                 const env = (container.env ?? []) as Array<Record<string, any>>;
@@ -791,7 +796,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                         key={`from-${index}`}
                         className="flex flex-wrap items-center gap-2 px-2.5 py-1 text-[length:var(--type-chrome)] transition-colors hover:bg-overlay-hover"
                       >
-                        <span className="shrink-0 text-theme-text-tertiary" style={{ width: envKeyWidth }}>envFrom</span>
+                        <span className="shrink-0 text-theme-text-tertiary" style={{ width: envKeyWidth }}>{tr("envFrom")}</span>
                         <EnvReference
                           clusterId={clusterId}
                           namespace={object.metadata?.namespace}
@@ -869,7 +874,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         );
         if (ports.length === 0) return null;
         return (
-          <DetailSection title="Ports" icon={<Network />} count={ports.length}>
+          <DetailSection title={tr("Ports")} icon={<Network />} count={ports.length}>
             <div className="overflow-hidden rounded-md border border-theme-border">
               {ports.map((port, index) => (
                 <div
@@ -885,7 +890,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   <button
                     type="button"
                     className="shrink-0 font-mono text-[length:var(--type-body)] text-accent-text hover:underline"
-                    title="Start an automatic local port forward"
+                    title={tr("Start an automatic local port forward")}
                     onClick={() => onQuickPortForward?.(port.port)}
                   >
                     {port.port}
@@ -903,7 +908,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                     onClick={() => onPortForward?.(port.port)}
                   >
                     <Plug className="h-3 w-3" />
-                    Forward
+                    {tr("Forward")}
                   </Button>
                 </div>
               ))}
@@ -913,17 +918,17 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
       })()}
 
       <DetailSection
-        title="Conditions"
+        title={tr("Conditions")}
         icon={<ShieldCheck />}
         count={object.status?.conditions?.length ?? 0}
       >
         <ConditionsList conditions={object.status?.conditions ?? []} />
       </DetailSection>
       <PodSecuritySection pod={object} />
-      <DetailSection title="Volumes" icon={<Database />} defaultOpen={false}>
+      <DetailSection title={tr("Volumes")} icon={<Database />} defaultOpen={false}>
         <div className="overflow-hidden rounded-md border border-theme-border">
           {(object.spec?.volumes ?? []).length === 0 ? (
-            <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">No volumes.</div>
+            <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No volumes.")}</div>
           ) : (
             volumes.map((volume, volumeIndex) => {
               const namespace = object.metadata?.namespace as string | undefined;
@@ -996,12 +1001,12 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                             </span>
                           ) : claimObjects.error ? (
                             <span className="badge-sm status-unknown" title={claimObjects.error}>
-                              status unavailable
+                              {tr("status unavailable")}
                             </span>
                           ) : claimObjects.loading ? (
-                            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">loading…</span>
+                            <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("loading…")}</span>
                           ) : (
-                            <span className="badge-sm status-unknown">not found</span>
+                            <span className="badge-sm status-unknown">{tr("not found")}</span>
                           )}
                           {claimCapacity ? (
                             <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
@@ -1011,7 +1016,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                         </span>
                       ) : volume.projected ? (
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-theme-text-secondary">
-                          projected
+                          {tr("projected")}
                           {projectedSources.map((source, index) =>
                             source.configMap?.name ? (
                               link("ConfigMap", source.configMap.name, `configMap/${source.configMap.name}${projectedSources.length > 1 ? ` [${index + 1}]` : ""}`)
@@ -1031,7 +1036,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8 text-[length:var(--type-meta)]">
                     {mountedBy.length ? (
                       <>
-                        <span className="uppercase tracking-[0.04em] text-theme-text-disabled">Mounted by</span>
+                        <span className="uppercase tracking-[0.04em] text-theme-text-disabled">{tr("Mounted by")}</span>
                         {mountedBy.map((mount) => (
                           <span
                             key={mount.id}
@@ -1040,12 +1045,12 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                             {mount.container}
                             {mount.init ? " · init" : ""}{" "}
                             <span className="text-theme-text-tertiary">→ {mount.path}</span>
-                            {mount.readOnly ? <span className="ml-1 text-theme-text-disabled">ro</span> : null}
+                            {mount.readOnly ? <span className="ml-1 text-theme-text-disabled">{tr("ro")}</span> : null}
                           </span>
                         ))}
                       </>
                     ) : (
-                      <span className="text-theme-text-disabled">Not mounted by any container.</span>
+                      <span className="text-theme-text-disabled">{tr("Not mounted by any container.")}</span>
                     )}
                   </div>
                 </div>
@@ -1072,13 +1077,13 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         );
         return (
           <DetailSection
-            title="Volume mounts"
+            title={tr("Volume mounts")}
             icon={<FolderTree />}
             defaultOpen={false}
             count={mountCount}
           >
             {mountCount === 0 ? (
-              <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">No volume mounts.</div>
+              <div className="px-2 py-1.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No volume mounts.")}</div>
             ) : (
               <div className="overflow-hidden rounded-md border border-theme-border">
                 {containers
@@ -1093,7 +1098,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                     >
                       <div className="mb-1 flex items-center gap-2 text-[length:var(--type-meta)] font-medium text-theme-text-primary">
                         <span className="truncate font-mono text-[length:var(--type-body)]">{container.name}</span>
-                        {init ? <span className="badge-sm status-unknown">init</span> : null}
+                        {init ? <span className="badge-sm status-unknown">{tr("init")}</span> : null}
                       </div>
                       <div className="space-y-0.5">
                         {(container.volumeMounts as Array<Record<string, any>>).map((mount) => {
@@ -1150,11 +1155,11 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
                               )}
                               {mount.subPath ? (
                                 <span className="shrink-0 text-theme-text-disabled">
-                                  subPath: {mount.subPath}
+                                  {tr("subPath:")} {mount.subPath}
                                 </span>
                               ) : null}
                               {mount.readOnly ? (
-                                <span className="badge-sm status-unknown shrink-0">ro</span>
+                                <span className="badge-sm status-unknown shrink-0">{tr("ro")}</span>
                               ) : null}
                             </div>
                           );
@@ -1168,7 +1173,7 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         );
       })()}
 
-      <DetailSection title="Scheduling" icon={<Settings2 />} defaultOpen={false}>
+      <DetailSection title={tr("Scheduling")} icon={<Settings2 />} defaultOpen={false}>
         <PropertyList>
           <Property
             label="Node selector"
@@ -1190,9 +1195,9 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Tolerations" icon={<ShieldCheck />} defaultOpen={false} count={object.spec?.tolerations?.length ?? 0}>
+      <DetailSection title={tr("Tolerations")} icon={<ShieldCheck />} defaultOpen={false} count={object.spec?.tolerations?.length ?? 0}>
         {(object.spec?.tolerations ?? []).length === 0 ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No tolerations.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No tolerations.")}</div>
         ) : (
           <>
             <div className="overflow-hidden rounded-md border border-theme-border">
@@ -1232,14 +1237,13 @@ function PodOverview({ object, onNavigate, onPortForward, onQuickPortForward, cl
               })}
             </div>
             <div className="mt-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-              Tolerations let this pod run on nodes that carry these taints; a taint with no matching
-              toleration keeps it away.
+              {tr("Tolerations let this pod run on nodes that carry these taints; a taint with no matching toleration keeps it away.")}
             </div>
           </>
         )}
       </DetailSection>
 
-      <DetailSection title="Affinity" icon={<Settings2 />} defaultOpen={false} count={object.spec?.affinity ? 1 : 0}>
+      <DetailSection title={tr("Affinity")} icon={<Settings2 />} defaultOpen={false} count={object.spec?.affinity ? 1 : 0}>
         <AffinityView affinity={object.spec?.affinity} />
       </DetailSection>
 
@@ -1275,7 +1279,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Status" icon={<Info />}>
+      <DetailSection title={tr("Status")} icon={<Info />}>
         <SplitSummary
           label="Replicas"
           segments={[
@@ -1319,7 +1323,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Selector" icon={<Network />}>
+      <DetailSection title={tr("Selector")} icon={<Network />}>
         <div className="flex flex-wrap gap-1">
           {Object.entries(spec.selector?.matchLabels ?? {}).map(([key, value]) => (
             <span key={key} className="badge-sm status-unknown font-mono">
@@ -1327,12 +1331,12 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
             </span>
           ))}
           {Object.keys(spec.selector?.matchLabels ?? {}).length === 0 ? (
-            <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No matchLabels selector.</span>
+            <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No matchLabels selector.")}</span>
           ) : null}
         </div>
       </DetailSection>
 
-      <DetailSection title="Containers" icon={<Box />} count={containers.length}>
+      <DetailSection title={tr("Containers")} icon={<Box />} count={containers.length}>
         <div className="space-y-2">
           {containers.map((container, index) => (
             <ContainerCard key={container.name} container={container} order={index} />
@@ -1340,7 +1344,7 @@ function WorkloadOverview({ object, onNavigate, clusterId }: OverviewProps) {
         </div>
       </DetailSection>
 
-      <DetailSection title="Conditions" icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
+      <DetailSection title={tr("Conditions")} icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
         <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
 
@@ -1375,7 +1379,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Status" icon={<Info />}>
+      <DetailSection title={tr("Status")} icon={<Info />}>
         {!isCron ? (
           <SplitSummary
             label="Pods"
@@ -1424,12 +1428,12 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
         ) : null}
       </DetailSection>
 
-      <DetailSection title="Conditions" icon={<ShieldCheck />}>
+      <DetailSection title={tr("Conditions")} icon={<ShieldCheck />}>
         <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
 
       {initContainers.length > 0 ? (
-        <DetailSection title="Init containers" icon={<Box />} count={initContainers.length}>
+        <DetailSection title={tr("Init containers")} icon={<Box />} count={initContainers.length}>
           <div className="space-y-2">
             {initContainers.map((container, index) => (
               <ContainerCard key={container.name} container={container} order={index} init />
@@ -1439,7 +1443,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
       ) : null}
 
       {containers.length > 0 ? (
-        <DetailSection title="Containers" icon={<Box />} count={containers.length}>
+        <DetailSection title={tr("Containers")} icon={<Box />} count={containers.length}>
           <div className="space-y-2">
             {containers.map((container, index) => (
               <ContainerCard key={container.name} container={container} order={index} />
@@ -1449,7 +1453,7 @@ function JobOverview({ object, onToggleSuspend }: OverviewProps) {
       ) : null}
 
       {!isCron ? (
-        <DetailSection title="Pod template" icon={<Box />} defaultOpen={false}>
+        <DetailSection title={tr("Pod template")} icon={<Box />} defaultOpen={false}>
           <NestedObject value={spec.template} />
         </DetailSection>
       ) : null}
@@ -1492,7 +1496,7 @@ function IngressOverview({ object }: OverviewProps) {
   const spec = object.spec ?? {};
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Ingress" icon={<Network />}>
+      <DetailSection title={tr("Ingress")} icon={<Network />}>
         <PropertyList>
           <Property label="Class" value={spec.ingressClassName} />
           <Property label="Address" value={object.status?.loadBalancer?.ingress?.map((entry: any) => entry.ip ?? entry.hostname).join(", ")} />
@@ -1501,7 +1505,7 @@ function IngressOverview({ object }: OverviewProps) {
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Rules" icon={<Network />} count={spec.rules?.length ?? 0}>
+      <DetailSection title={tr("Rules")} icon={<Network />} count={spec.rules?.length ?? 0}>
         <div className="space-y-2">
           {(spec.rules ?? []).map((rule: any, index: number) => (
             <div key={index} className="card-inner">
@@ -1520,11 +1524,11 @@ function IngressOverview({ object }: OverviewProps) {
               </div>
             </div>
           ))}
-          {(spec.rules ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No rules.</div> : null}
+          {(spec.rules ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No rules.")}</div> : null}
         </div>
       </DetailSection>
 
-      <DetailSection title="TLS" icon={<ShieldCheck />} count={spec.tls?.length ?? 0} defaultOpen={false}>
+      <DetailSection title={tr("TLS")} icon={<ShieldCheck />} count={spec.tls?.length ?? 0} defaultOpen={false}>
         {(spec.tls ?? []).map((tls: any, index: number) => (
           <div key={index} className="flex items-center gap-2 text-[length:var(--type-body)]">
             <span className="font-mono text-theme-text-secondary">{(tls.hosts ?? []).join(", ") || "*"}</span>
@@ -1532,7 +1536,7 @@ function IngressOverview({ object }: OverviewProps) {
             <span className="font-mono text-theme-text-tertiary">{tls.secretName}</span>
           </div>
         ))}
-        {(spec.tls ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No TLS configuration.</div> : null}
+        {(spec.tls ?? []).length === 0 ? <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No TLS configuration.")}</div> : null}
       </DetailSection>
     </div>
   );
@@ -1545,9 +1549,9 @@ function CertificateSection({ object }: { object: AnyObject }) {
   const info = parseCertificate(crt);
   if (!info?.notAfter) {
     return (
-      <DetailSection title="Certificate" icon={<ShieldCheck />}>
+      <DetailSection title={tr("Certificate")} icon={<ShieldCheck />}>
         <div className="text-[length:var(--type-body)] text-status-warning">
-          The value in <span className="font-mono">tls.crt</span> is not a readable X.509 certificate.
+          {tr("The value in")} <span className="font-mono">{tr("tls.crt")}</span> {tr("is not a readable X.509 certificate.")}
         </div>
       </DetailSection>
     );
@@ -1586,7 +1590,7 @@ function CertificateSection({ object }: { object: AnyObject }) {
           </div>
         </div>
       ) : null}
-      <DetailSection title="Certificate" icon={<ShieldCheck />}>
+      <DetailSection title={tr("Certificate")} icon={<ShieldCheck />}>
         <PropertyList>
           <Property label="Subject (CN)" value={info.subjectCn} mono />
           <Property
@@ -1643,16 +1647,16 @@ function DataOverview({ object, onEditData }: OverviewProps) {
   const size = formatBytes(isSecret ? Math.floor((rawBytes * 3) / 4) : rawBytes);
   const typeMeta = isSecret ? (
     <>
-      <span className="text-theme-text-secondary">type: {String(object.type ?? "Opaque")}</span>
-      <span>· keys: {Object.keys(object.data ?? {}).length}</span>
-      <span>· size: {size}</span>
+      <span className="text-theme-text-secondary">{tr("type:")} {String(object.type ?? "Opaque")}</span>
+      <span>{tr("· keys:")} {Object.keys(object.data ?? {}).length}</span>
+      <span>{tr("· size:")} {size}</span>
     </>
   ) : (
     <>
-      <span className="text-theme-text-secondary">kind: ConfigMap</span>
-      <span>· keys: {Object.keys(object.data ?? {}).length}</span>
-      <span>· binary: {Object.keys(object.binaryData ?? {}).length}</span>
-      <span>· size: {size}</span>
+      <span className="text-theme-text-secondary">{tr("kind: ConfigMap")}</span>
+      <span>{tr("· keys:")} {Object.keys(object.data ?? {}).length}</span>
+      <span>{tr("· binary:")} {Object.keys(object.binaryData ?? {}).length}</span>
+      <span>{tr("· size:")} {size}</span>
     </>
   );
   return (
@@ -1660,13 +1664,13 @@ function DataOverview({ object, onEditData }: OverviewProps) {
       {isSecret ? <CertificateSection object={object} /> : null}
       {object.immutable ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-body)] text-status-warning">
-          <div className="font-medium">Immutable {isSecret ? "Secret" : "ConfigMap"}</div>
+          <div className="font-medium">{tr("Immutable")} {isSecret ? "Secret" : "ConfigMap"}</div>
           <div className="mt-1 text-[length:var(--type-chrome)]">
-            Kubernetes rejects changes to its keys — edit requires deleting and recreating the object.
+            {tr("Kubernetes rejects changes to its keys — edit requires deleting and recreating the object.")}
           </div>
         </div>
       ) : null}
-      <DetailSection title={isSecret ? "Secret" : "ConfigMap"} icon={<FileSliders />}>
+      <DetailSection title={isSecret ? tr("Secret") : tr("ConfigMap")} icon={<FileSliders />}>
         <PropertyList>
           {isSecret ? <Property label="Type" value={object.type} /> : null}
           <Property label="Keys" value={Object.keys(data).length} />
@@ -1675,7 +1679,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
         </PropertyList>
       </DetailSection>
       <DetailSection
-        title="Data"
+        title={tr("Data")}
         icon={<Database />}
         count={Object.keys(data).length}
         actions={
@@ -1687,7 +1691,7 @@ function DataOverview({ object, onEditData }: OverviewProps) {
         <div className="mb-2 flex items-center gap-2 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           <span className="truncate text-theme-text-secondary">{object.metadata?.name}</span>
           <span>·</span>
-          <span>{Object.keys(data).length} keys</span>
+          <span>{Object.keys(data).length} {tr("keys")}</span>
           {object.metadata?.namespace ? <span>· {object.metadata.namespace}</span> : null}
         </div>
         <KeyValueList
@@ -1705,16 +1709,16 @@ function NamespaceOverview({ object }: OverviewProps) {
   const labels = object.metadata?.labels ?? {};
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Namespace" icon={<Info />}>
+      <DetailSection title={tr("Namespace")} icon={<Info />}>
         <PropertyList>
           <Property label="Status" value={<ResourceStatusPill object={object} kind="Namespace" />} />
           <AgeProperty timestamp={object.metadata?.creationTimestamp} />
           <Property label="Labels" value={Object.keys(labels).length} />
         </PropertyList>
       </DetailSection>
-      <DetailSection title="Labels" icon={<Settings2 />} defaultOpen={false}>
+      <DetailSection title={tr("Labels")} icon={<Settings2 />} defaultOpen={false}>
         {Object.keys(labels).length === 0 ? (
-          <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No labels.</span>
+          <span className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No labels.")}</span>
         ) : (
           <div className="divide-y divide-theme-border-subtle">
             {Object.entries(labels)
@@ -1742,7 +1746,7 @@ function EventOverview({ object, onNavigate }: OverviewProps) {
   const facts = eventFacts(object);
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Event" icon={<Info />}>
+      <DetailSection title={tr("Event")} icon={<Info />}>
         <PropertyList>
           <Property label="Type" value={<ResourceStatusPill object={object} kind="Event" />} />
           <Property label="Reason" value={facts.reason} />
@@ -1782,7 +1786,7 @@ function CrdOverview({ object }: OverviewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Summary" icon={<Info />}>
+      <DetailSection title={tr("Summary")} icon={<Info />}>
         <div className="grid grid-cols-2 gap-2">
           {[
             { label: "Group", value: spec.group ?? "–" },
@@ -1805,7 +1809,7 @@ function CrdOverview({ object }: OverviewProps) {
         </div>
       </DetailSection>
 
-      <DetailSection title="Definition" icon={<Settings2 />}>
+      <DetailSection title={tr("Definition")} icon={<Settings2 />}>
         <PropertyList>
           <Property label="Group / version" value={`${spec.group ?? "–"}/${primary?.name ?? "–"}`} mono copyable />
           <Property label="Scope" value={spec.scope === "Namespaced" ? "Namespaced" : "Cluster-scoped"} />
@@ -1819,21 +1823,21 @@ function CrdOverview({ object }: OverviewProps) {
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Versions" icon={<Database />} count={versions.length}>
+      <DetailSection title={tr("Versions")} icon={<Database />} count={versions.length}>
         <div className="space-y-1.5">
           {versions.map((version) => (
             <div key={version.name} className="rounded-md border border-theme-border-subtle bg-theme-base p-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[length:var(--type-body)] font-medium text-theme-text-primary">{version.name}</span>
-                {version.storage ? <span className="badge-sm status-neutral">storage</span> : null}
+                {version.storage ? <span className="badge-sm status-neutral">{tr("storage")}</span> : null}
                 {version.served ? (
-                  <span className="badge-sm status-healthy">served</span>
+                  <span className="badge-sm status-healthy">{tr("served")}</span>
                 ) : (
-                  <span className="badge-sm status-unknown">not served</span>
+                  <span className="badge-sm status-unknown">{tr("not served")}</span>
                 )}
                 <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
                   {version.schema ? "OpenAPI schema" : "no schema"} ·{" "}
-                  {version.additionalPrinterColumns?.length ?? 0} printer columns
+                  {version.additionalPrinterColumns?.length ?? 0} {tr("printer columns")}
                 </span>
               </div>
               {version.additionalPrinterColumns?.length ? (
@@ -1850,16 +1854,16 @@ function CrdOverview({ object }: OverviewProps) {
         </div>
       </DetailSection>
 
-      <DetailSection title="Conditions" icon={<ShieldCheck />} count={conditions.length} defaultOpen={false}>
+      <DetailSection title={tr("Conditions")} icon={<ShieldCheck />} count={conditions.length} defaultOpen={false}>
         {conditions.length ? (
           <ConditionsList conditions={conditions} />
         ) : (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No conditions reported by the API.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No conditions reported by the API.")}</div>
         )}
       </DetailSection>
 
       <DetailSection
-        title="Printer columns"
+        title={tr("Printer columns")}
         icon={<FileSliders />}
         count={versions.reduce((sum, version) => sum + (version.additionalPrinterColumns?.length ?? 0), 0)}
         defaultOpen={false}
@@ -1871,10 +1875,10 @@ function CrdOverview({ object }: OverviewProps) {
                 <div className="mb-1 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">{version.name}</div>
                 <div className="overflow-hidden rounded-md border border-theme-border">
                   <div className="grid grid-cols-[1.2fr_0.7fr_1.8fr_60px] border-b border-theme-border bg-theme-base px-2 py-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-                    <span>Name</span>
-                    <span>Type</span>
-                    <span>JSON path</span>
-                    <span className="text-right">Priority</span>
+                    <span>{tr("Name")}</span>
+                    <span>{tr("Type")}</span>
+                    <span>{tr("JSON path")}</span>
+                    <span className="text-right">{tr("Priority")}</span>
                   </div>
                   {version.additionalPrinterColumns.map((column: any) => (
                     <div
@@ -1904,7 +1908,7 @@ function HpaOverview({ object }: OverviewProps) {
   const status = object.status ?? {};
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Autoscaling" icon={<Settings2 />}>
+      <DetailSection title={tr("Autoscaling")} icon={<Settings2 />}>
         <PropertyList>
           <Property label="Status" value={<ResourceStatusPill object={object} kind="HorizontalPodAutoscaler" />} />
           <Property label="Target" value={`${spec.scaleTargetRef?.kind}/${spec.scaleTargetRef?.name}`} />
@@ -1915,7 +1919,7 @@ function HpaOverview({ object }: OverviewProps) {
           <Property label="Last scale" value={status.lastScaleTime ? formatTimestamp(status.lastScaleTime) : "–"} />
         </PropertyList>
       </DetailSection>
-      <DetailSection title="Metrics" icon={<Cpu />} count={spec.metrics?.length ?? 0}>
+      <DetailSection title={tr("Metrics")} icon={<Cpu />} count={spec.metrics?.length ?? 0}>
         <div className="space-y-1">
           {(spec.metrics ?? []).map((metric: any, index: number) => (
             <div key={index} className="flex items-center gap-2 text-[length:var(--type-body)]">
@@ -1932,7 +1936,7 @@ function HpaOverview({ object }: OverviewProps) {
           ))}
         </div>
       </DetailSection>
-      <DetailSection title="Conditions" icon={<ShieldCheck />}>
+      <DetailSection title={tr("Conditions")} icon={<ShieldCheck />}>
         <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
     </div>
@@ -1944,7 +1948,7 @@ function MatchExpressions({ selector }: { selector: any }) {
   const expressions = (selector?.matchExpressions ?? []) as Array<Record<string, any>>;
   const fields = (selector?.matchFields ?? []) as Array<Record<string, any>>;
   if (labels.length === 0 && expressions.length === 0 && fields.length === 0) {
-    return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">any</span>;
+    return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("any")}</span>;
   }
   return (
     <div className="flex flex-wrap gap-1">
@@ -1961,7 +1965,7 @@ function MatchExpressions({ selector }: { selector: any }) {
       ))}
       {fields.map((field, index) => (
         <span key={`field-${field.key}-${index}`} className="badge-sm status-unknown max-w-full truncate font-mono">
-          field:{field.key} {field.operator}
+          {tr("field:")}{field.key} {field.operator}
           {field.values?.length ? ` (${field.values.join(", ")})` : ""}
         </span>
       ))}
@@ -1970,7 +1974,7 @@ function MatchExpressions({ selector }: { selector: any }) {
 }
 
 function AffinityView({ affinity }: { affinity: any }) {
-  if (!affinity) return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No affinity rules.</div>;
+  if (!affinity) return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No affinity rules.")}</div>;
 
   const node = affinity.nodeAffinity;
   const pod = affinity.podAffinity;
@@ -1989,12 +1993,12 @@ function AffinityView({ affinity }: { affinity: any }) {
             return (
               <div key={index} className="card-inner text-[length:var(--type-chrome)]">
                 <div className="flex flex-wrap items-center gap-2 text-theme-text-secondary">
-                  {term.weight !== undefined ? <span className="badge-sm status-neutral">weight {term.weight}</span> : null}
+                  {term.weight !== undefined ? <span className="badge-sm status-neutral">{tr("weight")} {term.weight}</span> : null}
                   <span>
-                    topology: <span className="font-mono text-theme-text-primary">{affinityTerm.topologyKey ?? "–"}</span>
+                    {tr("topology:")} <span className="font-mono text-theme-text-primary">{affinityTerm.topologyKey ?? "–"}</span>
                   </span>
                   {affinityTerm.namespaces?.length ? (
-                    <span className="truncate text-theme-text-tertiary">namespaces: {affinityTerm.namespaces.join(", ")}</span>
+                    <span className="truncate text-theme-text-tertiary">{tr("namespaces:")} {affinityTerm.namespaces.join(", ")}</span>
                   ) : null}
                 </div>
                 <div className="mt-1">
@@ -2013,7 +2017,7 @@ function AffinityView({ affinity }: { affinity: any }) {
       {requiredTerms.length > 0 ? (
         <div>
           <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-            Node affinity · required
+            {tr("Node affinity · required")}
           </div>
           <div className="space-y-1">
             {requiredTerms.map((term: any, index: number) => (
@@ -2028,12 +2032,12 @@ function AffinityView({ affinity }: { affinity: any }) {
       {preferredTerms.length > 0 ? (
         <div>
           <div className="mb-1 text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-            Node affinity · preferred
+            {tr("Node affinity · preferred")}
           </div>
           <div className="space-y-1">
             {preferredTerms.map((term: any, index: number) => (
               <div key={index} className="card-inner flex flex-wrap items-center gap-2">
-                <span className="badge-sm status-neutral">weight {term.weight}</span>
+                <span className="badge-sm status-neutral">{tr("weight")} {term.weight}</span>
                 <MatchExpressions selector={{ matchExpressions: term.preference?.matchExpressions, matchFields: term.preference?.matchFields }} />
               </div>
             ))}
@@ -2047,7 +2051,7 @@ function AffinityView({ affinity }: { affinity: any }) {
       {renderPodTerms(anti?.preferredDuringSchedulingIgnoredDuringExecution, "Pod anti-affinity · preferred")}
 
       {requiredTerms.length === 0 && preferredTerms.length === 0 && !pod && !anti ? (
-        <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No affinity rules.</div>
+        <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No affinity rules.")}</div>
       ) : null}
     </div>
   );
@@ -2126,16 +2130,15 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Summary" icon={<Info />}>
+      <DetailSection title={tr("Summary")} icon={<Info />}>
         {bare ? (
           <div className="card-inner-lg">
             <div className="flex items-start gap-3">
               <FileSliders className="mt-0.5 h-5 w-5 shrink-0 text-theme-text-tertiary" />
               <div>
-                <div className="text-[length:var(--type-body)] font-medium text-theme-text-secondary">Custom Resource</div>
+                <div className="text-[length:var(--type-body)] font-medium text-theme-text-secondary">{tr("Custom Resource")}</div>
                 <div className="mt-1 text-[length:var(--type-chrome)] text-theme-text-tertiary">
-                  This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab
-                  for the full definition.
+                  {tr("This resource type doesn&apos;t have a dedicated view and reports no spec or status fields. Use the YAML tab for the full definition.")}
                 </div>
               </div>
             </div>
@@ -2157,7 +2160,7 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
                     side="top"
                     content={
                       <div className="space-y-0.5">
-                        <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
+                        <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">{tr("Created")}</div>
                         <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                           {formatTimestamp(metadata.creationTimestamp)}
                         </div>
@@ -2184,7 +2187,7 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
 
       <IntegrationSummary object={object} />
 
-      <DetailSection title="Details" icon={<FileSliders />}>
+      <DetailSection title={tr("Details")} icon={<FileSliders />}>
         <PropertyList>
           <Property label="Name" value={metadata.name} copyable mono />
           <Property label="Namespace" value={metadata.namespace ?? "cluster-scoped"} copyable />
@@ -2210,7 +2213,7 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       </DetailSection>
 
       {printerColumns.length ? (
-        <DetailSection title="Printer columns" icon={<Settings2 />} count={printerColumns.length}>
+        <DetailSection title={tr("Printer columns")} icon={<Settings2 />} count={printerColumns.length}>
           <div className="overflow-hidden rounded-md border border-theme-border">
             {printerColumns.map((column) => {
               const value = column.jsonPath ? readJsonPath(object, column.jsonPath) : undefined;
@@ -2235,22 +2238,22 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
       ) : null}
 
       {status.conditions ? (
-        <DetailSection title="Conditions" icon={<ShieldCheck />} count={(status.conditions as unknown[]).length}>
+        <DetailSection title={tr("Conditions")} icon={<ShieldCheck />} count={(status.conditions as unknown[]).length}>
           <ConditionsList conditions={status.conditions as Array<Record<string, any>>} />
         </DetailSection>
       ) : null}
 
       <DetailSection
-        title="Specification"
+        title={tr("Specification")}
         icon={<Settings2 />}
         count={Object.keys(spec).length}
         defaultOpen={flatSpec.length <= 8}
       >
         {Object.keys(spec).length === 0 ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no spec.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("This resource has no spec.")}</div>
         ) : flatSpec.length === 0 ? (
           <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
-            Nested specification is available in <strong>Details</strong> and <strong>YAML</strong>.
+            {tr("Nested specification is available in")} <strong>{tr("Details")}</strong> {tr("and")} <strong>{tr("YAML")}</strong>.
           </div>
         ) : (
           <PropertyList>
@@ -2273,12 +2276,12 @@ function GenericOverview({ object, resource, onNavigate }: OverviewProps) {
           </PropertyList>
         )}
       </DetailSection>
-      <DetailSection title="Status" icon={<Info />} count={flatStatus.length}>
+      <DetailSection title={tr("Status")} icon={<Info />} count={flatStatus.length}>
         {Object.keys(status).length === 0 ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no status fields.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("This resource has no status fields.")}</div>
         ) : flatStatus.length === 0 ? (
           <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
-            Nested status is available in <strong>Details</strong> and <strong>YAML</strong>.
+            {tr("Nested status is available in")} <strong>{tr("Details")}</strong> {tr("and")} <strong>{tr("YAML")}</strong>.
           </div>
         ) : (
           <PropertyList>

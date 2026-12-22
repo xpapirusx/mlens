@@ -25,6 +25,7 @@ import { MetricsChart } from "../../design-system/components/MetricsChart";
 import { SegmentBar } from "../../design-system/components/SegmentBar";
 import { Segmented } from "../../design-system/components/Segmented";
 import { useClusterUsage } from "./useClusterUsage";
+import { tr } from "../../lib/i18n";
 
 interface KindCount {
   key: string;
@@ -143,7 +144,9 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
 
   const namespaces = selectedNamespaces;
   const singleNamespace = namespaces.length === 1 ? namespaces[0] : undefined;
-  const scopeLabel = singleNamespace ? `in namespace ${singleNamespace}` : "across all namespaces";
+  const scopeLabel = singleNamespace
+    ? tr("in namespace {namespace}", { namespace: singleNamespace })
+    : tr("across all namespaces");
   const cluster = clusters.find((entry) => entry.id === clusterId);
   const baseRefreshSeconds = settings?.refreshIntervalSeconds ?? 60;
   const refreshSeconds =
@@ -295,17 +298,21 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-theme-base">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-theme-border bg-theme-base px-4">
         <Layers className="h-4 w-4 text-accent-text" />
-        <h1 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">Cluster overview</h1>
+        <h1 className="text-[length:var(--type-body)] font-semibold text-theme-text-primary">{tr("Cluster overview")}</h1>
         <span className="font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
           {cluster?.name ?? ""} {info?.version ? `· ${info.version}` : ""}
         </span>
         <div className="ml-auto flex items-center gap-2 text-[length:var(--type-meta)] text-theme-text-tertiary">
           {loading ? <Spinner label="" /> : null}
-          {updatedAt ? <span>updated {new Date(updatedAt).toLocaleTimeString()}</span> : null}
+          {updatedAt ? (
+            <span>
+              {tr("updated {time}", { time: new Date(updatedAt).toLocaleTimeString() })}
+            </span>
+          ) : null}
           <button
             type="button"
             className="shell-icon-button h-7 w-7"
-            title="Reload overview"
+            title={tr("Reload overview")}
             onClick={() => {
               // Keep the previous values on screen while the new load runs.
               setRefreshKey((value) => value + 1);
@@ -333,22 +340,27 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
           >
             <Card
               compact={compactOverview}
-              title="Nodes ready"
+              title={tr("Nodes ready")}
               icon={<Server className="h-3.5 w-3.5" />}
               value={nodesError ? "–" : `${readyNodes}/${nodes.length || "–"}`}
               hint={
                 nodesError
-                  ? "nodes unavailable"
-                  : `${totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"} CPU allocatable`
+                  ? tr("nodes unavailable")
+                  : tr("{value} CPU allocatable", {
+                      value: totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–",
+                    })
               }
               tone={!nodesError && nodes.length > 0 && readyNodes === nodes.length ? "success" : undefined}
               extra={
                 !nodesError && nodes.length > 0 && !compactOverview ? (
                   <SegmentBar
-                    ariaLabel={`${readyNodes} of ${nodes.length} nodes ready`}
+                    ariaLabel={tr("{ready} of {total} nodes ready", {
+                      ready: readyNodes,
+                      total: nodes.length,
+                    })}
                     segments={[
-                      { label: "Ready", value: readyNodes, tone: "success" },
-                      { label: "Not ready", value: nodes.length - readyNodes, tone: "error" },
+                      { label: tr("Ready"), value: readyNodes, tone: "success" },
+                      { label: tr("Not ready"), value: nodes.length - readyNodes, tone: "error" },
                     ]}
                   />
                 ) : undefined
@@ -356,20 +368,26 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             />
             <Card
               compact={compactOverview}
-              title="Pods"
+              title={tr("Pods")}
               icon={<Boxes className="h-3.5 w-3.5" />}
               value={countText("Pod")}
               hint={scopeLabel}
             />
-            <Card compact={compactOverview} title="Deployments" icon={<Layers className="h-3.5 w-3.5" />} value={countText("Deployment")} hint="workloads" />
-            <Card compact={compactOverview} title="Namespaces" icon={<FolderOpen className="h-3.5 w-3.5" />} value={countText("Namespace")} hint="cluster-wide" />
-            <Card compact={compactOverview} title="Services" icon={<Network className="h-3.5 w-3.5" />} value={countText("Service")} hint="network" />
+            <Card compact={compactOverview} title={tr("Deployments")} icon={<Layers className="h-3.5 w-3.5" />} value={countText("Deployment")} hint={tr("workloads")} />
+            <Card compact={compactOverview} title={tr("Namespaces")} icon={<FolderOpen className="h-3.5 w-3.5" />} value={countText("Namespace")} hint={tr("cluster-wide")} />
+            <Card compact={compactOverview} title={tr("Services")} icon={<Network className="h-3.5 w-3.5" />} value={countText("Service")} hint={tr("network")} />
             <Card
               compact={compactOverview}
-              title="Warning events"
+              title={tr("Warning events")}
               icon={<TriangleExclamationPoint className="h-3.5 w-3.5" />}
               value={eventsError ? "–" : loading && warnings.length === 0 ? "–" : String(warningCount)}
-              hint={eventsError ? "events unavailable" : warningCount > 0 ? "most recent 20 are fetched" : "none in scope"}
+              hint={
+                eventsError
+                  ? tr("events unavailable")
+                  : warningCount > 0
+                    ? tr("most recent 20 are fetched")
+                    : tr("none in scope")
+              }
               tone={!eventsError && warningCount > 0 ? "warning" : undefined}
             />
           </div>
@@ -377,34 +395,33 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
           <div className="rounded-lg border border-theme-border bg-theme-surface">
             <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
               <Activity className="h-3.5 w-3.5" />
-              Usage
+              {tr("Usage")}
               <span className="ml-auto flex items-center gap-1 font-normal normal-case">
                 <Segmented
-                  ariaLabel="Usage range"
+                  ariaLabel={tr("Usage range")}
                   value={rangeMinutes}
                   onChange={(minutes) => setRangeMinutes(minutes as 15 | 60)}
                   options={[
-                    { value: 15, label: "15m", title: "Last 15 minutes" },
-                    { value: 60, label: "1h", title: "Last hour" },
+                    { value: 15, label: "15m", title: tr("Last 15 minutes") },
+                    { value: 60, label: "1h", title: tr("Last hour") },
                   ]}
                 />
               </span>
             </div>
             {usageUnavailable ? (
               <div className="px-3 py-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-                metrics.k8s.io is not available in this cluster. Usage history appears when
-                metrics-server (or a compatible metrics API) is installed.
+                {tr("metrics.k8s.io is not available in this cluster. Usage history appears when metrics-server (or a compatible metrics API) is installed.")}
               </div>
             ) : usage.error ? (
               <div className="px-3 py-4 text-[length:var(--type-meta)] text-status-warning">
-                Usage history unavailable: {usage.error}
+                {tr("Usage history unavailable: {error}", { error: usage.error })}
               </div>
             ) : (
               <div className="grid gap-3 p-3 lg:grid-cols-2">
                 <div className="min-w-0">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
                     <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-                      CPU
+                      {tr("CPU")}
                     </span>
                     <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {latestUsage ? formatCpu(latestUsage.cpu) : "–"}
@@ -420,13 +437,13 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                     height={104}
                     windowMs={rangeMinutes * 60_000}
                     format={(value) => formatCpu(value)}
-                    emptyLabel="Waiting for the first node sample…"
+                    emptyLabel={tr("Waiting for the first node sample…")}
                   />
                 </div>
                 <div className="min-w-0">
                   <div className="mb-1 flex items-baseline justify-between gap-2">
                     <span className="text-[length:var(--type-meta)] font-medium text-theme-text-secondary">
-                      Memory
+                      {tr("Memory")}
                     </span>
                     <span className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">
                       {latestUsage ? formatBytes(latestUsage.memory) : "–"}
@@ -442,7 +459,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                     height={104}
                     windowMs={rangeMinutes * 60_000}
                     format={(value) => formatBytes(value)}
-                    emptyLabel="Waiting for the first node sample…"
+                    emptyLabel={tr("Waiting for the first node sample…")}
                   />
                 </div>
               </div>
@@ -453,23 +470,29 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             <div className="rounded-lg border border-theme-border bg-theme-surface">
               <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <Cpu className="h-3.5 w-3.5" />
-                Capacity
+                {tr("Capacity")}
               </div>
               <div className="grid grid-cols-2 gap-2 p-3">
                 <Card
-                  title="CPU allocatable"
+                  title={tr("CPU allocatable")}
                   icon={<Cpu className="h-3.5 w-3.5" />}
                   value={nodesError ? "–" : totals.cpuAllocatable ? formatCpu(totals.cpuAllocatable) : "–"}
-                  hint={nodesError ? "nodes unavailable" : `capacity ${totals.cpuCapacity ? formatCpu(totals.cpuCapacity) : "–"}`}
+                  hint={
+                    nodesError
+                      ? tr("nodes unavailable")
+                      : tr("capacity {value}", {
+                          value: totals.cpuCapacity ? formatCpu(totals.cpuCapacity) : "–",
+                        })
+                  }
                   extra={
                     !nodesError && latestUsage && totals.cpuAllocatable > 0 ? (
                       <SegmentBar
-                        ariaLabel="CPU used and free"
+                        ariaLabel={tr("CPU used and free")}
                         format={(value) => formatCpu(value)}
                         segments={[
-                          { label: "Used", value: Math.min(latestUsage.cpu, totals.cpuAllocatable), tone: "info" },
+                          { label: tr("Used"), value: Math.min(latestUsage.cpu, totals.cpuAllocatable), tone: "info" },
                           {
-                            label: "Free",
+                            label: tr("Free"),
                             value: Math.max(totals.cpuAllocatable - latestUsage.cpu, 0),
                             tone: "neutral",
                           },
@@ -479,23 +502,29 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                   }
                 />
                 <Card
-                  title="Memory allocatable"
+                  title={tr("Memory allocatable")}
                   icon={<Database className="h-3.5 w-3.5" />}
                   value={nodesError ? "–" : totals.memoryAllocatable ? formatBytes(totals.memoryAllocatable) : "–"}
-                  hint={nodesError ? "nodes unavailable" : `capacity ${totals.memoryCapacity ? formatBytes(totals.memoryCapacity) : "–"}`}
+                  hint={
+                    nodesError
+                      ? tr("nodes unavailable")
+                      : tr("capacity {value}", {
+                          value: totals.memoryCapacity ? formatBytes(totals.memoryCapacity) : "–",
+                        })
+                  }
                   extra={
                     !nodesError && latestUsage && totals.memoryAllocatable > 0 ? (
                       <SegmentBar
-                        ariaLabel="Memory used and free"
+                        ariaLabel={tr("Memory used and free")}
                         format={(value) => formatBytes(value)}
                         segments={[
                           {
-                            label: "Used",
+                            label: tr("Used"),
                             value: Math.min(latestUsage.memory, totals.memoryAllocatable),
                             tone: "violet",
                           },
                           {
-                            label: "Free",
+                            label: tr("Free"),
                             value: Math.max(totals.memoryAllocatable - latestUsage.memory, 0),
                             tone: "neutral",
                           },
@@ -510,7 +539,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             <div className="rounded-lg border border-theme-border bg-theme-surface">
               <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Workloads & config
+                {tr("Workloads & config")}
               </div>
               <div className="grid grid-cols-3 gap-2 p-3">
                 {[
@@ -530,7 +559,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                       type="button"
                       onClick={() => openKind(kind)}
                       className="flex min-w-0 items-center gap-2 rounded-md border border-theme-border-subtle bg-theme-base px-2 py-1.5 text-left transition-colors hover:border-theme-border hover:bg-overlay-hover"
-                      title={`Open ${kind}`}
+                      title={tr("Open {kind}", { kind: kindLabel(kind) })}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
                       <span className="min-w-0 flex-1 truncate text-[length:var(--type-meta)] text-theme-text-secondary">
@@ -548,7 +577,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             <div className="rounded-lg border border-theme-border bg-theme-surface">
               <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <TriangleExclamationPoint className="h-3.5 w-3.5" />
-                Recent warnings
+                {tr("Recent warnings")}
                 {warnings.length > 0 ? (
                   <span className="font-mono text-[length:var(--type-meta)] font-normal normal-case text-theme-text-disabled">
                     {warnings.length}
@@ -560,7 +589,9 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                     className="ml-auto font-normal normal-case text-accent-text hover:underline"
                     onClick={() => setShowAllWarnings((value) => !value)}
                   >
-                    {showAllWarnings ? "Show latest 8" : `Show all ${warnings.length}`}
+                    {showAllWarnings
+                      ? tr("Show latest 8")
+                      : tr("Show all {count}", { count: warnings.length })}
                   </button>
                 ) : null}
               </div>
@@ -568,8 +599,8 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                 {warnings.length === 0 ? (
                   <div className="px-3 py-4 text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
                     {eventsError
-                      ? `Warning events could not be read: ${eventsError}`
-                      : `No warning events ${scopeLabel}.`}
+                      ? tr("Warning events could not be read: {error}", { error: eventsError })
+                      : tr("No warning events {scope}.", { scope: scopeLabel })}
                   </div>
                 ) : (
                   warnings.slice(0, showAllWarnings ? warnings.length : 8).map((event, index) => {
@@ -579,7 +610,10 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                         key={`${event.metadata?.uid ?? index}`}
                         type="button"
                         className="flex w-full items-start gap-2 border-b border-theme-border-subtle px-3 py-2 text-left transition-colors last:border-0 hover:bg-overlay-hover"
-                        title={`Open ${involved.kind ?? "object"} ${involved.name ?? ""}`}
+                        title={tr("Open {kind} {name}", {
+                          kind: involved.kind ?? tr("object"),
+                          name: involved.name ?? "",
+                        })}
                         onClick={() => {
                           if (!involved.name || !involved.kind) return;
                           const resource = resources.find(
@@ -601,7 +635,7 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-[length:var(--type-meta)] font-medium text-theme-text-primary">
-                              {(event as any).reason ?? "Warning"}
+                              {(event as any).reason ?? tr("Warning")}
                             </span>
                             <span className="truncate font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
                               {involved.kind}/{involved.name}
@@ -626,30 +660,36 @@ export function ClusterOverview({ clusterId, active }: { clusterId: string; acti
             <div className="rounded-lg border border-theme-border bg-theme-surface">
               <div className="flex items-center gap-2 border-b border-theme-border px-3 py-2 text-[length:var(--type-meta)] font-semibold uppercase tracking-wide text-theme-text-tertiary">
                 <Network className="h-3.5 w-3.5" />
-                API surface
+                {tr("API surface")}
               </div>
               <div className="grid grid-cols-2 gap-2 p-3">
-                <Card title="API kinds" icon={<Boxes className="h-3.5 w-3.5" />} value={String(resources.length)} hint="discovered in this cluster" />
-                <Card title="Custom resources" icon={<Database className="h-3.5 w-3.5" />} value={String(crdCount)} hint="CRDs served" />
+                <Card title={tr("API kinds")} icon={<Boxes className="h-3.5 w-3.5" />} value={String(resources.length)} hint={tr("discovered in this cluster")} />
+                <Card title={tr("Custom resources")} icon={<Database className="h-3.5 w-3.5" />} value={String(crdCount)} hint={tr("CRDs served")} />
                 <Card
-                  title="Secrets"
+                  title={tr("Secrets")}
                   icon={<ShieldCheck className="h-3.5 w-3.5" />}
                   value={countText("Secret")}
-                  hint="values are never listed in tables"
+                  hint={tr("values are never listed in tables")}
                 />
                 <Card
-                  title="Namespaces visible"
+                  title={tr("Namespaces visible")}
                   icon={<Server className="h-3.5 w-3.5" />}
                   value={String(info?.namespaces.length ?? "–")}
-                  hint="in the API discovery scope"
+                  hint={tr("in the API discovery scope")}
                 />
               </div>
             </div>
           </div>
 
           <div className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
-            Unavailable values are shown as –. Warning cards list the 20 most recent Warning events
-            {singleNamespace ? ` in namespace ${singleNamespace}` : " across all namespaces"}.
+            {tr(
+              "Unavailable values are shown as –. Warning cards list the 20 most recent Warning events{scope}.",
+              {
+                scope: singleNamespace
+                  ? ` ${tr("in namespace {namespace}", { namespace: singleNamespace })}`
+                  : ` ${tr("across all namespaces")}`,
+              },
+            )}
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { AgeProperty, ConditionsList, DetailSection, NestedObject, Property, Pro
 import { cn } from "../../lib/cn";
 import { resourceStatus, toneClass } from "../../lib/status";
 import { useClaimPods } from "./useDetailsData";
+import { tr } from "../../lib/i18n";
 
 const ACCESS_MODE: Record<string, string> = {
   ReadWriteOnce: "RWO",
@@ -49,7 +50,7 @@ function StorageClassView({ object }: { object: any }) {
   const allowedTopologies = (object.allowedTopologies ?? []) as Array<Record<string, any>>;
   return (
     <div className="flex flex-col gap-4">
-      <DetailSection title="Configuration" icon={<Database />}>
+      <DetailSection title={tr("Configuration")} icon={<Database />}>
         <PropertyList>
           <Property label="Provisioner" value={object.provisioner} mono copyable />
           <Property
@@ -78,9 +79,9 @@ function StorageClassView({ object }: { object: any }) {
         </PropertyList>
       </DetailSection>
 
-      <DetailSection title="Parameters" icon={<Settings2 />} count={Object.keys(parameters).length} defaultOpen={Object.keys(parameters).length <= 10}>
+      <DetailSection title={tr("Parameters")} icon={<Settings2 />} count={Object.keys(parameters).length} defaultOpen={Object.keys(parameters).length <= 10}>
         {Object.keys(parameters).length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">This class has no parameters.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("This class has no parameters.")}</div>
         ) : (
           <PropertyList>
             {Object.entries(parameters).map(([key, value]) => (
@@ -91,7 +92,7 @@ function StorageClassView({ object }: { object: any }) {
       </DetailSection>
 
       {mountOptions.length > 0 ? (
-        <DetailSection title="Mount options" icon={<HardDrive />} count={mountOptions.length}>
+        <DetailSection title={tr("Mount options")} icon={<HardDrive />} count={mountOptions.length}>
           <div className="flex flex-wrap gap-1">
             {mountOptions.map((option) => (
               <span key={option} className="badge-sm status-neutral font-mono">
@@ -103,7 +104,7 @@ function StorageClassView({ object }: { object: any }) {
       ) : null}
 
       {allowedTopologies.length > 0 ? (
-        <DetailSection title="Allowed topologies" icon={<Server />} count={allowedTopologies.length} defaultOpen={false}>
+        <DetailSection title={tr("Allowed topologies")} icon={<Server />} count={allowedTopologies.length} defaultOpen={false}>
           <div className="space-y-2">
             {allowedTopologies.map((topology, index) => (
               <div key={index} className="card-inner">
@@ -115,7 +116,7 @@ function StorageClassView({ object }: { object: any }) {
       ) : null}
 
       {object.metadata?.labels || object.metadata?.annotations ? (
-        <DetailSection title="Labels & annotations" defaultOpen={false}>
+        <DetailSection title={tr("Labels & annotations")} defaultOpen={false}>
           <PropertyList>
             {Object.entries(object.metadata?.labels ?? {}).map(([key, value]) => (
               <Property key={`label-${key}`} label={key} value={String(value)} mono />
@@ -148,23 +149,22 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
   return (
     <div className="flex flex-col gap-4">
       {phase === "Lost" ? (
-        <Notice tone="error" title="Claim lost its bound volume">
-          The PersistentVolume this claim was bound to is no longer available.
+        <Notice tone="error" title={tr("Claim lost its bound volume")}>
+          {tr("The PersistentVolume this claim was bound to is no longer available.")}
         </Notice>
       ) : null}
       {phase === "Pending" ? (
-        <Notice tone="info" title="Pending — not yet bound">
-          The volume is still being provisioned, or a <span className="font-mono">WaitForFirstConsumer</span> class waits for a
-          Pod that mounts it. Check the StorageClass and its provisioner.
+        <Notice tone="info" title={tr("Pending — not yet bound")}>
+          {tr("The volume is still being provisioned, or a")} <span className="font-mono">{tr("WaitForFirstConsumer")}</span> {tr("class waits for a Pod that mounts it. Check the StorageClass and its provisioner.")}
         </Notice>
       ) : null}
       {unused ? (
-        <Notice tone="info" title="Claim is not used">
-          No non-terminal Pod currently references this claim. Check the retention policy before deleting it.
+        <Notice tone="info" title={tr("Claim is not used")}>
+          {tr("No non-terminal Pod currently references this claim. Check the retention policy before deleting it.")}
         </Notice>
       ) : null}
 
-      <DetailSection title="Status" icon={<HardDrive />}>
+      <DetailSection title={tr("Status")} icon={<HardDrive />}>
         <PropertyList>
           <Property label="Phase" value={<span className={phaseTone(phase)}>{phase ?? "–"}</span>} />
           <Property label="Capacity" value={status.capacity?.storage} mono />
@@ -201,17 +201,17 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
       </DetailSection>
 
       <DetailSection
-        title="Used by Pods"
+        title={tr("Used by Pods")}
         icon={<Box />}
         count={claimPods.pods.length}
         defaultOpen={claimPods.pods.length > 0}
       >
         {claimPods.loading && claimPods.pods.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">Looking for Pods that mount this claim…</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("Looking for Pods that mount this claim…")}</div>
         ) : claimPods.error ? (
-          <div className="text-xs text-theme-text-tertiary">Pod inventory unavailable: {claimPods.error}</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("Pod inventory unavailable:")} {claimPods.error}</div>
         ) : claimPods.pods.length === 0 ? (
-          <div className="text-xs text-theme-text-tertiary">No Pods currently mount this claim.</div>
+          <div className="text-xs text-theme-text-tertiary">{tr("No Pods currently mount this claim.")}</div>
         ) : (
           <div className="space-y-1">
             {[...claimPods.pods]
@@ -251,7 +251,7 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
       </DetailSection>
 
       {provisioner || selectedNode || bindCompleted ? (
-        <DetailSection title="Provisioner" icon={<Settings2 />}>
+        <DetailSection title={tr("Provisioner")} icon={<Settings2 />}>
           <PropertyList>
             <Property label="Provisioner" value={provisioner} mono copyable />
             <Property label="Selected node" value={selectedNode} mono />
@@ -261,7 +261,7 @@ function PersistentVolumeClaimView({ object, onNavigate, clusterId }: StorageOve
       ) : null}
 
       {Array.isArray(status.conditions) && status.conditions.length > 0 ? (
-        <DetailSection title="Conditions" icon={<HardDrive />} count={status.conditions.length} defaultOpen={false}>
+        <DetailSection title={tr("Conditions")} icon={<HardDrive />} count={status.conditions.length} defaultOpen={false}>
           <ConditionsList conditions={status.conditions} />
         </DetailSection>
       ) : null}
@@ -280,17 +280,17 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
   return (
     <div className="flex flex-col gap-4">
       {phase === "Failed" ? (
-        <Notice tone="error" title="Volume failed">
-          The PersistentVolume is in the Failed phase.
+        <Notice tone="error" title={tr("Volume failed")}>
+          {tr("The PersistentVolume is in the Failed phase.")}
         </Notice>
       ) : null}
       {phase === "Released" ? (
-        <Notice tone="warning" title="Released — not yet reclaimed">
-          The claim was deleted; the volume is waiting for its reclaim policy to run.
+        <Notice tone="warning" title={tr("Released — not yet reclaimed")}>
+          {tr("The claim was deleted; the volume is waiting for its reclaim policy to run.")}
         </Notice>
       ) : null}
 
-      <DetailSection title="Status" icon={<HardDrive />}>
+      <DetailSection title={tr("Status")} icon={<HardDrive />}>
         <PropertyList>
           <Property label="Phase" value={<span className={phaseTone(phase)}>{phase ?? "–"}</span>} />
           <Property label="Capacity" value={spec.capacity?.storage} mono />
@@ -327,7 +327,7 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
       </DetailSection>
 
       {claimRef ? (
-        <DetailSection title="Claim" icon={<LinkIcon />}>
+        <DetailSection title={tr("Claim")} icon={<LinkIcon />}>
           <PropertyList>
             <Property label="Namespace" value={claimRef.namespace} mono />
             <Property
@@ -349,7 +349,7 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
       ) : null}
 
       {csi ? (
-        <DetailSection title="CSI" icon={<Database />}>
+        <DetailSection title={tr("CSI")} icon={<Database />}>
           <PropertyList>
             <Property label="Driver" value={csi.driver} mono copyable />
             <Property label="Volume handle" value={csi.volumeHandle} mono copyable />
@@ -362,7 +362,7 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
       ) : null}
 
       {nodeTerms && nodeTerms.length > 0 ? (
-        <DetailSection title="Node affinity" icon={<Server />} defaultOpen={false}>
+        <DetailSection title={tr("Node affinity")} icon={<Server />} defaultOpen={false}>
           <div className="space-y-2">
             {nodeTerms.map((term, termIndex) => (
               <div key={termIndex} className="flex flex-wrap gap-1">
@@ -385,7 +385,7 @@ function PersistentVolumeView({ object, onNavigate }: StorageOverviewProps) {
       ) : null}
 
       {Array.isArray(status.conditions) && status.conditions.length > 0 ? (
-        <DetailSection title="Conditions" icon={<HardDrive />} count={status.conditions.length} defaultOpen={false}>
+        <DetailSection title={tr("Conditions")} icon={<HardDrive />} count={status.conditions.length} defaultOpen={false}>
           <ConditionsList conditions={status.conditions} />
         </DetailSection>
       ) : null}

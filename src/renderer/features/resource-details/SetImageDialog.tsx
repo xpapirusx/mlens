@@ -5,6 +5,7 @@ import { api, call, errorText } from "../../lib/api";
 import { Modal } from "../../design-system/components/Modal";
 import { Button } from "../../design-system/components/Button";
 import { toast } from "../../design-system/components/Toast";
+import { tr } from "../../lib/i18n";
 
 interface ContainerSpec {
   name: string;
@@ -122,7 +123,7 @@ export function SetImageDialog({
       open={open}
       onClose={onClose}
       width={640}
-      title="Set container images"
+      title={tr("Set container images")}
       subtitle={object ? `${object.kind}/${object.metadata?.name} · ${path}` : ""}
       footer={
         <>
@@ -137,7 +138,7 @@ export function SetImageDialog({
     >
       <div className="space-y-3">
         {[...containers, ...initContainers].length === 0 ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">This resource has no container template.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("This resource has no container template.")}</div>
         ) : null}
         {[
           { title: "Containers", list: containers },
@@ -172,12 +173,11 @@ export function SetImageDialog({
         )}
         {busy ? (
           <div className="flex items-center gap-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-            <Loader2 className="h-3 w-3 animate-spin" /> Patching pod template…
+            <Loader2 className="h-3 w-3 animate-spin" /> {tr("Patching pod template…")}
           </div>
         ) : null}
         <div className="text-[length:var(--type-meta)] text-theme-text-disabled">
-          Patches the full container list of the pod template, so other fields stay intact. A rollout is triggered by
-          the workload controller.
+          {tr("Patches the full container list of the pod template, so other fields stay intact. A rollout is triggered by the workload controller.")}
         </div>
       </div>
     </Modal>

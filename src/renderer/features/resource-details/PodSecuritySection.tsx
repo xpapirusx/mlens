@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import { DetailSection } from "./DetailSections";
 import { podSecurity, SecurityFactChips } from "../../lib/pod-security";
+import { tr } from "../../lib/i18n";
 
 type AnyObject = any;
 
@@ -16,20 +17,20 @@ export function PodSecuritySection({ pod }: { pod: AnyObject }) {
 
   return (
     <DetailSection
-      title="Security context"
+      title={tr("Security context")}
       icon={<ShieldCheck />}
       count={total || undefined}
       defaultOpen={false}
     >
       {total === 0 ? (
         <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">
-          No securityContext on the pod or its containers; the runtime and image defaults apply.
+          {tr("No securityContext on the pod or its containers; the runtime and image defaults apply.")}
         </div>
       ) : (
         <div className="space-y-2">
           {posture.podFacts.length > 0 ? (
             <div className="card-inner">
-              <div className="mb-1 text-[length:var(--type-chrome)] font-medium text-theme-text-primary">Pod</div>
+              <div className="mb-1 text-[length:var(--type-chrome)] font-medium text-theme-text-primary">{tr("Pod")}</div>
               <SecurityFactChips facts={posture.podFacts} />
             </div>
           ) : null}
@@ -39,7 +40,7 @@ export function PodSecuritySection({ pod }: { pod: AnyObject }) {
                 <span className="break-all text-[length:var(--type-chrome)] font-medium text-theme-text-primary">
                   {container.name}
                 </span>
-                {container.init ? <span className="badge-sm status-warning">init</span> : null}
+                {container.init ? <span className="badge-sm status-warning">{tr("init")}</span> : null}
               </div>
               <SecurityFactChips facts={container.facts} />
             </div>

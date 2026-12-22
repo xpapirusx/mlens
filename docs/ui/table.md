@@ -19,7 +19,10 @@ Rules an agent must never break stay summarised in `../../AGENTS.md` §6.
   A second double-click restores the width that was there before (the column
   default when it had no saved width), and the header edge keeps drag-to-resize
   plus double-click-to-reset; a manual drag ends the "fitted" memory so the next
-  double-click fits again. The drag snapshot uses the **rendered** track widths,
+  double-click fits again. Narrowing a column truncates text on the right by
+  default; **Settings → Tables → Middle truncation**
+  (`settings.tableMiddleEllipsis`, off by default) keeps both ends of long
+  names, UIDs, images and paths (`prod-…a1b2`) instead. The drag snapshot uses the **rendered** track widths,
   so the flexible Name column no longer snaps to 240px and makes a CRD table
   jump on the first resize. The drag preview stays in place until the saved
   widths arrive, so releasing the pointer never flashes the old layout for a

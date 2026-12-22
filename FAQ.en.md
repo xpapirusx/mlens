@@ -18,8 +18,26 @@ logs and terminals in a single window.
   sources).
 - **What is the Welcome screen?** **Browse Clusters in Catalog** opens the
   cluster list; **Open a Terminal** starts a local shell with no cluster context.
+- **Can I change the interface language?** Yes: Settings → **Appearance** →
+  **Language** — **English** (default) or **Russian**. Settings, tooltips,
+  dialogs, the Welcome page, resource tabs (except YAML) and table headers are
+  translated; Kubernetes object names and fields stay as the cluster returns
+  them.
 - **Can I keep several clusters open?** Yes. Each has its own namespaces, table
   state, tabs, terminals and watches.
+- **Why is the resource catalog already filled when a cluster opens?** The
+  standard Kubernetes 1.32 set (Pods, Deployments, Services, Nodes and more) is
+  shown immediately so you do not wait for discovery. The cluster's real
+  inventory and CRDs then load in the background and replace it. Progress is an
+  animated icon with a percentage next to the cluster version; if some requests
+  fail, an exclamation icon opens the details with smaller/larger text, Copy
+  and Retry.
+- **Can I turn off gzip?** Yes: Settings → **Data** → **Gzip API responses**. It
+  is on by default; turn it off if a proxy or API server mishandles compressed
+  responses, and requests are sent as ordinary uncompressed calls. While gzip is
+  on, **Gzip request types** checkboxes choose which request categories are
+  compressed: Discovery, Lists & counts, Details & checks, Metrics and
+  Mutations.
 - **What happens if the network drops or the laptop sleeps?** The data stays on
   screen, a "No network connection" banner appears, polling pauses and then
   retries with growing delays. mLens refreshes by itself once the connection
@@ -55,6 +73,9 @@ logs and terminals in a single window.
   **Filter by** buttons, if enabled in Settings → Tables).
 - **This column is too wide.** Double-click its header to fit the title and the
   values; a second double-click restores the previous width.
+- **How is long text cut in a narrow column?** On the right with an ellipsis by
+  default. Settings → **Tables** → **Middle truncation** keeps both the start
+  and the end of a name (for example `prod-…a1b2`) instead.
 - **How do I change density?** Settings → **Tables** → Compact / Standard /
   Comfortable (or a custom combination).
 - **How do I select many rows?** The header checkbox selects visible rows, `⌘A` /
@@ -63,7 +84,9 @@ logs and terminals in a single window.
   Diff (exactly two rows of the same kind) and Compare across clusters.
 - **How do I narrow the list to a namespace?** The namespace picker in the
   toolbar (several at once work too). Clicking a namespace cell scopes the table
-  to it.
+  to it. System namespaces (`kube-*`, including `kube-system`) are shown by
+  default; **Hide system namespaces** in the picker menu or Settings → Sidebar
+  hides them.
 
 ## Looking at a resource
 
@@ -119,8 +142,11 @@ logs and terminals in a single window.
 
 ## Terminal, exec and files
 
-- **How do I open a local shell?** `⌘T` / `Ctrl+T` (or `+` in the dock). The
-  shell gets its own kubeconfig pinned to the active context and namespace.
+- **How do I open a local shell?** `⌘T` / `Ctrl+T` (or `+` in the dock header;
+  the adjacent dropdown adds pod exec and YAML). Settings → **Terminal** →
+  **Terminal button position** offers always left (default), end of tabs (just
+  after the last tab) or always right (as before). The shell gets its own
+  kubeconfig pinned to the active context and namespace.
 - **A shell for a specific cluster/namespace?** `⌘⇧T` / `Ctrl+Shift+T` — the
   launcher offers a local shell or pod exec with an explicit context.
 - **How do I get into a container?** Pod → **Exec**: container (app, init,

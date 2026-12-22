@@ -11,6 +11,7 @@ import { cn } from "../lib/cn";
 import { Tooltip } from "../design-system/components/Tooltip";
 import { ChangelogDialog } from "./ChangelogDialog";
 import { PerformanceDialog } from "./PerformanceDialog";
+import { tr } from "../lib/i18n";
 
 export function StatusBar({ activeClusterId }: { activeClusterId: string | null }) {
   const settings = useSettingsSlice((current) => ({
@@ -79,7 +80,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
   return (
     <>
       <footer
-        aria-label="Application status"
+        aria-label={tr("Application status")}
         className="flex h-[var(--shell-statusbar-height)] shrink-0 items-center gap-2 border-t border-theme-border bg-theme-base px-3 text-[length:var(--type-meta)] text-theme-text-tertiary"
       >
       <span className="flex items-center gap-1">
@@ -88,7 +89,7 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
         ) : clusterHealth?.status === "error" ? (
           <CircleExclamationPoint aria-hidden="true" className="h-2.5 w-2.5 text-status-error" />
         ) : activeClusterId ? (
-          <LoaderCircle aria-label="Connecting" className="h-2.5 w-2.5 animate-spin" />
+          <LoaderCircle aria-label={tr("Connecting")} className="h-2.5 w-2.5 animate-spin" />
         ) : (
           <span className="h-1.5 w-1.5 rounded-full bg-theme-text-disabled" />
         )}
@@ -100,18 +101,18 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
           </span>
         ) : null}
         {connected && clusterHealth?.latencyMs ? (
-          <span className="font-mono text-theme-text-disabled">{clusterHealth.latencyMs}ms</span>
+          <span className="font-mono text-theme-text-disabled">{clusterHealth.latencyMs}{tr("ms")}</span>
         ) : null}
       </span>
       <span className="text-theme-text-disabled">·</span>
       <span>
-        {clusters.length} cluster{clusters.length === 1 ? "" : "s"} · {sources.length} kubeconfig source
+        {clusters.length} {tr("cluster")}{clusters.length === 1 ? "" : "s"} · {sources.length} {tr("kubeconfig source")}
         {sources.length === 1 ? "" : "s"}
       </span>
       {settings && settings.refreshIntervalSeconds === 0 ? (
         <>
           <span className="text-theme-text-disabled">·</span>
-          <span className="text-status-warning">Auto-refresh off</span>
+          <span className="text-status-warning">{tr("Auto-refresh off")}</span>
         </>
       ) : null}
 
@@ -127,10 +128,10 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
             title={
               selectedNamespaces && selectedNamespaces.length > 0
                 ? `Namespace scope: ${selectedNamespaces.join(", ")}`
-                : "Namespace scope: all namespaces"
+                : tr("Namespace scope: all namespaces")
             }
           >
-            <span className="text-theme-text-disabled">ns</span>
+            <span className="text-theme-text-disabled">{tr("ns")}</span>
             <span className="max-w-[12rem] truncate">
               {selectedNamespaces && selectedNamespaces.length > 0
                 ? selectedNamespaces.length === 1
@@ -145,8 +146,8 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
             type="button"
             onClick={() => setPerformanceOpen(true)}
             className="whitespace-nowrap rounded px-1 font-mono text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-            title="Total CPU and memory across mLens processes — open the performance panel"
-            aria-label="Open the performance panel"
+            title={tr("Total CPU and memory across mLens processes — open the performance panel")}
+            aria-label={tr("Open the performance panel")}
           >
             {metrics
               ? `CPU ${metrics.cpuPercent.toFixed(1)}% · RAM ${formatBytes(metrics.memoryBytes)}`
@@ -154,14 +155,14 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
           </button>
         ) : null}
         <span className={cn("text-theme-text-disabled")}>
-          Electron {info?.electron ?? "—"} · Node {info?.node ?? "—"}
+          {tr("Electron")} {info?.electron ?? "—"} {tr("· Node")} {info?.node ?? "—"}
         </span>
         <Tooltip
           side="top"
           content={
             <div className="space-y-0.5">
-              <div className="font-medium text-theme-text-primary">mLens {info?.version ?? ""}</div>
-              <div>Open the changelog and the feature FAQ.</div>
+              <div className="font-medium text-theme-text-primary">{tr("mLens")} {info?.version ?? ""}</div>
+              <div>{tr("Open the changelog and the feature FAQ.")}</div>
             </div>
           }
         >
@@ -169,9 +170,9 @@ export function StatusBar({ activeClusterId }: { activeClusterId: string | null 
             type="button"
             onClick={() => setChangelogOpen(true)}
             className="-mx-1 rounded px-1 text-theme-text-secondary transition-colors hover:bg-theme-hover hover:text-theme-text-primary"
-            aria-label="View changelog"
+            aria-label={tr("View changelog")}
           >
-            mLens {info?.version ?? "—"}
+            {tr("mLens")} {info?.version ?? "—"}
           </button>
         </Tooltip>
       </span>

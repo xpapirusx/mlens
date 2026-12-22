@@ -11,6 +11,7 @@ import { Spinner } from "../../design-system/components/Spinner";
 import { MetricsChart } from "../../design-system/components/MetricsChart";
 import { useMetricsHistory } from "./useMetricsHistory";
 import { useInView } from "../../lib/use-in-view";
+import { tr } from "../../lib/i18n";
 
 /**
  * Radar-style Metrics tab. The live sample comes from metrics.k8s.io; the mini
@@ -82,7 +83,7 @@ function SampleLegend({
       {request ? (
         <span className="inline-flex items-center gap-1">
           <span className="inline-block w-3 border-t border-dashed" style={{ borderColor: "var(--color-warning)" }} />
-          <span className="font-mono">request {format(request)}</span>
+          <span className="font-mono">{tr("request")} {format(request)}</span>
         </span>
       ) : null}
       {limit ? (
@@ -180,7 +181,7 @@ export function MetricsTab({
     return (
       <EmptyState
         icon={<ChartColumn />}
-        title="Metrics are collected per Pod and Node"
+        title={tr("Metrics are collected per Pod and Node")}
         description="Open a Pod or Node to see live usage from metrics-server. Workload metrics are shown by aggregating their Pods in the Related tab."
       />
     );
@@ -271,30 +272,28 @@ export function MetricsTab({
     <div ref={rootRef} className="space-y-3 p-3">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <Cpu className="h-4 w-4 shrink-0 text-accent-text" />
-        <span className="text-[length:var(--type-ui)] font-medium text-theme-text-primary">Live resource usage</span>
+        <span className="text-[length:var(--type-ui)] font-medium text-theme-text-primary">{tr("Live resource usage")}</span>
         <span className="ml-auto text-[length:var(--type-meta)] text-theme-text-tertiary">
-          {formatTimestamp(sampleTime)} · sampled every {history?.intervalSeconds ?? 30}s · kept {keptLabel}
+          {formatTimestamp(sampleTime)} {tr("· sampled every")} {history?.intervalSeconds ?? 30}{tr("s · kept")} {keptLabel}
         </span>
       </div>
 
       {history?.collectionError ? (
         <div className="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-[length:var(--type-meta)] leading-relaxed text-status-warning">
-          <span className="font-medium">Metrics collection error:</span>{" "}
+          <span className="font-medium">{tr("Metrics collection error:")}</span>{" "}
           <span className="break-all">{history.collectionError}</span>
         </div>
       ) : null}
 
       {error && history ? (
         <div className="text-[length:var(--type-meta)] text-warning-text">
-          The chart could not be refreshed: {error}
+          {tr("The chart could not be refreshed:")} {error}
         </div>
       ) : null}
 
       {!latest ? (
         <div className="card-inner-lg text-[length:var(--type-meta)] leading-relaxed text-theme-text-tertiary">
-          No sample has been collected for this {isPod ? "Pod" : "Node"} yet. mLens reads metrics.k8s.io every 30
-          seconds while this tab is open; a Pod that has not started, or a kubelet metrics-server cannot reach,
-          produces no sample at all.
+          {tr("No sample has been collected for this")} {isPod ? "Pod" : "Node"} {tr("yet. mLens reads metrics.k8s.io every 30 seconds while this tab is open; a Pod that has not started, or a kubelet metrics-server cannot reach, produces no sample at all.")}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-2">
@@ -338,11 +337,11 @@ export function MetricsTab({
       {isPod ? (
         <div className="space-y-2">
           <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-            Containers
+            {tr("Containers")}
           </div>
           {containerNames.length === 0 ? (
             <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-              metrics-server has not reported a container for this Pod yet.
+              {tr("metrics-server has not reported a container for this Pod yet.")}
             </div>
           ) : (
             containerNames.map((containerName) => {
@@ -369,7 +368,7 @@ export function MetricsTab({
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-4 gap-y-2">
                     <div className="min-w-0">
                       <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                        CPU
+                        {tr("CPU")}
                       </div>
                       <MetricsChart
                         points={seriesPoints}
@@ -384,7 +383,7 @@ export function MetricsTab({
                     </div>
                     <div className="min-w-0">
                       <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                        Memory
+                        {tr("Memory")}
                       </div>
                       <MetricsChart
                         points={seriesPoints}
@@ -406,9 +405,7 @@ export function MetricsTab({
       ) : null}
 
       <p className="text-[length:var(--type-meta)] leading-relaxed text-theme-text-disabled">
-        Samples come from the Kubernetes metrics.k8s.io API and are collected by mLens every 30 seconds while this
-        tab has been open. The newest hour is kept in memory, so a freshly opened tab starts with a short line rather
-        than an invented past; older history needs Prometheus.
+        {tr("Samples come from the Kubernetes metrics.k8s.io API and are collected by mLens every 30 seconds while this tab has been open. The newest hour is kept in memory, so a freshly opened tab starts with a short line rather than an invented past; older history needs Prometheus.")}
       </p>
     </div>
   );

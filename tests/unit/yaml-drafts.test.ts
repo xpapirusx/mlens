@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearClusterYamlDrafts,
   clearYamlDraft,
+  discardYamlDraft,
   dockYamlDraftKey,
   paneYamlDraftKey,
   readYamlDraft,
@@ -61,6 +62,17 @@ describe("yaml drafts", () => {
     writeYamlDraft(key, draft("edited"));
     clearYamlDraft(key);
     expect(readYamlDraft(key)).toBeUndefined();
+  });
+
+  it("discard ignores the editor's unmount flush and still allows a fresh edit", () => {
+    const key = paneYamlDraftKey("cluster-a", ref());
+    writeYamlDraft(key, draft("edited"));
+    discardYamlDraft(key);
+    // The closing YamlTab's cleanup writes its last buffer after unmount.
+    writeYamlDraft(key, draft("edited"));
+    expect(readYamlDraft(key)).toBeUndefined();
+    writeYamlDraft(key, draft("fresh"));
+    expect(readYamlDraft(key)?.value).toBe("fresh");
   });
 
   it("disconnect drops only that cluster's drafts", () => {

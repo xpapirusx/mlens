@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { tr } from "../../lib/i18n";
 
 /**
  * The mLens application mark, matching `build/icon.svg` (the Electron package
@@ -17,7 +18,7 @@ export function MlensLogo({ className }: { className?: string }) {
       viewBox="0 0 1024 1024"
       className={className}
       role="img"
-      aria-label="mLens"
+      aria-label={tr("mLens")}
     >
       <defs>
         <linearGradient id={backgroundId} x1="0" y1="0" x2="1" y2="1">

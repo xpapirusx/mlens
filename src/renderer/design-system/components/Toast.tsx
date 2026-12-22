@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { CircleCheck, CircleExclamationPoint, Copy, Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 export type ToastTone = "success" | "error" | "info" | "warning";
 
@@ -126,8 +127,8 @@ export function ToastViewport() {
               <button
                 type="button"
                 className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
-                title="Copy error"
-                aria-label="Copy error"
+                title={tr("Copy error")}
+                aria-label={tr("Copy error")}
                 onClick={() => {
                   copyText(`${entry.title}\n${entry.message ?? ""}`, "Error copied");
                 }}
@@ -139,7 +140,7 @@ export function ToastViewport() {
               type="button"
               className="rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary"
               onClick={() => dismiss(entry.id)}
-              aria-label="Dismiss notification"
+              aria-label={tr("Dismiss notification")}
             >
               <X className="h-3.5 w-3.5" />
             </button>

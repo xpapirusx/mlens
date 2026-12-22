@@ -4,6 +4,7 @@ import { Check, CircleExclamationPoint, Copy, X } from "lucide-react";
 import { Button } from "./Button";
 import { useModalLayer } from "../../lib/overlay";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 export interface ApplyErrorDetails {
   title: string;
@@ -73,7 +74,7 @@ export function ApplyErrorDialog({
             </h2>
             <p className="mt-0.5 text-[length:var(--type-chrome)] text-theme-text-tertiary">{error.hint ?? DEFAULT_HINT}</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close error dialog">
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label={tr("Close error dialog")}>
             <X className="h-4 w-4" />
           </Button>
         </div>

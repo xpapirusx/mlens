@@ -4,6 +4,24 @@
  */
 
 export type ClusterId = string;
+/** Interface language for settings, tooltips and app chrome. */
+export type AppLanguage = "en" | "ru";
+/** Request categories that can independently use gzip compression. */
+export const KUBE_GZIP_REQUEST_KINDS = [
+  "discovery",
+  "lists",
+  "details",
+  "metrics",
+  "mutations",
+] as const;
+export type KubeGzipRequestKind = (typeof KUBE_GZIP_REQUEST_KINDS)[number];
+export const DEFAULT_KUBE_GZIP_KINDS: Record<KubeGzipRequestKind, boolean> = {
+  discovery: true,
+  lists: true,
+  details: true,
+  metrics: true,
+  mutations: true,
+};
 export type ThemeMode = "light" | "dark" | "system";
 /** Global corner style: square, the default soft scale, or extra rounding. */
 export type CornerStyle = "square" | "soft" | "round";
@@ -181,6 +199,18 @@ export interface ApiResourceInfo {
 export interface ResourceDiscoveryResult {
   resources: ApiResourceInfo[];
   warnings: string[];
+}
+
+/**
+ * Live progress of one discovery run (base phase first, then full/CRD phase).
+ * `done`/`total` count the discovery requests of the named phase; the renderer
+ * maps the two phases onto a 0–100% indicator.
+ */
+export interface DiscoveryProgress {
+  clusterId: ClusterId;
+  phase: DiscoveryPhase;
+  done: number;
+  total: number;
 }
 
 /**
@@ -731,6 +761,8 @@ export interface OverviewSectionInfo {
 }
 
 export interface AppSettings {
+  /** UI language; Kubernetes resource names and fields are never translated. */
+  language: AppLanguage;
   theme: ThemeMode;
   colorTheme: ColorTheme;
   /** User theme from the themes folder; empty means use colorTheme. */
@@ -822,6 +854,14 @@ export interface AppSettings {
    * `refreshIntervalSeconds` instead (the table footer exposes the toggle).
    */
   liveWatch: boolean;
+  /**
+   * Ask the Kubernetes API server for gzip-compressed REST responses
+   * (`Accept-Encoding: gzip`). On by default; off sends plain requests and
+   * transfers JSON uncompressed.
+   */
+  kubeGzip: boolean;
+  /** Request categories compressed while `kubeGzip` is on (all true by default). */
+  kubeGzipKinds: Record<KubeGzipRequestKind, boolean>;
   terminalFontSize: number;
   terminalFontFamily: string;
   /** Named theme override for the terminal palette; empty = app theme. */
@@ -843,6 +883,12 @@ export interface AppSettings {
   dockHeight: number;
   /** Font size for the terminal dock's tab strip and toolbar. */
   dockFontSize: number;
+  /**
+   * Terminal launcher placement in the dock header: `left` (always before the
+   * tabs, default), `tabs-end` (right after the last tab) or `right` (always
+   * before the dock window controls).
+   */
+  dockLauncherPosition: "left" | "tabs-end" | "right";
   /** Open resource YAML for editing in the bottom dock instead of the right panel. */
   yamlInDock: boolean;
   /** Show the YAML outline panel when an editor opens. Off by default. */
@@ -879,6 +925,11 @@ export interface AppSettings {
   detailTabPrefs: Record<string, string[]>;
   /** Show the `Filter by …` shortcut buttons in the resource table toolbar. */
   tableFilterButtons: boolean;
+  /**
+   * Keep both ends of long cells when a resource-table column narrows
+   * (`prod-…a1b2`). Off by default: text truncates on the right.
+   */
+  tableMiddleEllipsis: boolean;
   /** Multiplier applied to every font (UI, terminal, YAML editor); layout geometry stays fixed. */
   fontScale: number;
   /**

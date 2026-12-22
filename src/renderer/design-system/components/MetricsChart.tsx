@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "rea
 import type { MetricsDataPoint } from "@shared/types";
 import { cn } from "../../lib/cn";
 import { formatTimeOfDay } from "../../lib/format";
+import { tr } from "../../lib/i18n";
 
 /**
  * Radar's mini metrics chart: a compact area sparkline over the samples mLens
@@ -203,7 +204,7 @@ export function MetricsChart({
               height={height}
               className="block overflow-visible"
               role="img"
-              aria-label={`${metric === "cpu" ? "CPU" : "Memory"} usage, ${data.sorted.length} samples`}
+              aria-label={`${metric === "cpu" ? tr("CPU") : tr("Memory")} usage, ${data.sorted.length} samples`}
               onPointerLeave={() => setHover(null)}
               onPointerMove={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();

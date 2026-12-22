@@ -1,9 +1,11 @@
-import type {
-  AppSettings,
-  ClusterColorRule,
-  ClusterId,
-  ClusterProxySettings,
-  CustomColumn,
+import {
+  KUBE_GZIP_REQUEST_KINDS,
+  type AppSettings,
+  type ClusterColorRule,
+  type ClusterId,
+  type ClusterProxySettings,
+  type CustomColumn,
+  type KubeGzipRequestKind,
 } from "@shared/types";
 import { DETAIL_SECTION_IDS, HIDEABLE_DETAIL_TABS } from "@shared/detail-views";
 
@@ -133,6 +135,7 @@ export function sanitizeSettings(
   fallbackSlotsPerPage = 10,
 ): Partial<AppSettings> {
   const out: Partial<AppSettings> = { ...input };
+  if (out.language !== "en" && out.language !== "ru") delete out.language;
   if (out.theme && !["light", "dark", "system"].includes(out.theme)) delete out.theme;
   if (out.colorTheme && !COLOR_THEMES.includes(out.colorTheme)) {
     delete out.colorTheme;
@@ -294,6 +297,14 @@ export function sanitizeSettings(
   }
   if (typeof out.portForwardOpenBrowser !== "boolean") delete out.portForwardOpenBrowser;
   if (typeof out.tableBorders !== "boolean") delete out.tableBorders;
+  if (
+    out.dockLauncherPosition !== "left" &&
+    out.dockLauncherPosition !== "tabs-end" &&
+    out.dockLauncherPosition !== "right"
+  ) {
+    delete out.dockLauncherPosition;
+  }
+  if (typeof out.tableMiddleEllipsis !== "boolean") delete out.tableMiddleEllipsis;
   if (typeof out.mapTab !== "boolean") delete out.mapTab;
   if (typeof out.filesTab !== "boolean") delete out.filesTab;
   if (typeof out.guidedCreate !== "boolean") delete out.guidedCreate;
@@ -490,6 +501,17 @@ export function sanitizeSettings(
   }
   if (typeof out.reduceApiLoad !== "boolean") delete out.reduceApiLoad;
   if (typeof out.liveWatch !== "boolean") delete out.liveWatch;
+  if (typeof out.kubeGzip !== "boolean") delete out.kubeGzip;
+  if (out.kubeGzipKinds && typeof out.kubeGzipKinds === "object" && !Array.isArray(out.kubeGzipKinds)) {
+    const source = out.kubeGzipKinds as Record<string, unknown>;
+    const kinds: Partial<Record<KubeGzipRequestKind, boolean>> = {};
+    for (const kind of KUBE_GZIP_REQUEST_KINDS) {
+      if (typeof source[kind] === "boolean") kinds[kind] = source[kind];
+    }
+    out.kubeGzipKinds = kinds as Record<KubeGzipRequestKind, boolean>;
+  } else {
+    delete out.kubeGzipKinds;
+  }
   if (typeof out.terminalFontSize === "number") {
     out.terminalFontSize = clamp(Math.round(out.terminalFontSize), 9, 22);
   }
@@ -731,6 +753,9 @@ export function normalizeSettings(state: AppSettings): AppSettings {
   }
   if (out.hotbarPages.length === 0) out.hotbarPages = [[]];
   out.hotbarPageIndex = Math.min(Math.max(0, out.hotbarPageIndex), out.hotbarPages.length - 1);
+  out.kubeGzipKinds = Object.fromEntries(
+    KUBE_GZIP_REQUEST_KINDS.map((kind) => [kind, out.kubeGzipKinds?.[kind] ?? true]),
+  ) as Record<KubeGzipRequestKind, boolean>;
   return out;
 }
 
@@ -740,7 +765,11 @@ export function normalizeSettings(state: AppSettings): AppSettings {
  * `hotbarSlots` array.
  */
 export function mergeSettings(state: AppSettings, patch: Partial<AppSettings>): AppSettings {
-  const next: AppSettings = { ...state, ...sanitizeSettings(patch, state.hotbarSlotsPerPage) };
+  const sanitized = sanitizeSettings(patch, state.hotbarSlotsPerPage);
+  const next: AppSettings = { ...state, ...sanitized };
+  if (sanitized.kubeGzipKinds) {
+    next.kubeGzipKinds = { ...state.kubeGzipKinds, ...sanitized.kubeGzipKinds };
+  }
   if (next.hotbarPages.length > 0) {
     next.hotbarPageIndex = Math.min(Math.max(0, next.hotbarPageIndex), next.hotbarPages.length - 1);
     next.hotbarSlots = [...next.hotbarPages[next.hotbarPageIndex]];

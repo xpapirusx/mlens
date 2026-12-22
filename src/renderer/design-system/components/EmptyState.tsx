@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 export function EmptyState({
   icon,
@@ -49,8 +50,8 @@ export function InlineError({ title, message, action }: { title: string; message
           <button
             type="button"
             className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-            title="Copy error"
-            aria-label="Copy error"
+            title={tr("Copy error")}
+            aria-label={tr("Copy error")}
             onClick={() => void copy()}
           >
             {copied ? <Check className="h-3.5 w-3.5 text-status-success" /> : <Copy className="h-3.5 w-3.5" />}

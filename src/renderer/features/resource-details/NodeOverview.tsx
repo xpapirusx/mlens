@@ -17,6 +17,7 @@ import { useSessionStore } from "../../stores/session-store";
 import { Button } from "../../design-system/components/Button";
 import { toast } from "../../design-system/components/Toast";
 import type { OverviewProps } from "./OverviewTab";
+import { tr } from "../../lib/i18n";
 
 type AnyObject = any;
 
@@ -39,7 +40,7 @@ function NodeStatusPill({ object, kind }: { object: AnyObject; kind: string }) {
           {conditions.length > 0 ? (
             <>
               <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                Conditions
+                {tr("Conditions")}
               </div>
               <ConditionsTooltip conditions={conditions} />
             </>
@@ -280,7 +281,7 @@ function NodePodsSection({
             <Box />
           </span>
           <span className="truncate text-[length:var(--type-ui)] font-medium">
-            Pods on this node
+            {tr("Pods on this node")}
           </span>
           <span className="ml-1 rounded bg-theme-elevated px-1 py-px font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
             {matching.length}
@@ -292,20 +293,25 @@ function NodePodsSection({
             onChange={setQuery}
             size="sm"
             shortcut=""
-            placeholder="Name or namespace…"
-            aria-label="Filter pods by name or namespace"
+            placeholder={tr("Name or namespace…")}
+            aria-label={tr("Filter pods by name or namespace")}
             className="w-44"
           />
         ) : null}
         {nodeName ? (
-          <Tooltip content={`Open the Pods table filtered to ${nodeName}`} side="bottom" delay={140} wrapperClassName="shrink-0">
+          <Tooltip
+            content={tr("Open the Pods table filtered to {node}", { node: nodeName })}
+            side="bottom"
+            delay={140}
+            wrapperClassName="shrink-0"
+          >
             <Button
               size="sm"
               variant="secondary"
               icon={<ListFilter className="h-3.5 w-3.5" />}
               onClick={openPodsOnNode}
             >
-              View pods on node
+              {tr("View pods on node")}
             </Button>
           </Tooltip>
         ) : null}
@@ -315,18 +321,18 @@ function NodePodsSection({
           {pods.length > 0 ? (
             <SegmentBar
               className="mb-2 max-w-[280px]"
-              ariaLabel="Pods on this node by status"
+              ariaLabel={tr("Pods on this node by status")}
               segments={podSegments}
             />
           ) : null}
           {error ? (
-            <div className="text-xs text-theme-text-tertiary">Pod list unavailable: {error}</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("Pod list unavailable:")} {error}</div>
           ) : loading && pods.length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">Loading pods…</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("Loading pods…")}</div>
           ) : pods.length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">No pods are scheduled on this node.</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("No pods are scheduled on this node.")}</div>
           ) : matching.length === 0 ? (
-            <div className="text-xs text-theme-text-tertiary">No pods match “{query.trim()}”.</div>
+            <div className="text-xs text-theme-text-tertiary">{tr("No pods match “")}{query.trim()}”.</div>
           ) : (
             <div className="space-y-0.5">
               {visible.map((pod) => {
@@ -354,12 +360,12 @@ function NodePodsSection({
                   className="mt-1 w-full rounded-md border border-theme-border-subtle px-2 py-1 text-[length:var(--type-meta)] text-theme-text-secondary transition-colors hover:bg-theme-hover"
                   onClick={() => setExpanded(true)}
                 >
-                  Show all {matching.length} {term ? "matching " : ""}pods
+                  {tr("Show all")} {matching.length} {term ? "matching " : ""}{tr("pods")}
                 </button>
               ) : null}
               {truncated ? (
                 <div className="pt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                  The API truncated this list at {PODS_LIMIT} pods.
+                  {tr("The API truncated this list at")} {PODS_LIMIT} {tr("pods.")}
                 </div>
               ) : null}
             </div>
@@ -447,19 +453,19 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
   return (
     <div className="flex flex-col gap-4">
       {conditions.problems.length > 0 ? (
-        <Banner tone={conditions.healthy ? "info" : "error"} title="Issues detected">
+        <Banner tone={conditions.healthy ? "info" : "error"} title={tr("Issues detected")}>
           {conditions.problems.map((problem) => (
             <div key={problem}>{problem}</div>
           ))}
         </Banner>
       ) : null}
       {cordoned ? (
-        <Banner tone="warning" title="Cordoned">
-          New pods will not be scheduled on this node. Resume scheduling only after confirming maintenance has finished.
+        <Banner tone="warning" title={tr("Cordoned")}>
+          {tr("New pods will not be scheduled on this node. Resume scheduling only after confirming maintenance has finished.")}
         </Banner>
       ) : null}
 
-      <DetailSection title="Status" icon={<Info />}>
+      <DetailSection title={tr("Status")} icon={<Info />}>
         <PropertyList>
           <Property label="Status" value={<NodeStatusPill object={object} kind="Node" />} />
           <Property label="Schedulable" value={cordoned ? "No (cordoned)" : "Yes"} />
@@ -480,7 +486,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         ) : null} */}
       </DetailSection>
 
-      <DetailSection title="Node info" icon={<Server />}>
+      <DetailSection title={tr("Node info")} icon={<Server />}>
         <PropertyList>
           <Property label="OS" value={info.osImage} />
           <Property label="Architecture" value={info.architecture} />
@@ -492,7 +498,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
       </DetailSection>
 
       {addresses.length > 0 ? (
-        <DetailSection title="Addresses" icon={<Globe />}>
+        <DetailSection title={tr("Addresses")} icon={<Globe />}>
           <PropertyList>
             {addresses.map((address) => (
               <Property
@@ -506,11 +512,11 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         </DetailSection>
       ) : null}
 
-      <DetailSection title="Conditions" icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
+      <DetailSection title={tr("Conditions")} icon={<ShieldCheck />} count={status.conditions?.length ?? 0}>
         <ConditionsList conditions={status.conditions ?? []} />
       </DetailSection>
 
-      <DetailSection title="Resource usage" icon={<Cpu />} defaultOpen={Boolean(metrics)}>
+      <DetailSection title={tr("Resource usage")} icon={<Cpu />} defaultOpen={Boolean(metrics)}>
         {!metrics ? (
           <div className="text-xs text-theme-text-tertiary">
             {metricsUnavailable ? `metrics.k8s.io is unavailable for this cluster: ${metricsUnavailable}` : "No metrics sample yet."}
@@ -530,7 +536,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                   <div className="flex items-baseline gap-2">
                     <CertaintyGlyph
                       certainty={row.used !== undefined ? "exact" : "unknown"}
-                      title={row.used !== undefined ? "Observed metrics sample" : "No metrics sample for this resource"}
+                      title={row.used !== undefined ? tr("Observed metrics sample") : tr("No metrics sample for this resource")}
                     />
                     <span className="font-mono text-lg font-semibold text-theme-text-primary">
                       {row.used !== undefined ? row.format(row.used) : "–"}
@@ -547,7 +553,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
             })}
             {metrics.timestamp ? (
               <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                Last updated {formatTimestamp(metrics.timestamp)}
+                {tr("Last updated")} {formatTimestamp(metrics.timestamp)}
               </div>
             ) : null}
           </div>
@@ -555,7 +561,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
       </DetailSection>
 
       <DetailSection
-        title="Capacity"
+        title={tr("Capacity")}
         icon={<Cpu />}
         count={capacityEntries.length}
         defaultOpen={false}
@@ -586,7 +592,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                     {entry.label}
                   </span>
                   <span className="text-theme-text-tertiary">
-                    Capacity {capacityRow(cap, entry.key)}
+                    {tr("Capacity")} {capacityRow(cap, entry.key)}
                   </span>
                 </div>
                 <div className="flex items-baseline gap-2">
@@ -594,23 +600,23 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                     certainty={usedValue !== undefined ? "exact" : "unknown"}
                     title={
                       usedValue !== undefined
-                        ? "Reported in use"
-                        : "Usage is not reported for this resource"
+                        ? tr("Reported in use")
+                        : tr("Usage is not reported for this resource")
                     }
                   />
                   <span className="font-mono text-lg font-semibold text-theme-text-primary">
                     {usedValue !== undefined ? usedValue : "–"}
                   </span>
                   <span className="text-xs text-theme-text-tertiary">
-                    / {capacityRow(alloc, entry.key)} allocatable
+                    / {capacityRow(alloc, entry.key)} {tr("allocatable")}
                   </span>
                 </div>
                 <div
                   className="mt-2 h-1.5 overflow-hidden rounded-full bg-theme-elevated"
                   title={
                     percent === null
-                      ? "Usage is not reported for this resource."
-                      : `${Math.round(percent)}% used`
+                      ? tr("Usage is not reported for this resource.")
+                      : tr("{percent}% used", { percent: Math.round(percent) })
                   }
                 >
                   <div
@@ -620,7 +626,7 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
                 </div>
                 {percent === null ? (
                   <div className="mt-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
-                    Usage is not reported for this resource.
+                    {tr("Usage is not reported for this resource.")}
                   </div>
                 ) : null}
               </div>
@@ -639,9 +645,9 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
         onNavigate={onNavigate}
       />
 
-      <DetailSection title="Taints" icon={<ShieldCheck />} count={taints.length}>
+      <DetailSection title={tr("Taints")} icon={<ShieldCheck />} count={taints.length}>
         {taints.length === 0 ? (
-          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No taints.</div>
+          <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No taints.")}</div>
         ) : (
           <>
             <div className="overflow-hidden rounded-md border border-theme-border">
@@ -680,14 +686,14 @@ export function NodeOverview({ object, onNavigate, clusterId, refreshSeconds = 6
               ))}
             </div>
             <div className="mt-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary">
-              Taints repel pods that do not tolerate them; NoExecute also evicts running pods.
+              {tr("Taints repel pods that do not tolerate them; NoExecute also evicts running pods.")}
             </div>
           </>
         )}
       </DetailSection>
 
       {hasPlatform ? (
-        <DetailSection title="Platform" icon={<Tag />} defaultOpen={false}>
+        <DetailSection title={tr("Platform")} icon={<Tag />} defaultOpen={false}>
           <PropertyList>
             <Property label="Instance type" value={instanceType} mono />
             <Property label="Zone" value={zone} mono />

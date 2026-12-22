@@ -19,6 +19,9 @@ export interface YamlDraft {
 
 const DRAFT_LIMIT = 40;
 const drafts = new Map<string, YamlDraft>();
+/** Keys whose tab was closed: the editor's unmount flap must not re-add them. */
+const discarded = new Set<string>();
+const DISCARD_LIMIT = 100;
 
 /** The details pane: one draft per cluster + resource (shared by split panes). */
 export function paneYamlDraftKey(clusterId: string, ref: ResourceKey): string {
@@ -31,6 +34,7 @@ export function dockYamlDraftKey(clusterId: string, tabId: string): string {
 }
 
 export function readYamlDraft(key: string): YamlDraft | undefined {
+  discarded.delete(key);
   return drafts.get(key);
 }
 
@@ -40,6 +44,10 @@ export function readYamlDraft(key: string): YamlDraft | undefined {
  */
 export function writeYamlDraft(key: string, draft: YamlDraft): void {
   drafts.delete(key);
+  if (discarded.has(key)) {
+    discarded.delete(key);
+    return;
+  }
   if (!draft.editing) return;
   drafts.set(key, draft);
   while (drafts.size > DRAFT_LIMIT) {
@@ -53,11 +61,31 @@ export function clearYamlDraft(key: string): void {
   drafts.delete(key);
 }
 
+/**
+ * The owning tab/resource was closed: drop the draft and ignore the editor's
+ * unmount flush so a large closed YAML buffer is not retained (or restored).
+ */
+export function discardYamlDraft(key: string): void {
+  drafts.delete(key);
+  discarded.delete(key);
+  discarded.add(key);
+  while (discarded.size > DISCARD_LIMIT) {
+    const oldest = discarded.values().next().value;
+    if (oldest === undefined) break;
+    discarded.delete(oldest);
+  }
+}
+
 /** Connection torn down: nothing unsaved may come back with a reconnect. */
 export function clearClusterYamlDrafts(clusterId: string): void {
   for (const key of [...drafts.keys()]) {
     if (key.startsWith(`pane:${clusterId}|`) || key.startsWith(`dock:${clusterId}|`)) {
       drafts.delete(key);
+    }
+  }
+  for (const key of [...discarded]) {
+    if (key.startsWith(`pane:${clusterId}|`) || key.startsWith(`dock:${clusterId}|`)) {
+      discarded.delete(key);
     }
   }
 }

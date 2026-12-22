@@ -20,6 +20,7 @@ import type { LogEntry, LogLevel } from "./log-types";
 import { useLogBuffer } from "./use-log-buffer";
 import { useInView } from "../../../lib/use-in-view";
 import { useLogSearch } from "./use-log-search";
+import { tr } from "../../../lib/i18n";
 
 const MAX_PARTIAL_LINE = 100_000;
 const FLUSH_MS = 160;
@@ -774,16 +775,16 @@ export function LogsViewer({
   const filtersActive = Boolean(search.query) || enabledLevels.size < ALL_LEVELS.length;
 
   const viewState = streamStopped
-    ? { key: "stopped", label: "Stream stopped", tone: "neutral" as const }
+    ? { key: "stopped", label: tr("Stream stopped"), tone: "neutral" as const }
     : connection === "error"
-      ? { key: "error", label: "Stream error", tone: "error" as const }
+      ? { key: "error", label: tr("Stream error"), tone: "error" as const }
       : connection === "ended"
-        ? { key: "ended", label: "Stream ended", tone: "neutral" as const }
+        ? { key: "ended", label: tr("Stream ended"), tone: "neutral" as const }
         : connection === "connecting"
-          ? { key: "connecting", label: "Connecting", tone: "warning" as const }
+          ? { key: "connecting", label: tr("Connecting"), tone: "warning" as const }
           : !buffer.isFollowing
-            ? { key: "paused", label: "Live · view paused", tone: "warning" as const }
-            : { key: "live", label: "Live", tone: "success" as const };
+            ? { key: "paused", label: tr("Live · view paused"), tone: "warning" as const }
+            : { key: "live", label: tr("Live"), tone: "success" as const };
   const showBanner =
     (connection === "error" && buffer.entries.length > 0) || (connection === "ended" && !previous);
 
@@ -807,9 +808,7 @@ export function LogsViewer({
         style={{ colorScheme: palette.colorScheme }}
       >
       <p id={logHelpId} className="sr-only">
-        Log output for {namespace}/{pod}, container {container}. Press Command or Control plus F to search,
-        Enter and Shift+Enter (or F3 and Shift+F3) to walk matches. Right-click a line to copy it or search
-        the selected text.
+        {tr("Log output for")} {namespace}/{pod}{tr(", container")} {container}{tr(". Press Command or Control plus F to search, Enter and Shift+Enter (or F3 and Shift+F3) to walk matches. Right-click a line to copy it or search the selected text.")}
       </p>
       <LogsToolbar
         containers={containers}
@@ -931,14 +930,14 @@ export function LogsViewer({
               palette.hoverBg,
             )}
           >
-            Reconnect
+            {tr("Reconnect")}
           </button>
         </div>
       ) : null}
 
       {isLoading ? (
         <div className={cn("flex flex-1 items-center justify-center", palette.textTertiary)}>
-          <Spinner label="Connecting to log stream…" />
+          <Spinner label={tr("Connecting to log stream…")} />
         </div>
       ) : showError ? (
         <div className={cn("flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center", palette.textError)}>
@@ -1031,25 +1030,25 @@ export function LogsViewer({
           palette.textTertiary,
         )}
       >
-        <span className="shrink-0">{displayEntries.length.toLocaleString()} shown</span>
+        <span className="shrink-0">{displayEntries.length.toLocaleString()} {tr("shown")}</span>
         {buffer.retainedLineCount > displayEntries.length ? (
-          <span className="shrink-0">{buffer.retainedLineCount.toLocaleString()} buffered</span>
+          <span className="shrink-0">{buffer.retainedLineCount.toLocaleString()} {tr("buffered")}</span>
         ) : null}
-        {search.query ? <span className="shrink-0">{search.matchCount.toLocaleString()} matches</span> : null}
+        {search.query ? <span className="shrink-0">{search.matchCount.toLocaleString()} {tr("matches")}</span> : null}
         <span className="ml-auto truncate font-mono">
           {connection === "error"
-            ? "Stream error — Reconnect to retry"
+            ? tr("Stream error — Reconnect to retry")
             : connection === "ended"
               ? previous
-                ? "Previous instance snapshot ended"
-                : "Stream ended — Reconnect to continue"
+                ? tr("Previous instance snapshot ended")
+                : tr("Stream ended — Reconnect to continue")
               : connection === "paused"
-                ? "Stream stopped — buffered lines kept"
+                ? tr("Stream stopped — buffered lines kept")
                 : buffer.missingLineCount > 0
-                  ? "Older lines were dropped from the buffer"
+                  ? tr("Older lines were dropped from the buffer")
                   : buffer.isFollowing
-                    ? "Following output"
-                    : "Scroll paused — jump to end to follow"}
+                    ? tr("Following output")
+                    : tr("Scroll paused — jump to end to follow")}
         </span>
       </div>
       </div>
@@ -1070,7 +1069,7 @@ export function LogsViewer({
                 closeLineMenu();
               }}
             >
-              Copy line
+              {tr("Copy line")}
             </MenuItem>
             <MenuItem
               icon={<Copy className="h-3.5 w-3.5" />}
@@ -1079,7 +1078,7 @@ export function LogsViewer({
                 closeLineMenu();
               }}
             >
-              Copy with timestamp
+              {tr("Copy with timestamp")}
             </MenuItem>
             {menuSelection ? (
               <>
@@ -1088,13 +1087,13 @@ export function LogsViewer({
                   icon={<Search className="h-3.5 w-3.5" />}
                   onClick={() => searchMenuSelection("highlight")}
                 >
-                  Search “{menuSelection.length > 32 ? `${menuSelection.slice(0, 32)}…` : menuSelection}”
+                  {tr("Search “")}{menuSelection.length > 32 ? `${menuSelection.slice(0, 32)}…` : menuSelection}”
                 </MenuItem>
                 <MenuItem
                   icon={<FilterIcon className="h-3.5 w-3.5" />}
                   onClick={() => searchMenuSelection("only")}
                 >
-                  Only matching “{menuSelection.length > 24 ? `${menuSelection.slice(0, 24)}…` : menuSelection}”
+                  {tr("Only matching “")}{menuSelection.length > 24 ? `${menuSelection.slice(0, 24)}…` : menuSelection}”
                 </MenuItem>
               </>
             ) : null}
@@ -1106,7 +1105,7 @@ export function LogsViewer({
                 closeLineMenu();
               }}
             >
-              Copy all shown lines
+              {tr("Copy all shown lines")}
             </MenuItem>
           </>
         ) : null}
@@ -1131,7 +1130,7 @@ function ScrollToBottom({
       onClick={onScrollToBottom}
       className="btn-brand absolute bottom-3 right-4 z-10 rounded-full px-3 py-1.5 text-xs shadow-lg"
     >
-      Scroll to bottom
+      {tr("Scroll to bottom")}
       {pending > 0 ? ` · ${pending >= 20_000 ? "20K+" : pending.toLocaleString()} new ${pending === 1 ? "line" : "lines"}` : ""}
     </button>
   );

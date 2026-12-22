@@ -3,6 +3,7 @@ import { ChevronRight, LayoutList, SquareTerminal } from "lucide-react";
 import { MlensLogo } from "../../design-system/components/MlensLogo";
 import { Spinner } from "../../design-system/components/Spinner";
 import type { TerminalTarget } from "../../stores/session-store";
+import { tr } from "../../lib/i18n";
 
 // The welcome shell does not need xterm until the terminal row is used, so the
 // lazy import keeps the renderer entry chunk as small as the dock keeps it.
@@ -27,25 +28,24 @@ export function WelcomePage({ onBrowseClusters }: { onBrowseClusters: () => void
         <div className="w-full max-w-[400px] text-center">
           <MlensLogo className="mx-auto h-24 w-24 shadow-theme-lg" />
           <h1 className="mt-6 text-[length:var(--type-display)] font-semibold tracking-tight text-accent-text">
-            Welcome to mLens!
+            {tr("Welcome to mLens!")}
           </h1>
           <p className="mx-auto mt-3 max-w-[380px] text-[length:var(--type-body)] leading-relaxed text-theme-text-secondary">
-            mLens read your kubeconfig files on start and listed their clusters in the catalog —
-            your centralized view for managing every cluster and its resources.
+            {tr("mLens read your kubeconfig files on start and listed their clusters in the catalog — your centralized view for managing every cluster and its resources.")}
             <br />
             <br />
-            Pick a cluster to connect, or open a local shell that belongs to no cluster.
+            {tr("Pick a cluster to connect, or open a local shell that belongs to no cluster.")}
           </p>
 
           <ul className="mt-6 space-y-2 text-left" data-testid="welcome-menu">
             <WelcomeAction
               icon={<LayoutList className="h-4 w-4" />}
-              title="Browse Clusters in Catalog"
+              title={tr("Browse Clusters in Catalog")}
               onClick={onBrowseClusters}
             />
             <WelcomeAction
               icon={<SquareTerminal className="h-4 w-4" />}
-              title="Open a Terminal"
+              title={tr("Open a Terminal")}
               active={terminalOpen}
               onClick={() => setTerminalOpen(true)}
             />
@@ -58,7 +58,7 @@ export function WelcomePage({ onBrowseClusters }: { onBrowseClusters: () => void
           className="relative h-[340px] shrink-0 border-t border-theme-border bg-theme-surface"
           data-testid="welcome-terminal"
         >
-          <Suspense fallback={<Spinner label="Opening terminal…" className="m-4" />}>
+          <Suspense fallback={<Spinner label={tr("Opening terminal…")} className="m-4" />}>
             <TerminalView target={LOCAL_SHELL} active onClose={() => setTerminalOpen(false)} />
           </Suspense>
         </div>

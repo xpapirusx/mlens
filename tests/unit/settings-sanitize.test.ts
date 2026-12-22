@@ -9,6 +9,7 @@ import {
 
 const base = (patch: Partial<AppSettings> = {}): AppSettings =>
   ({
+    language: "en",
     theme: "dark",
     colorTheme: "radar",
     customTheme: "",
@@ -35,11 +36,19 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
     refreshIntervalSeconds: 60,
     reduceApiLoad: false,
     liveWatch: true,
+    kubeGzip: true,
+    kubeGzipKinds: {
+      discovery: true,
+      lists: true,
+      details: true,
+      metrics: true,
+      mutations: true,
+    },
     terminalFontSize: 13,
     terminalFontFamily: "DM Mono",
     logFontSize: 12,
     confirmBeforeDelete: true,
-    showSystemNamespaces: false,
+    showSystemNamespaces: true,
     recentNamespaces: {},
     lastNamespaces: {},
     detailNamespacePlacement: "top",
@@ -50,12 +59,14 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
     sidebarWidth: 224,
     dockHeight: 340,
     dockFontSize: 13,
+    dockLauncherPosition: "left",
     yamlInDock: true,
     logsInDock: true,
     tableRowHeight: 36,
     tableToolbarFontSize: 14,
     tableTextSize: 14,
     tableFilterButtons: false,
+    tableMiddleEllipsis: false,
     fontScale: 1,
     uiFontFamily: "DM Sans",
     editorFontFamily: "DM Mono",
@@ -93,6 +104,21 @@ const base = (patch: Partial<AppSettings> = {}): AppSettings =>
   }) as AppSettings;
 
 describe("sanitizeSettings — enums and identifiers", () => {
+  it("accepts supported UI languages and drops unknown ones", () => {
+    expect(sanitizeSettings({ language: "en" }).language).toBe("en");
+    expect(sanitizeSettings({ language: "ru" }).language).toBe("ru");
+    expect(sanitizeSettings({ language: "de" as never }).language).toBeUndefined();
+  });
+
+  it("accepts supported dock launcher positions and drops unknown ones", () => {
+    expect(sanitizeSettings({ dockLauncherPosition: "left" }).dockLauncherPosition).toBe("left");
+    expect(sanitizeSettings({ dockLauncherPosition: "tabs-end" }).dockLauncherPosition).toBe("tabs-end");
+    expect(sanitizeSettings({ dockLauncherPosition: "right" }).dockLauncherPosition).toBe("right");
+    expect(sanitizeSettings({ dockLauncherPosition: "top" as never })).not.toHaveProperty(
+      "dockLauncherPosition",
+    );
+  });
+
   it("drops unknown theme values but keeps known ones", () => {
     expect(sanitizeSettings({ theme: "dark", colorTheme: "dracula" })).toMatchObject({
       theme: "dark",
@@ -461,6 +487,7 @@ describe("sanitizeSettings — fonts and booleans", () => {
         yamlInDock: "on" as never,
         logsInDock: 1 as never,
         tableFilterButtons: "yes" as never,
+        tableMiddleEllipsis: "yes" as never,
         editorLineNumbers: "yes" as never,
         terminalCopyOnSelect: 1 as never,
       }),
@@ -766,5 +793,30 @@ describe("mergeSettings", () => {
   it("keeps the legacy hotbarSlots mirror in sync even for unrelated patches", () => {
     const state = base({ hotbarPages: [["a"], ["b"]], hotbarPageIndex: 1, hotbarSlots: ["stale"] });
     expect(mergeSettings(state, { fontScale: 1.1 }).hotbarSlots).toEqual(["b"]);
+  });
+
+  it("merges partial kubeGzipKinds patches and fills missing kinds", () => {
+    const state = base();
+    const next = mergeSettings(state, {
+      kubeGzipKinds: { lists: false },
+    } as unknown as Partial<AppSettings>);
+    expect(next.kubeGzipKinds).toEqual({
+      discovery: true,
+      lists: false,
+      details: true,
+      metrics: true,
+      mutations: true,
+    });
+    expect(
+      normalizeSettings(
+        base({ kubeGzipKinds: { lists: false } as unknown as AppSettings["kubeGzipKinds"] }),
+      ).kubeGzipKinds,
+    ).toEqual({
+      discovery: true,
+      lists: false,
+      details: true,
+      metrics: true,
+      mutations: true,
+    });
   });
 });

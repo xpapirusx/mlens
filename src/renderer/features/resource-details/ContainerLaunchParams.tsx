@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 /** Quotes a scalar only when plain YAML would be ambiguous. */
 function yamlScalar(value: string): string {
@@ -49,11 +50,11 @@ export function ContainerLaunchParams({ container }: { container: Record<string,
         type="button"
         className="flex items-center gap-1 rounded text-[length:var(--type-meta)] text-theme-text-tertiary transition-colors hover:text-theme-text-primary"
         onClick={() => setOpen((value) => !value)}
-        title={open ? "Hide command and arguments" : "Show command and arguments"}
+        title={open ? tr("Hide command and arguments") : tr("Show command and arguments")}
         aria-expanded={open}
       >
         <ChevronRight className={cn("h-3 w-3 shrink-0 collapse-chevron", open && "rotate-90")} />
-        <span>Launch parameters</span>
+        <span>{tr("Launch parameters")}</span>
         <span className="font-mono text-[length:var(--type-meta)] text-theme-text-disabled">{summary.join(" · ")}</span>
       </button>
       {open ? (
@@ -61,7 +62,7 @@ export function ContainerLaunchParams({ container }: { container: Record<string,
           <button
             type="button"
             className="absolute right-1 top-1 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary focus:opacity-100 group-hover:opacity-100"
-            title="Copy as YAML"
+            title={tr("Copy as YAML")}
             onClick={() => copyText(yaml, "Launch parameters copied as YAML")}
           >
             <Copy className="h-3 w-3" />

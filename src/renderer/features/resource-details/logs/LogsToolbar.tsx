@@ -32,6 +32,7 @@ import { useLogPalette, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
 import { TIMESTAMP_FORMAT_LABELS, type TimestampFormat } from "./log-format";
 import type { LogSearchMode } from "./use-log-search";
+import { tr } from "../../../lib/i18n";
 
 export type StructuredMode = "compact" | "expanded" | "raw";
 
@@ -115,7 +116,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
           value={container}
           onChange={(event) => onContainerChange(event.target.value)}
           className={`h-6 max-w-[13rem] rounded border ${palette.borderLight} ${palette.elevatedBg} px-1.5 text-[length:var(--type-meta)] ${palette.textSecondary} focus:outline-none`}
-          aria-label="Container"
+          aria-label={tr("Container")}
         >
           {containers.map((name) => (
             <option key={name} value={name} className={palette.optionBg}>
@@ -124,7 +125,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
           ))}
           {initContainers.map((name) => (
             <option key={`init:${name}`} value={name} className={palette.optionBg}>
-              {name} (init)
+              {name} {tr("(init)")}
             </option>
           ))}
         </select>
@@ -135,11 +136,11 @@ export function LogsToolbar(props: LogsToolbarProps) {
           value={tailLines}
           onChange={(event) => onTailLinesChange(Number(event.target.value))}
           className={selectClass(palette)}
-          aria-label="Tail lines"
+          aria-label={tr("Tail lines")}
         >
           {[200, 500, 1000, 5000].map((value) => (
             <option key={value} value={value} className={palette.optionBg}>
-              {value} lines
+              {value} {tr("lines")}
             </option>
           ))}
         </select>
@@ -150,25 +151,25 @@ export function LogsToolbar(props: LogsToolbarProps) {
           value={sinceSeconds}
           onChange={(event) => onSinceChange(Number(event.target.value))}
           className={selectClass(palette)}
-          aria-label="Time range"
+          aria-label={tr("Time range")}
         >
           <option value={0} className={palette.optionBg}>
-            All time
+            {tr("All time")}
           </option>
           <option value={300} className={palette.optionBg}>
-            Last 5 min
+            {tr("Last 5 min")}
           </option>
           <option value={900} className={palette.optionBg}>
-            Last 15 min
+            {tr("Last 15 min")}
           </option>
           <option value={3600} className={palette.optionBg}>
-            Last 1 hour
+            {tr("Last 1 hour")}
           </option>
         </select>
       </Tooltip>
 
       <Tooltip
-        content={follow ? "Pause the view — new lines keep streaming" : "Follow new lines"}
+        content={follow ? tr("Pause the view — new lines keep streaming") : tr("Follow new lines")}
         side="bottom"
         delay={140}
       >
@@ -184,17 +185,17 @@ export function LogsToolbar(props: LogsToolbarProps) {
           )}
         >
           {follow ? <Pause className="h-2.5 w-2.5" /> : <Play className="h-2.5 w-2.5" />}
-          {follow ? "Following" : "Paused"}
+          {follow ? tr("Following") : tr("Paused")}
         </button>
       </Tooltip>
 
       <Tooltip
         content={
           previous
-            ? "Previous-instance logs are a fixed snapshot"
+            ? tr("Previous-instance logs are a fixed snapshot")
             : streamStopped
-              ? "Resume loading new lines"
-              : "Stop loading new lines (keeps the current buffer)"
+              ? tr("Resume loading new lines")
+              : tr("Stop loading new lines (keeps the current buffer)")
         }
         side="bottom"
         delay={140}
@@ -228,18 +229,21 @@ export function LogsToolbar(props: LogsToolbarProps) {
               : `${palette.borderLight} ${palette.elevatedBg} ${palette.textSecondary} ${palette.hoverText}`,
           )}
         >
-          Previous
+          {tr("Previous")}
         </button>
       </Tooltip>
 
-      <div className="ml-1 flex flex-wrap items-center gap-1" role="group" aria-label="Level filters">
+      <div className="ml-1 flex flex-wrap items-center gap-1" role="group" aria-label={tr("Level filters")}>
         {LEVEL_OPTIONS.map(({ level, label, noun }) => {
           const active = enabledLevels.has(level);
           const count = levelCounts[level];
           return (
             <Tooltip
               key={level}
-              content={`${active ? "Hide" : "Show"} ${noun} · Alt+click to show only`}
+              content={tr("{action} {noun} · Alt+click to show only", {
+                action: active ? tr("Hide") : tr("Show"),
+                noun: tr(noun),
+              })}
               side="bottom"
               delay={140}
             >
@@ -262,11 +266,11 @@ export function LogsToolbar(props: LogsToolbarProps) {
 
       <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
 
-        <ToolbarButton onClick={onReconnect} title="Reconnect the log stream" ariaLabel="Reconnect logs">
+        <ToolbarButton onClick={onReconnect} title={tr("Reconnect the log stream")} ariaLabel="Reconnect logs">
           <RefreshCw className="h-4 w-4" />
         </ToolbarButton>
 
-        <ToolbarButton onClick={onCopy} title="Copy the lines currently shown" disabled={lineCount === 0} ariaLabel="Copy logs">
+        <ToolbarButton onClick={onCopy} title={tr("Copy the lines currently shown")} disabled={lineCount === 0} ariaLabel="Copy logs">
           <Copy className="h-4 w-4" />
         </ToolbarButton>
 
@@ -279,7 +283,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
               <button
                 type="button"
                 onClick={toggle}
-                aria-label="Download logs"
+                aria-label={tr("Download logs")}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 disabled={lineCount === 0 && bufferedLineCount === 0}
@@ -302,7 +306,7 @@ export function LogsToolbar(props: LogsToolbarProps) {
                   close();
                 }}
               >
-                Download shown ({lineCount.toLocaleString()})
+                {tr("Download shown (")}{lineCount.toLocaleString()})
               </MenuItem>
               <MenuItem
                 disabled={bufferedLineCount === 0}
@@ -311,13 +315,13 @@ export function LogsToolbar(props: LogsToolbarProps) {
                   close();
                 }}
               >
-                Download all buffered ({bufferedLineCount.toLocaleString()})
+                {tr("Download all buffered (")}{bufferedLineCount.toLocaleString()})
               </MenuItem>
             </div>
           )}
         </Menu>
 
-        <ToolbarButton onClick={onClear} title="Clear logs" disabled={bufferedLineCount === 0} ariaLabel="Clear logs">
+        <ToolbarButton onClick={onClear} title={tr("Clear logs")} disabled={bufferedLineCount === 0} ariaLabel="Clear logs">
           <Trash2 className="h-4 w-4" />
         </ToolbarButton>
       </div>
@@ -455,7 +459,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
             <button
               type="button"
               onClick={toggle}
-              aria-label="Display options"
+              aria-label={tr("Display options")}
               aria-haspopup="menu"
               aria-expanded={open}
               className={cn(
@@ -502,7 +506,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
               </button>
             ))}
             <MenuSeparator />
-            <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Timestamp format</div>
+            <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>{tr("Timestamp format")}</div>
             {TIMESTAMP_FORMATS.map((format) => (
               <button
                 key={format}
@@ -521,13 +525,13 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
             ))}
             <MenuSeparator />
             <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs">
-              <span>Font size</span>
+              <span>{tr("Font size")}</span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => onAdjustLogFontSize(-1)}
                   disabled={logFontSize <= 11}
-                  aria-label="Decrease log font size"
+                  aria-label={tr("Decrease log font size")}
                   className={`flex h-5 w-5 items-center justify-center rounded border ${palette.borderLight} ${palette.textSecondary} ${palette.hoverBg} disabled:opacity-40`}
                 >
                   −
@@ -537,7 +541,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   type="button"
                   onClick={() => onAdjustLogFontSize(1)}
                   disabled={logFontSize >= 18}
-                  aria-label="Increase log font size"
+                  aria-label={tr("Increase log font size")}
                   className={`flex h-5 w-5 items-center justify-center rounded border ${palette.borderLight} ${palette.textSecondary} ${palette.hoverBg} disabled:opacity-40`}
                 >
                   +
@@ -551,14 +555,19 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
       {hasStructuredEntries ? (
         <div className="flex items-center">
           <Tooltip
-            content={`Structured logs: ${STRUCTURED_MODE_LABELS[structuredMode]} — ${STRUCTURED_MODE_DESCRIPTIONS[structuredMode]} (click to cycle)`}
+            content={tr("Structured logs: {mode} — {description} (click to cycle)", {
+              mode: tr(STRUCTURED_MODE_LABELS[structuredMode]),
+              description: tr(STRUCTURED_MODE_DESCRIPTIONS[structuredMode]),
+            })}
             side="bottom"
             delay={140}
           >
             <button
               type="button"
               onClick={onCycleStructuredMode}
-              aria-label={`Structured log display mode: ${STRUCTURED_MODE_LABELS[structuredMode]}`}
+              aria-label={tr("Structured log display mode: {mode}", {
+                mode: tr(STRUCTURED_MODE_LABELS[structuredMode]),
+              })}
               className={cn("rounded-l p-1.5 transition-colors", structuredMode === "compact" ? buttonInactive(palette) : palette.toolbarActive)}
             >
               <Braces className="h-4 w-4" />
@@ -588,7 +597,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
           >
             {({ close }) => (
               <div className={palette.menuText}>
-                <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>Structured display</div>
+                <div className={`px-2 py-1 text-[10px] uppercase tracking-wide ${palette.menuMuted}`}>{tr("Structured display")}</div>
                 {(["compact", "expanded", "raw"] as StructuredMode[]).map((mode) => (
                   <button
                     key={mode}
@@ -617,16 +626,16 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
       {(() => {
         const hint =
           streamState.key === "live"
-            ? "Live — following output"
+            ? tr("Live — following output")
             : streamState.key === "paused"
-              ? "Live — view paused; new lines keep streaming"
+              ? tr("Live — view paused; new lines keep streaming")
               : streamState.key === "stopped"
-                ? "Stream stopped — buffered lines kept"
+                ? tr("Stream stopped — buffered lines kept")
                 : streamState.key === "ended"
-                  ? "Stream ended — reconnect to continue"
+                  ? tr("Stream ended — reconnect to continue")
                   : streamState.key === "error"
-                    ? "Stream error"
-                    : "Connecting to the log stream…";
+                    ? tr("Stream error")
+                    : tr("Connecting to the log stream…");
         const tone =
           streamState.tone === "error"
             ? palette.textError
@@ -660,12 +669,12 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
         );
       })()}
 
-      <Tooltip content={wordWrap ? "Disable word wrap" : "Enable word wrap"} side="bottom" delay={140}>
+      <Tooltip content={wordWrap ? tr("Disable word wrap") : tr("Enable word wrap")} side="bottom" delay={140}>
         <button
           type="button"
           onClick={onToggleWrap}
           aria-pressed={wordWrap}
-          aria-label={wordWrap ? "Disable word wrap" : "Enable word wrap"}
+          aria-label={wordWrap ? tr("Disable word wrap") : tr("Enable word wrap")}
           className={cn(
             "rounded p-1.5 transition-colors",
             wordWrap ? palette.toolbarActive : `${palette.textTertiary} ${palette.hoverText}`,
@@ -675,7 +684,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
         </button>
       </Tooltip>
 
-      <div className={`ml-1 flex shrink-0 items-center rounded border ${palette.border}`} role="radiogroup" aria-label="Search mode">
+      <div className={`ml-1 flex shrink-0 items-center rounded border ${palette.border}`} role="radiogroup" aria-label={tr("Search mode")}>
         {SEARCH_MODES.map(({ mode: option, label, tip, Icon }) => (
           <Tooltip key={option} content={tip} side="bottom" delay={140}>
             <button
@@ -725,7 +734,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   type="button"
                   onClick={onToggleRegex}
                   aria-pressed={isRegex}
-                  aria-label="Regex search"
+                  aria-label={tr("Regex search")}
                   className={cn(
                     "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                     isRegex
@@ -736,12 +745,12 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   <Regex className="h-3.5 w-3.5" />
                 </button>
               </Tooltip>
-              <Tooltip content={isCaseSensitive ? "Case-sensitive match" : "Match case"} side="bottom" delay={140}>
+              <Tooltip content={isCaseSensitive ? tr("Case-sensitive match") : tr("Match case")} side="bottom" delay={140}>
                 <button
                   type="button"
                   onClick={onToggleCaseSensitive}
                   aria-pressed={isCaseSensitive}
-                  aria-label="Match case"
+                  aria-label={tr("Match case")}
                   className={cn(
                     "flex h-5 w-5 items-center justify-center rounded transition-colors focus-ring",
                     isCaseSensitive
@@ -754,8 +763,8 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
               </Tooltip>
             </>
           }
-          placeholder="Search logs…"
-          aria-label="Search logs"
+          placeholder={tr("Search logs…")}
+          aria-label={tr("Search logs")}
           shortcut={shortcutText(SHORTCUTS.search)}
         />
       </div>
@@ -781,7 +790,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   type="button"
                   onClick={onPrev}
                   disabled={matchCount === 0}
-                  aria-label="Previous match"
+                  aria-label={tr("Previous match")}
                   className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
                 >
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -792,7 +801,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   type="button"
                   onClick={onNext}
                   disabled={matchCount === 0}
-                  aria-label="Next match"
+                  aria-label={tr("Next match")}
                   className={`rounded p-1 ${palette.textSecondary} ${palette.hoverText} disabled:opacity-30`}
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
@@ -808,7 +817,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
           <button
             type="button"
             onClick={onClearFilters}
-            aria-label="Clear filters"
+            aria-label={tr("Clear filters")}
             className={`rounded p-1 ${palette.textTertiary} ${palette.hoverText}`}
           >
             <X className="h-3.5 w-3.5" />
@@ -826,7 +835,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
               <button
                 type="button"
                 onClick={toggle}
-                aria-label="Recent searches"
+                aria-label={tr("Recent searches")}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 className={cn(
@@ -859,7 +868,7 @@ export function LogsSearchBar(props: LogsSearchBarProps) {
                   close();
                 }}
               >
-                Clear history
+                {tr("Clear history")}
               </MenuItem>
             </div>
           )}

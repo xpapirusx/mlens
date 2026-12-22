@@ -27,6 +27,7 @@ import { SHORTCUTS, shortcutText } from "../lib/shortcuts";
 import { themeToggle, useEffectiveDark } from "../lib/theme";
 import { bestFuzzyMatch, type FuzzyMatch } from "../lib/fuzzy";
 import type { ApiResourceInfo } from "@shared/types";
+import { tr } from "../lib/i18n";
 
 // Stable fallback: selector results must keep their identity (React #185).
 const EMPTY_RESOURCES: ApiResourceInfo[] = [];
@@ -120,8 +121,10 @@ export function CommandPalette({
       const keywords = `${cluster.name} ${cluster.context} ${cluster.kubeconfigPath} ${cluster.server}`;
       output.push({
         id: `cluster-open-${cluster.id}`,
-        label: `${connected ? "Open" : "Connect"} cluster: ${cluster.name}`,
-        group: "Clusters",
+        label: connected
+          ? tr("Open cluster: {name}", { name: cluster.name })
+          : tr("Connect cluster: {name}", { name: cluster.name }),
+        group: tr("Clusters"),
         hint: cluster.context,
         keywords,
         icon: <Server className="h-3.5 w-3.5" />,
@@ -130,8 +133,8 @@ export function CommandPalette({
       if (connected) {
         output.push({
           id: `cluster-disconnect-${cluster.id}`,
-          label: `Disconnect cluster: ${cluster.name}`,
-          group: "Clusters",
+          label: tr("Disconnect cluster: {name}", { name: cluster.name }),
+          group: tr("Clusters"),
           keywords,
           icon: <Server className="h-3.5 w-3.5" />,
           run: () => void disconnectCluster(cluster.id),
@@ -144,8 +147,8 @@ export function CommandPalette({
         const Icon = getKindIcon(resource.kind, resource.group);
         output.push({
           id: `kind-${resource.apiVersion}-${resource.kind}`,
-          label: `Go to ${kindLabel(resource.kind, resource.plural)}`,
-          group: "Resources",
+          label: tr("Go to {kind}", { kind: kindLabel(resource.kind, resource.plural) }),
+          group: tr("Resources"),
           hint: resource.apiVersion,
           icon: <Icon className="h-3.5 w-3.5" />,
           run: () => selectKind(activeClusterId, { apiVersion: resource.apiVersion, kind: resource.kind }),
@@ -154,22 +157,22 @@ export function CommandPalette({
 
       output.push({
         id: "open-terminal",
-        label: "New local terminal",
-        group: "Actions",
+        label: tr("New local terminal"),
+        group: tr("Actions"),
         icon: <SquareTerminal className="h-3.5 w-3.5" />,
         run: () => openTerminal(activeClusterId, { type: "local" }),
       });
       output.push({
         id: "close-details",
-        label: "Close active resource tab",
-        group: "Actions",
+        label: tr("Close active resource tab"),
+        group: tr("Actions"),
         icon: <X className="h-3.5 w-3.5" />,
         run: () => closeDetails(activeClusterId),
       });
       output.push({
         id: "toggle-editor-area",
-        label: editorMinimized ? "Restore editor area" : "Minimize editor area",
-        group: "Actions",
+        label: editorMinimized ? tr("Restore editor area") : tr("Minimize editor area"),
+        group: tr("Actions"),
         hint: shortcutText(SHORTCUTS.editorArea),
         icon: <Minimize2 className="h-3.5 w-3.5" />,
         run: () => useSessionStore.getState().toggleDetails(activeClusterId),
@@ -179,46 +182,46 @@ export function CommandPalette({
     output.push(
       {
         id: "catalog",
-        label: "Open cluster catalog",
-        group: "Navigation",
+        label: tr("Open cluster catalog"),
+        group: tr("Navigation"),
         hint: shortcutText(SHORTCUTS.newCluster),
         icon: <Blocks className="h-3.5 w-3.5" />,
         run: () => openCatalog(),
       },
       {
         id: "shortcuts",
-        label: "Keyboard shortcuts",
-        group: "Navigation",
+        label: tr("Keyboard shortcuts"),
+        group: tr("Navigation"),
         hint: "?",
         icon: <Keyboard className="h-3.5 w-3.5" />,
         run: () => onOpenShortcuts(),
       },
       {
         id: "settings",
-        label: "Open settings",
-        group: "Navigation",
+        label: tr("Open settings"),
+        group: tr("Navigation"),
         hint: shortcutText(SHORTCUTS.settings),
         icon: <Settings className="h-3.5 w-3.5" />,
         run: () => openSettings(true),
       },
       {
         id: "import",
-        label: "Import kubeconfig",
-        group: "Actions",
+        label: tr("Import kubeconfig"),
+        group: tr("Actions"),
         icon: <Download className="h-3.5 w-3.5" />,
         run: () => void importViaDialog(),
       },
       {
         id: "refresh-catalog",
-        label: "Refresh cluster catalog",
-        group: "Actions",
+        label: tr("Refresh cluster catalog"),
+        group: tr("Actions"),
         icon: <RefreshCw className="h-3.5 w-3.5" />,
         run: () => void loadCatalog(),
       },
       {
         id: "toggle-theme",
-        label: nextTheme.label,
-        group: "Appearance",
+        label: tr(nextTheme.label),
+        group: tr("Appearance"),
         icon: effectiveDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />,
         run: () => {
           if (!settings) return;
@@ -374,7 +377,7 @@ export function CommandPalette({
         onPointerDown={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Command palette"
+        aria-label={tr("Command palette")}
         tabIndex={-1}
       >
         <div className="flex items-center gap-2 border-b border-theme-border px-3">
@@ -388,7 +391,7 @@ export function CommandPalette({
             aria-controls="command-palette-list"
             aria-autocomplete="list"
             aria-activedescendant={filtered[index] ? `command-option-${index}` : undefined}
-            aria-label="Search commands, clusters and resources"
+            aria-label={tr("Search commands, clusters and resources")}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -407,21 +410,21 @@ export function CommandPalette({
                 if (command) run(command);
               }
             }}
-            placeholder="Search clusters, resources and actions…"
+            placeholder={tr("Search clusters, resources and actions…")}
             className="h-11 flex-1 bg-transparent text-sm text-theme-text-primary placeholder:text-theme-text-tertiary focus:outline-none"
           />
-          <span className="kbd" aria-hidden="true">Esc</span>
+          <span className="kbd" aria-hidden="true">{tr("Esc")}</span>
         </div>
 
         <div
           ref={listRef}
           id="command-palette-list"
           role="listbox"
-          aria-label="Commands"
+          aria-label={tr("Commands")}
           className="min-h-0 flex-1 overflow-y-auto p-1"
         >
           {filtered.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-theme-text-tertiary">No matching commands.</div>
+            <div className="px-3 py-6 text-center text-xs text-theme-text-tertiary">{tr("No matching commands.")}</div>
           ) : (
             filtered.map((command, commandIndex) => {
               const showGroup = commandIndex === 0 || filtered[commandIndex - 1].group !== command.group;
@@ -466,20 +469,20 @@ export function CommandPalette({
 
         <div className="flex h-7 shrink-0 items-center gap-2 border-t border-theme-border px-3 text-[length:var(--type-meta)] text-theme-text-disabled">
           <Command className="h-2.5 w-2.5" />
-          <span>{filtered.length} results</span>
+          <span>{filtered.length} {tr("results")}</span>
           {searchingResources ? (
             <span className="flex items-center gap-1 text-theme-text-tertiary">
               <Loader2 className="h-2.5 w-2.5 animate-spin" />
-              searching resources…
+              {tr("searching resources…")}
             </span>
           ) : query.trim().length >= 2 ? (
             <span>
-              {resourceHits.length} live names · {LIVE_SEARCH_KINDS.length} common kinds
+              {resourceHits.length} {tr("live names ·")} {LIVE_SEARCH_KINDS.length} {tr("common kinds")}
             </span>
           ) : (
-            <span>type 2+ letters to search live names ({LIVE_SEARCH_KINDS.length} common kinds)</span>
+            <span>{tr("type 2+ letters to search live names (")}{LIVE_SEARCH_KINDS.length} {tr("common kinds)")}</span>
           )}
-          <span className="ml-auto">↑ ↓ navigate · ↵ run · Esc close</span>
+          <span className="ml-auto">{tr("↑ ↓ navigate · ↵ run · Esc close")}</span>
         </div>
       </div>
     </div>,

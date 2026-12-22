@@ -10,6 +10,7 @@ import { MiddleEllipsis } from "../../design-system/components/MiddleEllipsis";
 import { conditionToneFor, toneClass, toneTextClass } from "../../lib/status";
 import { formatRelativeTime, formatTimestamp, formatAge } from "../../lib/format";
 import { copyText } from "../../lib/clipboard";
+import { tr } from "../../lib/i18n";
 
 /**
  * One bordered list of property rows — the same "related" anatomy as the
@@ -47,8 +48,8 @@ export function AgeProperty({
             <button
               type="button"
               className="shrink-0 rounded p-0.5 text-theme-text-tertiary transition-colors hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-              title={absolute ? "Show relative age" : "Show absolute time"}
-              aria-label={absolute ? "Show relative age" : "Show absolute time"}
+              title={absolute ? tr("Show relative age") : tr("Show absolute time")}
+              aria-label={absolute ? tr("Show relative age") : tr("Show absolute time")}
               aria-pressed={absolute}
               onClick={() => setAbsolute((current) => !current)}
             >
@@ -67,7 +68,7 @@ export function AgeProperty({
           side="top"
           content={
             <div className="space-y-0.5">
-              <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
+              <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">{tr("Created")}</div>
               <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{formatTimestamp(timestamp)}</div>
             </div>
           }
@@ -106,8 +107,8 @@ export function CopyIconButton({
         alwaysVisible ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
         className,
       )}
-      title={label}
-      aria-label={label}
+      title={tr(label)}
+      aria-label={tr(label)}
       onClick={(event) => {
         event.stopPropagation();
         copyText(text);
@@ -167,9 +168,9 @@ export function Property({
     >
       <span
         className="w-40 shrink-0 truncate text-theme-text-tertiary"
-        title={typeof label === "string" ? label : undefined}
+        title={typeof label === "string" ? tr(label) : undefined}
       >
-        {label}
+        {typeof label === "string" ? tr(label) : label}
       </span>
       <span
         className={cn(
@@ -238,6 +239,7 @@ export function DetailSection({
   // every call site; dynamic titles pass `id` (and usually `label`) explicitly.
   const sectionId = id ?? (typeof title === "string" ? sectionSlug(title) : undefined);
   const label = labelProp ?? (typeof title === "string" ? title : sectionId ?? "");
+  const shownTitle = typeof title === "string" ? tr(title) : title;
   useEffect(() => {
     if (sectionId && catalog) catalog({ id: sectionId, label });
   }, [catalog, label, sectionId]);
@@ -251,7 +253,7 @@ export function DetailSection({
       key={`${sectionId ?? "section"}:${open}`}
       title={
         <>
-          {title}
+          {shownTitle}
           {count !== undefined ? (
             <span className="ml-1.5 rounded bg-theme-elevated px-1 py-px font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
               {count}
@@ -276,7 +278,7 @@ export function DetailSection({
 
 export function ConditionsList({ conditions }: { conditions: Array<Record<string, any>> }) {
   if (!conditions?.length) {
-    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No conditions reported.</div>;
+    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No conditions reported.")}</div>;
   }
 
   const sorted = [...conditions].sort((a, b) => {
@@ -300,13 +302,13 @@ export function ConditionsList({ conditions }: { conditions: Array<Record<string
     <div>
       {conditions.length > 1 ? (
         <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--type-meta)]">
-          {counts.success > 0 ? <span className="status-text-healthy">{counts.success} healthy</span> : null}
+          {counts.success > 0 ? <span className="status-text-healthy">{counts.success} {tr("healthy")}</span> : null}
           {counts.warning > 0 ? (
-            <span className="status-text-warning">{counts.warning} warning</span>
+            <span className="status-text-warning">{counts.warning} {tr("warning")}</span>
           ) : null}
-          {counts.error > 0 ? <span className="status-text-error">{counts.error} error</span> : null}
-          {counts.other > 0 ? <span className="text-theme-text-tertiary">{counts.other} other</span> : null}
-          <span className="text-theme-text-disabled">of {conditions.length}</span>
+          {counts.error > 0 ? <span className="status-text-error">{counts.error} {tr("error")}</span> : null}
+          {counts.other > 0 ? <span className="text-theme-text-tertiary">{counts.other} {tr("other")}</span> : null}
+          <span className="text-theme-text-disabled">{tr("of")} {conditions.length}</span>
         </div>
       ) : null}
       <div className="relative space-y-2.5">
@@ -321,7 +323,7 @@ export function ConditionsList({ conditions }: { conditions: Array<Record<string
                     side="top"
                     content={
                       <div className="space-y-0.5">
-                        <div className="font-medium text-theme-text-primary">Last transition</div>
+                        <div className="font-medium text-theme-text-primary">{tr("Last transition")}</div>
                         <div>{formatTimestamp(condition.lastTransitionTime)}</div>
                       </div>
                     }
@@ -377,7 +379,7 @@ export function YamlValue({ value }: { value: unknown }) {
     }
   }, [value]);
   if (value === null || value === undefined) {
-    return <span className="text-theme-text-tertiary">null</span>;
+    return <span className="text-theme-text-tertiary">{tr("null")}</span>;
   }
   return (
     <pre className="max-h-72 select-text overflow-auto whitespace-pre rounded-md border border-theme-border-subtle bg-theme-base p-2 font-mono text-[length:var(--type-chrome)] leading-relaxed text-theme-text-secondary">
@@ -404,7 +406,7 @@ export function KeyValueList({
   const entries = Object.entries(data ?? {});
 
   if (entries.length === 0) {
-    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">No data.</div>;
+    return <div className="text-[length:var(--type-chrome)] text-theme-text-tertiary">{tr("No data.")}</div>;
   }
 
   return (
@@ -431,7 +433,7 @@ export function KeyValueList({
                 <button
                   type="button"
                   className="shrink-0 rounded px-1 py-0.5 text-[length:var(--type-meta)] text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
-                  aria-label={shown ? "Hide value" : "Reveal value"}
+                  aria-label={shown ? tr("Hide value") : tr("Reveal value")}
                   onClick={() =>
                     setRevealed((current) => {
                       const next = new Set(current);
@@ -446,8 +448,8 @@ export function KeyValueList({
               ) : null}
               <button
                 type="button"
-                title="Copy key"
-                aria-label="Copy key"
+                title={tr("Copy key")}
+                aria-label={tr("Copy key")}
                 className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
                 onClick={() => copyText(key)}
               >
@@ -458,8 +460,8 @@ export function KeyValueList({
             <div className="mt-1 flex justify-end">
               <button
                 type="button"
-                title={secret ? "Copy decoded value" : "Copy value"}
-                aria-label={secret ? "Copy decoded value" : "Copy value"}
+                title={secret ? tr("Copy decoded value") : tr("Copy value")}
+                aria-label={secret ? tr("Copy decoded value") : tr("Copy value")}
                 className="shrink-0 rounded p-0.5 text-theme-text-tertiary hover:bg-theme-hover hover:text-theme-text-primary focus-ring"
                 // A Secret's data is base64 in the API, but the useful thing to
                 // paste is the decoded value — even while the row is masked.
@@ -499,7 +501,7 @@ function ValueBlock({ value, masked }: { value: string; masked?: boolean }) {
           {lines.join("\n")}
           {overflow > 0 ? `\n… +${overflow} lines` : ""}
         </pre>
-        {masked ? <span className="sr-only">masked</span> : null}
+        {masked ? <span className="sr-only">{tr("masked")}</span> : null}
       </div>
       {truncated ? (
         <div className="flex items-center justify-between gap-2 border-t border-theme-border-subtle px-2 py-1 text-[length:var(--type-meta)] text-theme-text-tertiary">

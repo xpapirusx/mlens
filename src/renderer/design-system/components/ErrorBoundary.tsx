@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { InlineError } from "./EmptyState";
 import { Button } from "./Button";
+import { tr } from "../../lib/i18n";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -41,7 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div className="p-3">
         <InlineError
-          title={this.props.title ?? "This view failed to render"}
+          title={this.props.title ?? tr("This view failed to render")}
           message={this.state.error.message}
           action={
             <Button size="xs" variant="secondary" onClick={() => this.setState({ error: null })}>

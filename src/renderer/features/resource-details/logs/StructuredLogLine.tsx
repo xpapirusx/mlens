@@ -13,6 +13,7 @@ import {
 import { selectLevelField, selectPostgresRecord } from "./log-level";
 import { useLogPalette, getLogLevelColor, type LogPalette } from "./log-palette";
 import type { LogLevel } from "./log-types";
+import { tr } from "../../../lib/i18n";
 
 interface StructuredLogLineProps {
   content: string;
@@ -207,7 +208,7 @@ function ZapConsoleLine({
         {record.message ? <Hl text={record.message} search={search} className={palette.textPrimary} /> : null}
         {typeof err === "string" ? (
           <span className={`${colorize ? palette.textError : palette.textPrimary} ml-2`}>
-            error=<Hl text={err} search={search} />
+            {tr("error=")}<Hl text={err} search={search} />
           </span>
         ) : null}
         {record.logger ? <Hl text={record.logger} search={search} className={`${palette.textDisabled} ml-2`} /> : null}
@@ -417,7 +418,7 @@ function SummaryLine({
       {typeof msg === "string" ? <Hl text={msg} search={search} className={palette.textPrimary} /> : null}
       {typeof err === "string" ? (
         <span className={`${colorize ? palette.textError : palette.textPrimary} ml-2`}>
-          error=<Hl text={err} search={search} />
+          {tr("error=")}<Hl text={err} search={search} />
         </span>
       ) : null}
       {typeof caller === "string" ? (

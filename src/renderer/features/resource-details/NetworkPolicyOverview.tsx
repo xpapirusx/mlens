@@ -2,6 +2,7 @@ import { useId } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, GitFork, Shield } from "lucide-react";
 import { DetailSection } from "./DetailSections";
 import { effectivePolicyTypeNames, effectivePolicyTypes, formatLabelSelector, formatNetworkPolicyPort } from "../../lib/network-policy";
+import { tr } from "../../lib/i18n";
 
 type PeerInfo = { label: string; sublabel?: string; type: "pod" | "namespace" | "cidr" | "all" | "deny" | "combined" };
 
@@ -38,22 +39,22 @@ export function NetworkPolicyOverview({
   return (
     <div className="flex flex-col gap-4">
       {types.ingress || types.egress ? (
-        <DetailSection title="Policy flow" icon={<GitFork />}>
+        <DetailSection title={tr("Policy flow")} icon={<GitFork />}>
           <PolicyFlow spec={spec} />
         </DetailSection>
       ) : null}
 
-      <DetailSection title="Target" icon={<Shield />}>
+      <DetailSection title={tr("Target")} icon={<Shield />}>
         <div className="space-y-3">
           <div>
             <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-              Pod selector
+              {tr("Pod selector")}
             </div>
             <SelectorBadges selector={podSelector} emptyText="All pods in namespace" />
           </div>
           <div>
             <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">
-              Policy types
+              {tr("Policy types")}
             </div>
             <div className="flex flex-wrap items-center gap-1">
               {policyTypes.map((type) => (
@@ -63,7 +64,7 @@ export function NetworkPolicyOverview({
               ))}
               {!types.explicit ? (
                 <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-                  by default — policyTypes not set
+                  {tr("by default — policyTypes not set")}
                 </span>
               ) : null}
             </div>
@@ -72,7 +73,7 @@ export function NetworkPolicyOverview({
       </DetailSection>
 
       {types.ingress ? (
-        <DetailSection title="Ingress rules" icon={<ArrowDownToLine />} count={ingress?.length ?? 0}>
+        <DetailSection title={tr("Ingress rules")} icon={<ArrowDownToLine />} count={ingress?.length ?? 0}>
           {ingress && ingress.length > 0 ? (
             <div className="space-y-2">
               {ingress.map((rule, index) => (
@@ -80,13 +81,13 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[length:var(--type-chrome)] text-status-error">Deny all ingress</div>
+            <div className="text-[length:var(--type-chrome)] text-status-error">{tr("Deny all ingress")}</div>
           )}
         </DetailSection>
       ) : null}
 
       {types.egress ? (
-        <DetailSection title="Egress rules" icon={<ArrowUpFromLine />} count={egress?.length ?? 0}>
+        <DetailSection title={tr("Egress rules")} icon={<ArrowUpFromLine />} count={egress?.length ?? 0}>
           {egress && egress.length > 0 ? (
             <div className="space-y-2">
               {egress.map((rule, index) => (
@@ -94,7 +95,7 @@ export function NetworkPolicyOverview({
               ))}
             </div>
           ) : (
-            <div className="text-[length:var(--type-chrome)] text-status-error">Deny all egress</div>
+            <div className="text-[length:var(--type-chrome)] text-status-error">{tr("Deny all egress")}</div>
           )}
         </DetailSection>
       ) : null}
@@ -125,7 +126,7 @@ function RuleCard({ rule, direction }: { rule: any; direction: "from" | "to" }) 
       </div>
       {ports.length > 0 ? (
         <div>
-          <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">Ports</div>
+          <div className="mb-1 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-tertiary">{tr("Ports")}</div>
           <div className="flex flex-wrap gap-1">
             {ports.map((port, index) => (
               <span key={index} className="badge-sm status-neutral font-mono">
@@ -147,7 +148,7 @@ function PeerRow({ peer }: { peer: any }) {
       <div className="flex flex-wrap items-center gap-1 text-[length:var(--type-meta)]">
         {hasPod ? (
           <>
-            <span className="text-theme-text-tertiary">pods</span>
+            <span className="text-theme-text-tertiary">{tr("pods")}</span>
             <SelectorBadges selector={peer.podSelector} emptyText="all pods" />
           </>
         ) : null}
@@ -163,13 +164,13 @@ function PeerRow({ peer }: { peer: any }) {
   if (peer?.ipBlock) {
     return (
       <div className="text-[length:var(--type-meta)] text-theme-text-secondary">
-        <span className="text-theme-text-tertiary">ipBlock </span>
+        <span className="text-theme-text-tertiary">{tr("ipBlock")} </span>
         <span className="font-mono text-theme-text-primary">{peer.ipBlock.cidr}</span>
-        {peer.ipBlock.except?.length ? <span className="text-theme-text-tertiary"> except {peer.ipBlock.except.join(", ")}</span> : null}
+        {peer.ipBlock.except?.length ? <span className="text-theme-text-tertiary"> {tr("except")} {peer.ipBlock.except.join(", ")}</span> : null}
       </div>
     );
   }
-  return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">All sources</span>;
+  return <span className="text-[length:var(--type-meta)] text-theme-text-tertiary">{tr("All sources")}</span>;
 }
 
 function SelectorBadges({ selector, emptyText }: { selector: any; emptyText: string }) {
@@ -301,7 +302,7 @@ function FlowRow({
       {sources.map((peer, index) => (
         <div key={index}>
           {index > 0 ? (
-            <div className="my-0.5 text-center text-[9px] uppercase tracking-widest text-theme-text-tertiary">or</div>
+            <div className="my-0.5 text-center text-[9px] uppercase tracking-widest text-theme-text-tertiary">{tr("or")}</div>
           ) : null}
           <div
             className={`min-w-0 overflow-hidden rounded-md border px-2 py-1.5 ${PEER_STYLES[peer.type]}`}

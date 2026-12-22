@@ -21,6 +21,7 @@ import {
   useStatusSnapshot,
 } from "./status-tooltip";
 import { clipTooltipText } from "./text";
+import { tr } from "./i18n";
 
 export type AnyObject = any;
 
@@ -116,7 +117,7 @@ function StatusCell({ object, kind, clusterId }: { object: AnyObject; kind: stri
                 aria-live="polite"
               >
                 <LoaderCircle className="h-3 w-3 animate-spin" />
-                Loading…
+                {tr("Loading…")}
               </span>
             ) : null}
           </div>
@@ -126,14 +127,14 @@ function StatusCell({ object, kind, clusterId }: { object: AnyObject; kind: stri
           {conditionCount > 0 ? (
             <>
               <div className="pt-0.5 text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">
-                Conditions
+                {tr("Conditions")}
               </div>
               <ConditionsTooltip conditions={conditions} total={conditionCount} showMessages={false} />
             </>
           ) : null}
           {lazy.error ? (
             <div className="text-[length:var(--type-meta)] text-theme-text-tertiary">
-              Could not refresh status — showing the list snapshot.
+              {tr("Could not refresh status — showing the list snapshot.")}
             </div>
           ) : null}
         </div>
@@ -153,7 +154,7 @@ function AgeCell({ object }: { object: AnyObject }) {
       wrapperClassName="min-w-0"
       content={
         <div className="space-y-0.5">
-          <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">Created</div>
+          <div className="text-[length:var(--type-meta)] uppercase tracking-wide text-theme-text-disabled">{tr("Created")}</div>
           <div className="font-mono text-[length:var(--type-meta)] text-theme-text-primary">{formatTimestamp(timestamp)}</div>
         </div>
       }
@@ -180,7 +181,7 @@ function NameCell({ object }: { object: AnyObject }) {
       </Tooltip>
       <button
         type="button"
-        title="Copy name"
+        title={tr("Copy name")}
         className="shrink-0 rounded p-0.5 text-theme-text-tertiary opacity-0 transition-opacity hover:bg-theme-hover hover:text-theme-text-primary group-hover/row:opacity-100"
         onClick={(event) => {
           event.stopPropagation();
@@ -793,7 +794,7 @@ function SecretExpiresCell({ object }: { object: AnyObject }) {
     severity === "unknown" ? "text-status-success" : toneTextClass(severityTone(severity));
   return (
     <Tooltip
-      content={`Certificate expires ${formatTimestamp(cert.expires?.toISOString())}`}
+      content={tr("Certificate expires {time}", { time: formatTimestamp(cert.expires?.toISOString()) })}
       side="bottom"
       delay={140}
     >
@@ -890,7 +891,7 @@ function ServiceEndpointsCell({ object, context }: { object: AnyObject; context?
   }
   return (
     <Tooltip
-      content={`${value.count ?? 0} address${value.count === 1 ? "" : "es"}`}
+      content={tr("{count} addresses", { count: value.count ?? 0 })}
       side="bottom"
       delay={140}
     >
@@ -1022,10 +1023,10 @@ function WarningsCell({ object, context }: { object: AnyObject; context?: CellCo
       wrapperClassName="inline-flex"
       content={
         <div className="max-w-[300px] space-y-1">
-          <div className="font-medium text-status-warning">{clipTooltipText(entry.reason ?? "Warning")}</div>
+          <div className="font-medium text-status-warning">{clipTooltipText(entry.reason ?? tr("Warning"))}</div>
           <div className="text-theme-text-secondary">{clipTooltipText(entry.message)}</div>
           {entry.count > 1 ? (
-            <div className="text-theme-text-tertiary">{entry.count} warning events</div>
+            <div className="text-theme-text-tertiary">{entry.count} {tr("warning events")}</div>
           ) : null}
         </div>
       }
@@ -1084,7 +1085,7 @@ export function getColumnsForKind(
 ): ColumnDef[] {
   const kind = resource.kind;
   const lower = kind.toLowerCase();
-  // A CRD can reuse a built-in kind name (`metalmonk.pinata.mws.cloud/v1beta1`
+  // A CRD can reuse a built-in kind name (`metalmonk.pinata.m.cloud/v1beta1`
   // also serves `Node`). Built-in columns would read spec/status fields that
   // custom object does not have (Conditions/Taints/Version showed "Unknown"),
   // so custom kinds always take the printer-column branch.
@@ -1173,7 +1174,7 @@ export function getColumnsForKind(
               .join("\n");
             return (
               <Tooltip
-                content={<span className="whitespace-pre-wrap">{detail || "No container restarts"}</span>}
+                content={<span className="whitespace-pre-wrap">{detail || tr("No container restarts")}</span>}
                 side="bottom"
                 delay={140}
               >

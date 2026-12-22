@@ -22,7 +22,7 @@ source — update that file instead of adding a second copy.
 | Domain terms (ClusterId, kindState, scope, …) | `docs/glossary.md` |
 | Review gates before reporting done (P0/P1) | `docs/quality-gates.md` |
 | Current version, user-facing history, versioning rules | `CHANGELOG.md` / `CHANGELOG.en.md` (§10 here) |
-| Feature tour shown inside the app | `FEATURES.md` / `FEATURES_ENG.md` |
+| FAQ shown inside the app | `FAQ.md` / `FAQ.en.md` |
 | Test harness, coverage gaps, how to run the cluster suite | `tests/README.md` |
 | User theme format | `docs/themes.md` |
 | Licences and attribution | `docs/THIRD_PARTY_NOTICES.md` |
@@ -174,7 +174,9 @@ Important:
   its own resizable widths in `settings.catalogColumnWidths` (keyed by column id;
   every column is draggable, the first drag pins all tracks to pixels so the flex
   Cluster/Kubeconfig columns do not absorb the change, and a double-click resets
-  one column).
+  one column). The catalog has no Namespace column; its Version column reads the
+  live session first and falls back to `settings.clusterVersions` (written on
+  connect), so the last reported Kubernetes version survives a disconnect.
 - Group expansion and favorite kinds are settings/session state, never local
   component state that resets on navigation. Toggles also write
   `settings.sidebarExpandedGroups`; a newly opened cluster seeds its session map
@@ -239,7 +241,12 @@ Important:
   value through a cell: `MiddleEllipsis` binary-searches and caps measurement.
 - **Closing a cluster tab clears its renderer caches** (`clearClusterCaches` in
   `session-store`: YAML drafts, Pod-file history, access reviews, compare
-  selection), alongside the main-side watcher/log/exec/port-forward teardown.
+  selection, status-tooltip inflight), alongside the main-side teardown: the
+  per-session `AbortController` aborts discovery and namespace loads, watch
+  reconnect timers are cleared, the watcher/log/exec/pod-files/metrics/port-forward
+  state stops, and `releaseKubeAgents`, `clearRbacCache` and `clearHelmCache`
+  drop pooled sockets and per-cluster main caches. Closing a resource tab
+  discards that pane's YAML draft (`discardYamlDraft`).
 - **Shell positions are settings.** `settings.hotbarPosition` is `left`
   (default), `right` or `bottom`; `settings.sidebarPosition` is `left` (default)
   or `right`; `settings.clusterTabsPosition` is `top` (default) or `bottom`.
@@ -259,6 +266,11 @@ Important:
   dragging right narrows, left widens. The width is written to the DOM during
   the drag and committed once on pointerup. Double-click resets to 300 / auto.
   Do not keep these as session state — they are settings, not per-cluster layout.
+
+- **Column truncation is a setting.** Narrowing a resource-table column cuts
+  long names, UIDs, images and paths on the right with an ellipsis by default.
+  `settings.tableMiddleEllipsis` (Settings → Tables → **Middle truncation**, off
+  by default) restores the middle-ellipsis behaviour that keeps both ends.
 
 - **Keyboard shortcuts are settings.** `settings.shortcutOverrides` maps a
   command id (`palette`, `search`, …) to a combo; `SHORTCUTS` is a proxy that
@@ -306,7 +318,23 @@ Important:
   inventory or on enumerating every API group. Discovery has two phases:
   `base` (core + built-in/aggregated groups) then `full` (CRD-served groups only);
   the renderer merges base and replaces it with full, so standard kinds paint
-  before a 100+ group CRD inventory.
+  before a 100+ group CRD inventory. Before the first response the renderer and
+  main `ResourceCatalog` are seeded with the standard Kubernetes 1.32 built-in
+  catalog (`src/shared/default-resources.ts`); base replaces that seed and the
+  full phase adds CRDs. Base does not wait for the CRD inventory request (it can
+  be tens of megabytes) and classifies built-in groups by `BUILTIN_GROUPS`; full
+  awaits the inventory and fetches the CRD-served groups with 16-way fan-out.
+  Every served version of a group is listed (preferred first, so a kind served
+  in several versions keeps the preferred `apiVersion`); listing only the
+  preferred version dropped CRDs that exist solely in v1beta1 (e.g.
+  PinataLabelify in `addons.cluster.x-k8s.io`).
+  `kubeRequest` sends `Accept-Encoding: gzip` and decompresses responses while
+  `settings.kubeGzip` is on (default true; Settings → Data → **Gzip API
+  responses**); off sends ordinary uncompressed requests. When on,
+  `settings.kubeGzipKinds` has one checkbox per request category
+  (`discovery`, `lists`, `details`, `metrics`, `mutations`, all true by
+  default) and a call only asks for gzip when its `kind` is enabled. Toggles
+  apply to all new REST calls immediately.
 - Every REST call goes through `kubeRequest`, which uses
   `RequestContext` + `applySecurityAuthentication` so tokens, client certs,
   basic auth and exec credential plugins work. Credential-plugin calls are
@@ -325,16 +353,22 @@ Important:
   overview dispatchers and workload actions must be gated by API group
   (`isBuiltinApiVersion` in `lib/status.ts`), never by the bare kind.
 - **Requests are governed per API server.** `kubeRequest` runs every REST call
-  through `requestGovernorForServer(cluster.server)`: token bucket (30/s, burst
-  60), 8 concurrent, FIFO queue, and a 429 `Retry-After` pauses that server's
+  through `requestGovernorForServer(cluster.server)`: token bucket (60/s, burst
+  120), 16 concurrent, FIFO queue, and a 429 `Retry-After` pauses that server's
   queue. Stats go to `app.perfStats` for the performance panel. Do not bypass it
   with a raw `https.request` for list/details/mutations (WebSocket streams are
   outside the governor by design).
 - **Polling is a fallback with a contract.** Hidden cluster workspaces and a
   hidden window pause fallback polling; consecutive failures stretch the next
   interval exponentially with jitter (cap 5 minutes) and reset on a manual
-  reload. Watch reconnects also use exponential backoff + jitter and reset when
-  a BOOKMARK/live stream arrives. Never poll while the watch is live.
+  reload. A machine with no network (`navigator.onLine === false`) skips polls
+  entirely (`lib/online.ts::pollAllowed`), and the workspace shows a calm
+  "No network connection" banner; `online` resumes the poll immediately. A
+  details/list GET that answers **404** is terminal for that object: stop
+  polling and show "removed" instead of retrying (a deleted Pod must not spam
+  `Error occurred in handler`). Watch reconnects also use exponential backoff +
+  jitter and reset when a BOOKMARK/live stream arrives. Never poll while the
+  watch is live.
 - Lists accept namespace scope; multi-namespace views fetch each scope and merge
   by UID. Watches are per scope and reconnect from the last resourceVersion.
   Client-side search and column filters cover the whole inventory: typing in the
@@ -515,6 +549,12 @@ Non-negotiables:
 - Long identifiers (names, UIDs, paths, digests) use `MiddleEllipsis`; keyboard
   focus uses `.focus-ring` / `.focus-ring-inset`; every Copy goes through
   `lib/clipboard.ts`.
+- **Buttons and icons**: `Button` covers open-menu look (`menuOpen` / Menu's
+  anchor), loading dots (`loading`) and typed icon-only buttons (an accessible
+  name is required by the type). Use `.shell-icon-button`/`Button` instead of
+  ad-hoc icon buttons. Outline icons share one stroke (`--icon-stroke` via
+  `svg.lucide`); status glyphs keep their inline thicker stroke. Keycaps invert
+  on light themes.
 - Keyboard hints are OS-aware: every combo lives in `src/renderer/lib/shortcuts.ts`
   (`SHORTCUTS`, `GO_TO`), rendered by `shortcutText`/`shortcutTokens` (⌘⇧B on
   macOS, Ctrl+Shift+B on Windows/Linux) and matched by `matchesShortcut`
@@ -550,6 +590,14 @@ Non-negotiables:
   overlays (Modal/Menu/Tooltip/Toast) instead of keyframes, and animate only
   opacity/transform. Every transition/animation belongs inside a
   `prefers-reduced-motion` guard. Resizes are not animated while dragging.
+- **App-level accessibility** (Settings → **Accessibility**) rides data
+  attributes on `<html>`: `data-motion="reduced"` (mirrors the media query
+  regardless of the OS), `data-large-targets="on"`, `data-underline-links="on"`
+  and `data-contrast="high"`. Chrome targets grow but table rows keep their
+  density so virtualization measurements do not change. The flags live in
+  `AppSettings` (defaults + sanitizer) and are applied in `AppShell`; the CSS
+  lives at the end of `components.css`. A new animation or link style must keep
+  working with these flags on.
 - **Off-screen work**: `content-visibility: auto` + `contain-intrinsic-size`
   (`.cv-auto`) for Details sections and progressive documents; clear it while a
   menu is expanded. Heavy surfaces (Logs stream, Metrics history, Pod files)
@@ -592,12 +640,13 @@ Non-negotiables:
   theme. The Default (`radar`) override follows the shell's light/dark mode.
 - Fonts: UI family is `settings.uiFontFamily` and accepts any listed family
   (DM Sans, Ubuntu, Noto Sans, Noto Serif, DejaVu Sans, Liberation Sans,
-  FreeSans, Tinos, System UI and every mono family — DM Mono, Ubuntu Mono, Noto
+  FreeSans, **Atkinson Hyperlegible**, Tinos, System UI and every mono family — DM Mono, Ubuntu Mono, Noto
   Sans Mono, DejaVu Sans Mono, Liberation Mono, FreeMono, JetBrains Mono, Fira
   Code, Source Code Pro, Menlo, Monaco, SF Mono); it is applied as an inline
   `--font-sans` override in `AppShell`.
-  Ubuntu and Ubuntu Mono are bundled WOFF2 subsets under
-  `design-system/fonts/` (`fonts.css`); Noto, DejaVu, Liberation and FreeSans
+  Ubuntu, Ubuntu Mono and Atkinson Hyperlegible are bundled WOFF2 subsets under
+  `design-system/fonts/` (`fonts.css`); Atkinson is Latin/Latin-Ext only, so
+  Cyrillic text falls back to DM Sans. Noto, DejaVu, Liberation and FreeSans
   resolve to the open-source families shipped with Ubuntu 24 and fall back
   cleanly elsewhere. Terminal and editor families are listed in `lib/fonts.ts`
   (`TERMINAL_FONTS`): DM Mono, Ubuntu Mono, Noto Sans Mono, DejaVu Sans Mono,
@@ -641,6 +690,14 @@ Non-negotiables:
   font scale; the virtualizer remeasures rows when it changes. `Tooltip` flips
   and clamps to the viewport and uses 12px text, so table/action tooltips near
   an edge stay readable.
+- UI language is `settings.language` (`en` default, `ru`; Settings → Appearance
+  → **Language**). `lib/i18n.ts` holds a tiny language store plus `tr()`/`useT()`
+  and the source-keyed Russian dictionary lives in `lib/i18n-ru.ts` (missing
+  keys fall back to English). `Field`, `ChoiceCards` and `Tooltip` translate
+  known strings automatically; static `title`/`aria-label`/`placeholder` and
+  settings text use `tr()`. Translate UI chrome, settings, tooltips and dialogs
+  only — never Kubernetes object names, fields, statuses, kind labels or data.
+  `AppShell` syncs the store from settings and sets `<html lang>`.
 
 ---
 
@@ -934,7 +991,7 @@ throw-away `--user-data-dir`; never point smoke tests at the user's real profile
   | A new `AppSettings` field | `shared/types.ts`, defaults in `settings/store.ts`, `settings/sanitize.ts`, the Settings form, and AGENTS §4/§7 when the behaviour is user-visible |
   | A theme | `styles/themes.css`, the Monaco theme in `lib/monaco.ts`, the terminal palette, and the all-theme contrast test |
   | Status, columns or kind actions | `lib/status.ts` / `lib/columns.tsx` and their unit tests |
-  | A user-visible capability | `CHANGELOG.md`, `CHANGELOG.en.md`, `FEATURES.md`, `FEATURES_ENG.md`, README highlights |
+  | A user-visible capability | `CHANGELOG.md`, `CHANGELOG.en.md`, `FAQ.md`, `FAQ.en.md`, README highlights |
   | A UI rule or a new surface | the canonical `docs/ui/*.md` file; AGENTS §6 only summarises |
   | A domain term or a reversal of a core decision | `docs/glossary.md` / `docs/decisions.md` |
 

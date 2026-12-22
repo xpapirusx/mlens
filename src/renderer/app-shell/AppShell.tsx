@@ -24,12 +24,15 @@ import { hasOverlay } from "../lib/overlay";
 import { COLOR_THEMES, resolveDarkMode } from "../lib/theme";
 import { applyCustomTheme, clearCustomTheme, resolveCustomThemeVariant } from "../lib/custom-theme";
 import { applyAccentOverride, clearAccentOverride } from "../lib/accent";
+import { setCurrentLanguage, useLanguage } from "../lib/i18n";
 import { GO_TO, SHORTCUTS, eventLetter, matchesShortcut, setShortcutOverrides } from "../lib/shortcuts";
+import { tr } from "../lib/i18n";
 
 const EMPTY_RESOURCES: never[] = [];
 
 export function AppShell() {
   const settings = useSettingsSlice((current) => ({
+    language: current?.language,
     smoothMouseWheel: current?.smoothMouseWheel,
     colorTheme: current?.colorTheme,
     theme: current?.theme,
@@ -52,6 +55,7 @@ export function AppShell() {
     highContrast: current?.highContrast,
   }));
   useSmoothWheelScroll(settings?.smoothMouseWheel ?? false);
+  const language = useLanguage();
   const activeClusterId = useCatalogStore((state) => state.activeClusterId);
   const loadSettings = useCatalogStore((state) => state.loadSettings);
   const loadCatalog = useCatalogStore((state) => state.loadCatalog);
@@ -138,8 +142,24 @@ export function AppShell() {
   }, [settings?.shortcutOverrides]);
 
   useEffect(() => {
+    setCurrentLanguage(settings?.language);
+  }, [settings?.language]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
     return api.themes.onChanged((list) => setThemes(list.themes, list.errors));
   }, [setThemes]);
+
+  // Discovery runs in main after the workspace opens; its progress updates the
+  // compact indicator next to the cluster version.
+  useEffect(() => {
+    return api.resources.onDiscoverProgress((progress) => {
+      useSessionStore.getState().applyDiscoveryProgress(progress);
+    });
+  }, []);
 
   // Settings can change outside this renderer (IPC from tests, a future second
   // window). Main emits the sanitised document; adopt it so toggles such as
@@ -464,7 +484,7 @@ export function AppShell() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 bg-theme-base text-theme-text-secondary">
         <MlensLogo className="h-12 w-12 shadow-theme-lg" />
-        <div className="text-sm font-semibold text-theme-text-primary">mLens</div>
+        <div className="text-sm font-semibold text-theme-text-primary">{tr("mLens")}</div>
         <Spinner label="Starting…" />
       </div>
     );
@@ -540,7 +560,7 @@ export function AppShell() {
               <div
                 role="separator"
                 aria-orientation="vertical"
-                title="Resize the split"
+                title={tr("Resize the split")}
                 className={cn(
                   "absolute inset-y-0 z-40 w-1.5 -translate-x-1/2 cursor-col-resize hover:bg-skyhook-500/40",
                   splitResizing && "bg-skyhook-500/40",
@@ -555,7 +575,7 @@ export function AppShell() {
               <div
                 role="separator"
                 aria-orientation="horizontal"
-                title="Resize the split"
+                title={tr("Resize the split")}
                 className={cn(
                   "absolute inset-x-0 z-40 h-1.5 -translate-y-1/2 cursor-row-resize hover:bg-skyhook-500/40",
                   splitResizing && "bg-skyhook-500/40",

@@ -8,6 +8,7 @@ import { resourceStatus, toneDotClass, toneTextClass, type Tone } from "../../li
 import { cn } from "../../lib/cn";
 import { Spinner } from "../../design-system/components/Spinner";
 import { InlineError } from "../../design-system/components/EmptyState";
+import { tr } from "../../lib/i18n";
 
 const NODE_W = 200;
 const NODE_H = 54;
@@ -332,7 +333,7 @@ export function ResourceMapTab({
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-theme-border bg-theme-base px-2 py-1">
         <Network className="h-3.5 w-3.5 shrink-0 text-theme-text-tertiary" />
         <span className="text-[length:var(--type-meta)] font-semibold uppercase tracking-wider text-theme-text-tertiary">
-          Map
+          {tr("Map")}
         </span>
         {groups.map((group) => {
           const isHidden = hidden.has(group.title);
@@ -358,14 +359,14 @@ export function ResourceMapTab({
           );
         })}
         <span className="ml-auto shrink-0 font-mono text-[length:var(--type-meta)] text-theme-text-tertiary">
-          {relatedCount} related · {model.edges.length} links
+          {relatedCount} {tr("related ·")} {model.edges.length} {tr("links")}
         </span>
       </div>
 
       {error ? (
         <div className="p-3">
           <InlineError
-            title="Could not build the resource map"
+            title={tr("Could not build the resource map")}
             message={error}
             action={
               <button
@@ -383,11 +384,11 @@ export function ResourceMapTab({
       {!error && (model.capped || warnings.length > 0) ? (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-theme-border bg-theme-base px-2 py-1 text-[length:var(--type-meta)] text-theme-text-tertiary">
           {model.capped ? (
-            <span>Map shows the first {MAX_PER_GROUP} entries per group; open Related for the full list.</span>
+            <span>{tr("Map shows the first")} {MAX_PER_GROUP} {tr("entries per group; open Related for the full list.")}</span>
           ) : null}
           {warnings.length > 0 ? (
             <span className="text-status-warning" title={warnings.join("\n")}>
-              {warnings.length} relation{warnings.length === 1 ? "" : "s"} could not be read
+              {warnings.length} {tr("relation")}{warnings.length === 1 ? "" : "s"} {tr("could not be read")}
             </span>
           ) : null}
         </div>
@@ -540,7 +541,7 @@ export function ResourceMapTab({
         {!loading && !error && groups.length === 0 ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
             <div className="rounded-md border border-theme-border bg-theme-surface/95 px-3 py-1.5 text-[length:var(--type-meta)] text-theme-text-tertiary shadow-theme-sm">
-              No related resources were found for this object.
+              {tr("No related resources were found for this object.")}
             </div>
           </div>
         ) : null}
