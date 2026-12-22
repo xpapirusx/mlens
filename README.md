@@ -18,9 +18,9 @@ React. It talks to the Kubernetes API directly over HTTPS and WebSockets — end
 users only need a kubeconfig. Each cluster gets an isolated session with its own
 client, auth context, namespaces, tables, editor tabs and terminal PTYs.
 
-![mLens cluster catalog](licenses/ide3.png)
+![mLens cluster catalog](licenses/ide6.png)
 
-![mLens cluster catalog](licenses/ide2.png)
+![mLens cluster catalog](licenses/ide4.png)
 
 ## Table of Contents
 
